@@ -1,0 +1,42 @@
+FP129 — Full-text reader
+======================
+
+Why
+---
+23 Nov 2026: Verge articles are paywalled in the browser. The
+paywall is client-side — the full text sits in the page HTML
+and Kaivor's extractor reads it fine (all 10 current Verge
+articles extracted, quality 80–85). The AI Brief button already
+summarises past the paywall; this adds the full text itself.
+
+Changes
+-------
+- main.py: POST /api/read_text (PIN-gated, in
+  _GUARDED_MUTATION_ENDPOINTS). Takes {"url"} (or {"link"}),
+  calls extract_article_text — the same path as the AI brief,
+  including the Freedium fallback — and returns the text plus
+  quality_score, content_source and via_freedium. No AI call,
+  so a read costs nothing. Extraction failure is 200 with
+  success:false and the extractor's message; a missing URL is
+  400. A raised exception is also success:false, never a 500.
+- templates/index.html, both card renderers: a "Read full
+  text" button after "AI Brief", a reader drawer
+  (data-drawer="reader"), triggerReadText (POSTs the card's
+  link, shows the text or the error), showReaderText (title
+  row + paragraphs), readerParagraphs (splits the flat
+  extracted text into sentences, three per paragraph).
+  .reader-text CSS uses the type scale + spacing tokens.
+
+Files
+-----
+- main.py (route + guard entry)
+- templates/index.html (button, drawer, JS, CSS)
+- tests/test_full_text_reader_fp129.py (10 tests)
+
+Tests: local targeted 10 passed; local full 1110 passed /
+11 known failures / 2 skipped.
+
+Phone-side proof: open a Verge card, tap "Read full text"
+(unlocked) — the full article appears in the drawer below
+the card. A locked tap shows the unlock message, as with
+the AI Brief.

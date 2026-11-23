@@ -101,6 +101,7 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_rams_remove",
     "api_rams_save",
     "api_rams_update",
+    "api_read_text",
     "api_receipt_remove",
     "api_receipt_save",
     "api_receipt_scan",
@@ -2685,6 +2686,42 @@ def api_ai_brief():
         "retrieval": retrieval,
         "brief_validation": fallback_validation,
         "validation_diagnostics": diagnostics,
+    })
+
+
+@app.route("/api/read_text", methods=["POST"])
+def api_read_text():
+    """FP129: full article text for the in-app reader.
+
+    Same extraction as the AI brief (raw HTML, no JavaScript), so
+    client-side paywalls — The Verge's, for example — do not apply:
+    the text is in the page. PIN-gated like the brief: one unlock
+    covers both. No AI call is made, so this costs nothing per read.
+    """
+    data = request.json or {}
+    url = str(data.get("url") or data.get("link") or "").strip()
+    if not url or len(url) > 2048:
+        return jsonify({"success": False, "error": "Article URL is required."}), 400
+    try:
+        extraction = extract_article_text(url)
+    except Exception:
+        return jsonify({"success": False, "error": "Full article text was unavailable.", "status": "extraction_error"}), 200
+    if not extraction.get("success") or not extraction.get("text"):
+        return jsonify({
+            "success": False,
+            "error": extraction.get("message") or "Full article text was unavailable.",
+            "status": extraction.get("status") or "unavailable",
+        }), 200
+    try:
+        quality_score = max(0, min(100, int(extraction.get("quality_score", 0))))
+    except (TypeError, ValueError):
+        quality_score = 0
+    return jsonify({
+        "success": True,
+        "text": extraction["text"],
+        "quality_score": quality_score,
+        "content_source": extraction.get("content_source") or "unknown",
+        "via_freedium": bool(extraction.get("via_freedium")),
     })
 
 

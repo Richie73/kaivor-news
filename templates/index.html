@@ -287,6 +287,8 @@
         .btn-save { background:var(--green-dark); color:var(--on-brand); border:none; }
         .btn-save.saved { background:var(--green-darker); border:1px solid var(--green); }
         .ai-drawer { margin-top:14px; background:linear-gradient(180deg,#111a11 0%,#0f150f 100%); border:1px solid var(--green-border); padding:15px; border-radius:var(--radius-md); font-size:var(--text-md); color:#d6e8d6; display:none; line-height:var(--leading-relaxed); box-shadow:inset 0 1px 0 rgba(255,255,255,.02); }
+        .reader-text { font-size:var(--text-md); line-height:var(--leading-relaxed); }
+        .reader-text p { margin:0 0 var(--space-md); }
          .ai-card-head { display:flex; align-items:center; gap:9px; margin-bottom:var(--space-md); padding-bottom:10px; border-bottom:1px solid var(--green-border); }
          .ai-card-icon { width:28px; height:28px; border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center; background:var(--green-panel); color:var(--green-bright); font-size:var(--text-lg); }
          .ai-card-title { color:var(--green-pale); font-weight:700; font-size:var(--text-lg); }
@@ -662,12 +664,14 @@
                 <button onclick="triggerWhyMatters(this)">Why it matters</button>
                 <button onclick="triggerStoryTimeline(this)">Timeline</button>
                 <button onclick="triggerAiBrief(this)">AI Brief</button>
+                <button onclick="triggerReadText(this)">Read full text</button>
                 <button onclick="openAskModal(this)">Ask AI</button>
                 <button class="btn-save{% if article.id in saved_ids %} saved{% endif %}" onclick="toggleSave(this)">{{ 'Saved ✓' if article.id in saved_ids else 'Save' }}</button>
             </div>
             <div class="ai-drawer" data-drawer="brief"></div>
             <div class="ai-drawer" data-drawer="timeline"></div>
             <div class="ai-drawer" data-drawer="ask"></div>
+            <div class="ai-drawer" data-drawer="reader"></div>
         </div>
     {% endfor %}
     {% if not articles %}
@@ -1321,10 +1325,11 @@ async function showSaved(element) {
                     <button onclick="triggerWhyMatters(this)">Why it matters</button>
                     <button onclick="triggerStoryTimeline(this)">Timeline</button>
                     <button onclick="triggerAiBrief(this)">AI Brief</button>
+                    <button onclick="triggerReadText(this)">Read full text</button>
                     <button onclick="openAskModal(this)">Ask AI</button>
                     <button class="btn-save saved" onclick="toggleSave(this)">Saved ✓</button>
                 </div>
-                <div class="ai-drawer" data-drawer="brief"></div><div class="ai-drawer" data-drawer="timeline"></div><div class="ai-drawer" data-drawer="ask"></div>
+                <div class="ai-drawer" data-drawer="brief"></div><div class="ai-drawer" data-drawer="timeline"></div><div class="ai-drawer" data-drawer="ask"></div><div class="ai-drawer" data-drawer="reader"></div>
             </div>`).join('');
         formatArticleDates(container);
         observeStockPlaceholders(container);
@@ -2342,6 +2347,27 @@ async function triggerAiBrief(button){
     try{const res=await fetch('/api/ai_brief',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article})});const data=await res.json();
         showAiText(target,data.success?'AI Executive Summary:':'⚠️ Failed to generate brief.',data.brief||data.error||'');
     }catch(e){showAiText(target,'⚠️ Error connecting to AI service.','');}
+}
+
+function readerParagraphs(text){
+    const clean=(text||'').replace(/\s+/g,' ').trim();
+    if(!clean) return [];
+    const sentences=clean.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/);
+    const groups=[];
+    for(let i=0;i<sentences.length;i+=3){groups.push(sentences.slice(i,i+3).join(' ').trim());}
+    return groups.filter(Boolean);
+}
+function showReaderText(target,label,text){
+    const paras=readerParagraphs(text);
+    target.style.display='block';
+    target.innerHTML='<div class="ai-card-head"><div class="ai-card-icon">✦</div><div><div class="ai-card-title">'+escapeHtml(label)+'</div><div class="ai-card-subtitle">Kaivor Intelligence</div></div></div><div class="reader-text">'+paras.map(p=>'<p>'+escapeHtml(p)+'</p>').join('')+'</div>';
+}
+async function triggerReadText(button){
+    const card=button.closest('.card'); const target=getDrawer(card,'reader'); const article=articleFromCard(card);
+    showAiText(target,'⏳ Fetching full article...','');
+    try{const res=await fetch('/api/read_text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:article.link})});const data=await res.json();
+        if(data.success){showReaderText(target,'Full article:',data.text);}else{showAiText(target,'⚠️ Full text unavailable.',data.error||'');}
+    }catch(e){showAiText(target,'⚠️ Error fetching the article.','');}
 }
 
 function openAskModal(button){
