@@ -5,8 +5,8 @@ to several AI stories. 30 of the 196 photo-less cards in that
 feed shared the bare "AI" fallback query, and the old code cached
 one result per query — so every AI story got the identical photo.
 
-FP130 keeps a POOL of raw Openverse results per query (up to 3
-pages of 50), shared across headlines and categories. Each
+FP130 keeps a POOL of raw Openverse results per query (up to 8
+pages of 20), shared across headlines and categories. Each
 headline filters the pool through the relevance gate with its own
 keywords and picks by a stable hash of the headline, rotated by
 the client's attempt number; when the attempt runs past the

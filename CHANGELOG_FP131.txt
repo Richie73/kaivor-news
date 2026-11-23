@@ -1,0 +1,49 @@
+FP131 — Stock photos must actually match the story
+================================================
+23 November 2026. Minutes after FP130 went live, Richie sent two
+screenshots: a defence-AI story carrying a photo of three nude
+dolls, and an AI-audits story carrying birds on a mudflat. Both
+photos passed the relevance gate on the word "ai" alone — "Ai"
+is the doll line's name, and the birds photo is titled "ai" by
+its photographer — and FP130's hash spread over every passing
+photo gave those weak passes an equal chance of being picked.
+
+Three fixes, all in stock_images.py:
+
+1. "ai" counts as a keyword/category hit only when the photo
+   has an AI-context word alongside it (_AI_CONTEXT_WORDS: the
+   Technology/Android category words plus generated,
+   computergenerated, stablediffusion, midjourney, dalle,
+   chatgpt, openai, neural, machine, art, artwork, digital).
+   A doll line, a surname or a photographer's title no longer
+   matches; genuine AI art (tagged "ai" + "stablediffusion" /
+   "art") still does. Dropping "ai" from scoring outright was
+   tried first and rejected: it also killed the real AI-art
+   photos, whose only signal is the "ai" tag.
+2. Number words no longer score: "million", "billion",
+   "thousand", "hundred" (and plurals) join _SCORING_EXCLUDE,
+   and "series" joins _SCORING_ONLY_EXCLUDE (it stays a usable
+   query word — "World Series"). Ai Weiwei's Sunflower Seeds
+   photos matched a "$70 Million Series A" headline on
+   "million" + "series".
+3. Picks come from the 10 best matches, widening by 10 per
+   retry (_band_for_attempt). Variety lives among the best
+   matches, not across the whole pool. Rank-based, not
+   score-gap-based: a score-gap band collapsed to one photo
+   when one item outscored the rest, bringing repeats back.
+
+Verified against the real Openverse API before installing:
+the Agon headline now gets a sebilden AI-art photo, the Grant
+Thornton headline a jurvetson computing photo, and the 5 AI
+headlines from the FP130 check still get 5 distinct photos.
+
+Tests: tests/test_stock_relevance_fp131.py (7 new tests: the
+doll, birds and Sunflower Seeds regressions; genuine AI art
+still passing; million/series scoring nothing; top-ten
+banding). Targeted 64 passed (39 FP089 + 7 FP128 + 11 FP130 +
+7 FP131). Local full 1128 passed, 11 known failures, 2 skipped.
+
+Files: stock_images.py, tests/test_stock_library_fp130.py
+(docstring: pool is 8 pages of 20, not 3 of 50),
+tests/test_stock_relevance_fp131.py, CHANGELOG_FP131.txt,
+README_INSTALL_FP131.txt, BUNDLE_MANIFEST_FP131.txt.

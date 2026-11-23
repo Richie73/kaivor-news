@@ -65,7 +65,8 @@ _SCORING_EXCLUDE = frozenset({
     "purple", "pink", "brown", "grey", "gray",
     # Number words.
     "three", "four", "five", "six", "seven", "eight", "nine",
-    "ten",
+    "ten", "million", "millions", "billion", "billions",
+    "thousand", "thousands", "hundred", "hundreds",
     # Weak verbs and fillers.
     "new", "news", "year", "years", "week", "time", "first", "last",
     "next", "back", "more", "way", "top", "find", "finding",
@@ -76,6 +77,16 @@ _SCORING_EXCLUDE = frozenset({
     "shows", "look", "see", "sees", "come", "comes", "going",
     "goes",
 })
+
+# Words that are fine to SEARCH on but prove nothing when they
+# match. "series" is the only one so far: a TV series, a doll
+# series, an art series — a photo matching on "series" alone
+# says nothing about the story (23 Nov 2026: Ai Weiwei's
+# Sunflower Seeds photos matched a "$70 Million Series A"
+# headline on "million" + "series"). Deliberately separate from
+# _SCORING_EXCLUDE, which also drops words from the queries —
+# "series" stays a usable query word ("World Series").
+_SCORING_ONLY_EXCLUDE = frozenset({"series"})
 
 # Words dropped from the SEARCH queries as well as the scoring.
 # "new" is the exception: it is too weak to score on (any photo of
@@ -148,6 +159,22 @@ _CATEGORY_WORDS = {
         "retail", "oil", "gas", "energy",
     },
 }
+
+# Words that corroborate an "ai" tag. "ai" on its own proves
+# nothing — it is a doll line ("Customhouse Jr. Ai"), a
+# photographer's title ("ai" by A S Morton, a shorebirds photo),
+# a surname (Ai Weiwei) — but it is also the main true signal on
+# genuine AI photos (23 Nov 2026: both FP130 misfires matched on
+# "ai" alone, and dropping "ai" from scoring outright also killed
+# real AI-art photos). So "ai" counts as a keyword/category hit
+# only when the photo has one of these alongside it. "ai" itself
+# is excluded: it must not corroborate itself.
+_AI_CONTEXT_WORDS = (
+    _CATEGORY_WORDS["Technology"] | _CATEGORY_WORDS["Android"]
+    | {"generated", "computergenerated", "stablediffusion",
+       "midjourney", "dalle", "chatgpt", "openai", "neural",
+       "machine", "art", "artwork", "digital"}
+) - {"ai"}
 # Words that carry no picture meaning in a headline. "new" is
 # deliberately NOT here: dropping it would break "New Zealand",
 # "New York" and other proper names, and the FP089.1 fallback chain
@@ -333,9 +360,13 @@ def _keyword_matches(words, keywords):
     whole words, not substrings — 'patriots' must not match a photo
     titled 'patriotic' (that is how the bulldog got through)."""
     hits = set()
+    ai_counts = "ai" in words and bool(words & _AI_CONTEXT_WORDS)
     for keyword in keywords:
         word = keyword.lower().rstrip("'").removesuffix("'s")
-        if word in _SCORING_EXCLUDE or len(word) < 2:
+        if (word in _SCORING_EXCLUDE
+                or word in _SCORING_ONLY_EXCLUDE or len(word) < 2):
+            continue
+        if word == "ai" and not ai_counts:
             continue
         forms = {word, word + "s"}
         if word.endswith("s"):
@@ -348,12 +379,17 @@ def _keyword_matches(words, keywords):
 def _score_words(words, keywords, category):
     """(keyword_hits, category_hits) for a word set. The scorer
     reads words only — _score_image derives them from a raw
-    Openverse result, the FP130 pool stores them precomputed."""
+    Openverse result, the FP130 pool stores them precomputed.
+    An "ai" category hit counts only with an AI-context word
+    alongside it (see _AI_CONTEXT_WORDS)."""
     keyword_hits = _keyword_matches(words, keywords)
     category_hits = set()
     allowed = _CATEGORY_WORDS.get(category or "")
     if allowed:
         category_hits = {w for w in allowed if w in words}
+        if ("ai" in category_hits
+                and not (words & _AI_CONTEXT_WORDS)):
+            category_hits.discard("ai")
     return keyword_hits, category_hits
 
 
@@ -463,8 +499,9 @@ def _extend_pool(query, pool):
 
 def _passing_candidates(items, keywords, category):
     """Pool items that pass the relevance gate for this headline,
-    best first (score desc, then URL for a stable order). The
-    score is keyword hits plus category hits, as in FP089.2."""
+    as (score, item) pairs, best first (score desc, then URL for
+    a stable order). The score is keyword hits plus category
+    hits, as in FP089.2."""
     scored = []
     for item in items:
         if not _words_pass(item["words"], keywords, category):
@@ -473,7 +510,26 @@ def _passing_candidates(items, keywords, category):
             item["words"], keywords, category)
         scored.append((len(keyword_hits) + len(category_hits), item))
     scored.sort(key=lambda pair: (-pair[0], pair[1]["url"]))
-    return [item for _, item in scored]
+    return scored
+
+
+def _band_for_attempt(scored, attempt):
+    """The candidates one attempt may pick from: the 10 best
+    matches, widening by 10 whenever the attempt runs past the
+    band. Variety lives among the best matches — a weak pass
+    only gets picked when a retrying client has worked through
+    the stronger ones (FP131: the FP130 hash spread over every
+    passing photo let score-2 misfires through). Rank-based,
+    not score-gap-based: one photo outscoring the rest must not
+    collapse the band to a single photo and bring repeats back."""
+    if not scored:
+        return []
+    size = 10
+    while True:
+        band = [item for _, item in scored[:size]]
+        if attempt < len(band) or len(band) == len(scored):
+            return band
+        size += 10
 
 
 def _pick_index(headline, attempt, count):
@@ -495,14 +551,16 @@ def get_stock_image(headline, category=None, attempt=0):
     Returns {"url", "credit", "query"} on a hit. Tries the
     candidate queries in order. For each query the headline
     filters the query's cached pool through the relevance gate
-    and picks by _pick_index — so headlines sharing one fallback
-    query spread across the pool instead of all taking the top
-    result. When the attempt runs past the passing candidates
-    the pool grows by another Openverse page (up to
-    _STOCK_POOL_MAX_PAGES); only when the pool is exhausted does
-    the next query get tried, and only when every query is
-    exhausted is None returned — no photo still beats a repeated
-    or wrong photo.
+    and picks by _pick_index from the top 10 matches (FP131) —
+    so headlines sharing one fallback query spread across the
+    pool's best matches instead of all taking the top result,
+    and weak passes only get picked when a retrying client has
+    worked through the stronger ones. When the attempt runs
+    past the band the pool grows by another Openverse page (up
+    to _STOCK_POOL_MAX_PAGES); only when the pool is exhausted
+    does the next query get tried, and only when every query is
+    exhausted is None returned — no photo still beats a
+    repeated or wrong photo.
     """
     if (category or "").strip().lower() in _NO_STOCK_CATEGORIES:
         return None
@@ -519,11 +577,11 @@ def get_stock_image(headline, category=None, attempt=0):
     for query in _candidate_queries(distinctive):
         pool = _pool_for_query(query)
         while True:
-            passing = _passing_candidates(pool["items"], distinctive,
-                                          category)
-            if attempt < len(passing):
-                pick = passing[_pick_index(headline, attempt,
-                                           len(passing))]
+            scored = _passing_candidates(pool["items"], distinctive,
+                                         category)
+            band = _band_for_attempt(scored, attempt)
+            if attempt < len(band):
+                pick = band[_pick_index(headline, attempt, len(band))]
                 return {"url": pick["url"], "credit": pick["credit"],
                         "query": query}
             if pool["exhausted"] or pool["pages"] >= _STOCK_POOL_MAX_PAGES:
