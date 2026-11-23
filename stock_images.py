@@ -1,16 +1,24 @@
-"""Stock photo fallback (FP089).
+"""Stock photo fallback (FP089; pool library FP130).
 
 For articles with no publisher picture, Kaivor takes keywords from
-the headline and fetches a matching free stock photo from the
+the headline and fetches matching free stock photos from the
 Openverse API (api.openverse.org). Openverse needs no API key for
-basic use. Results are cached per query so a headline (or another
-headline with the same keywords) only ever costs one lookup.
+basic use.
 
-The caller (main.py's /api/stock_image route) is the only thing that
-talks to this module. Nothing here ever raises into a request:
-any failure returns None and the card stays text-only.
+FP130: each query keeps a POOL of raw results (up to 3 pages of 50),
+cached for the life of the process. Every headline filters that
+pool through the relevance gate with its own keywords and picks by
+a stable hash of the headline, rotated by the client's attempt
+number — so different headlines sharing one fallback query (30 AI
+stories all falling back to "AI", 23 Nov 2026) get different
+photos instead of the same one, and a headline that retries after
+a duplicate on the page walks through the pool without repeating.
+The caller (main.py's /api/stock_image route) is the only thing
+that talks to this module. Nothing here ever raises into a
+request: any failure returns None and the card stays text-only.
 """
 
+import hashlib
 import re
 import time
 from collections import OrderedDict
@@ -23,8 +31,13 @@ OPENVERSE_TIMEOUT_SECONDS = 10
 OPENVERSE_USER_AGENT = "KaivorNews/1.0 (personal news app)"
 # FP089.2: fetch several candidates per query and pick the best
 # match — taking the first result is how a bulldog ended up on an
-# NFL story (15 Nov 2026).
-OPENVERSE_PAGE_SIZE = 5
+# NFL story (15 Nov 2026). FP130: fetch a whole page per query so
+# the pool is big enough to give every headline its own photo.
+OPENVERSE_PAGE_SIZE = 50
+# FP130: how far a pool grows when headlines keep cycling through
+# it (3 pages x 50 = 150 raw results per query, before the query
+# is treated as exhausted).
+_STOCK_POOL_MAX_PAGES = 3
 
 _STOCK_CACHE_MAX_ENTRIES = 200
 _STOCK_FAILURE_TTL_SECONDS = 60
@@ -172,9 +185,14 @@ _LICENSE_LABELS = {
 # "Puzzles" is ungated and one keyword hit passes).
 _NO_STOCK_CATEGORIES = frozenset({"puzzles"})
 
-# Normalised query -> (result dict or None, timestamp). Positive
-# results live for the life of the process; failures are retried
-# after _STOCK_FAILURE_TTL_SECONDS.
+# Normalised query -> (pool dict, timestamp). A pool is
+# {"items": [trimmed Openverse results], "pages": int,
+# "exhausted": bool}. Raw results are shared across headlines and
+# categories — the relevance gate is applied per headline at pick
+# time, so one pool serves every story that falls back to the same
+# query. Pools with no items are retried after
+# _STOCK_FAILURE_TTL_SECONDS; pools with items live for the life
+# of the process.
 _cache: "OrderedDict[str, tuple]" = OrderedDict()
 
 
@@ -279,7 +297,7 @@ def _cache_get(key):
     if entry is None:
         return _MISSING
     value, stored_at = entry
-    if value is None and time.time() - stored_at > _STOCK_FAILURE_TTL_SECONDS:
+    if not value.get("items") and time.time() - stored_at > _STOCK_FAILURE_TTL_SECONDS:
         del _cache[key]
         return _MISSING
     return value
@@ -323,15 +341,34 @@ def _keyword_matches(words, keywords):
     return hits
 
 
-def _score_image(item, keywords, category):
-    """(keyword_hits, category_hits) for one Openverse result."""
-    words = _item_words(item)
+def _score_words(words, keywords, category):
+    """(keyword_hits, category_hits) for a word set. The scorer
+    reads words only — _score_image derives them from a raw
+    Openverse result, the FP130 pool stores them precomputed."""
     keyword_hits = _keyword_matches(words, keywords)
     category_hits = set()
     allowed = _CATEGORY_WORDS.get(category or "")
     if allowed:
         category_hits = {w for w in allowed if w in words}
     return keyword_hits, category_hits
+
+
+def _score_image(item, keywords, category):
+    """(keyword_hits, category_hits) for one Openverse result."""
+    return _score_words(_item_words(item), keywords, category)
+
+
+def _words_pass(words, keywords, category):
+    """The relevance gate, on a word set — see _image_passes."""
+    keyword_hits, category_hits = _score_words(words, keywords, category)
+    if category not in _CATEGORY_WORDS:
+        return len(keyword_hits) >= 1
+    topical = {w for w in category_hits if w not in _CATEGORY_ACRONYMS}
+    if topical:
+        return True
+    if category_hits and keyword_hits:
+        return True
+    return len(keyword_hits) >= 2
 
 
 def _image_passes(item, keywords, category):
@@ -346,60 +383,122 @@ def _image_passes(item, keywords, category):
     one TV option among several. Ungated categories (World, UK,
     Culture) need one keyword match. A photo that passes nothing
     is worse than no photo at all."""
-    keyword_hits, category_hits = _score_image(item, keywords, category)
-    if category not in _CATEGORY_WORDS:
-        return len(keyword_hits) >= 1
-    topical = {w for w in category_hits if w not in _CATEGORY_ACRONYMS}
-    if topical:
-        return True
-    if category_hits and keyword_hits:
-        return True
-    return len(keyword_hits) >= 2
+    return _words_pass(_item_words(item), keywords, category)
 
 
-def _fetch_from_openverse(query, keywords, category=None):
+def _trim_item(item):
+    """An Openverse result trimmed to what the picker needs: the
+    URL, the credit line, and the word set the scorer reads. The
+    raw title/tags/description are not kept — a pool holds up to
+    150 items and the words are all the gate ever looks at."""
+    url = _clean_url(item.get("url"))
+    if not url:
+        return None
+    return {"url": url, "credit": _credit_for(item),
+            "words": _item_words(item)}
+
+
+def _fetch_openverse_page(query, page=1):
+    """One page of raw Openverse results for a query, trimmed.
+    [] on any failure — the caller treats an empty page as the
+    end of the results, never as an error worth raising."""
     try:
         res = requests.get(
             OPENVERSE_API_URL,
-            params={"q": query, "page_size": OPENVERSE_PAGE_SIZE,
+            params={"q": query, "page": page,
+                    "page_size": OPENVERSE_PAGE_SIZE,
                     "license_type": "commercial"},
             headers={"User-Agent": OPENVERSE_USER_AGENT},
             timeout=OPENVERSE_TIMEOUT_SECONDS,
         )
         if res.status_code != 200:
-            return None
-        best = None
-        best_score = -1
+            return []
+        items = []
         for item in (res.json() or {}).get("results") or []:
-            if not _image_passes(item, keywords, category):
-                continue
-            url = _clean_url(item.get("url"))
-            if not url:
-                continue
-            keyword_hits, category_hits = _score_image(item, keywords, category)
-            score = len(keyword_hits) + len(category_hits)
-            if score > best_score:
-                best_score = score
-                best = {"url": url, "credit": _credit_for(item),
-                        "query": query}
-        return best
+            trimmed = _trim_item(item)
+            if trimmed is not None:
+                items.append(trimmed)
+        return items
     except Exception:
-        return None
+        return []
 
 
-def get_stock_image(headline, category=None):
+def _pool_for_query(query):
+    """The cached raw pool for one query, fetching page 1 on a
+    miss. The pool is keyed by the query alone — raw results do
+    not depend on the category, and the gate is applied per
+    headline at pick time, so one fetch serves every headline
+    that falls back to the same query."""
+    key = _normalise_query(query)
+    pool = _cache_get(key)
+    if pool is not _MISSING:
+        return pool
+    items = _fetch_openverse_page(query, 1)
+    pool = {"items": items, "pages": 1,
+            "exhausted": len(items) < OPENVERSE_PAGE_SIZE}
+    _cache_put(key, pool)
+    return pool
+
+
+def _extend_pool(query, pool):
+    """Fetch the next Openverse page for a query and add its new
+    items to the cached pool (mutated in place — the cache holds
+    the same dict). Called only when headlines have cycled through
+    every passing candidate the pool already holds."""
+    page = pool["pages"] + 1
+    items = _fetch_openverse_page(query, page)
+    known = {item["url"] for item in pool["items"]}
+    pool["items"].extend(item for item in items
+                         if item["url"] not in known)
+    pool["pages"] = page
+    if len(items) < OPENVERSE_PAGE_SIZE:
+        pool["exhausted"] = True
+    _cache.move_to_end(_normalise_query(query))
+    return pool
+
+
+def _passing_candidates(items, keywords, category):
+    """Pool items that pass the relevance gate for this headline,
+    best first (score desc, then URL for a stable order). The
+    score is keyword hits plus category hits, as in FP089.2."""
+    scored = []
+    for item in items:
+        if not _words_pass(item["words"], keywords, category):
+            continue
+        keyword_hits, category_hits = _score_words(
+            item["words"], keywords, category)
+        scored.append((len(keyword_hits) + len(category_hits), item))
+    scored.sort(key=lambda pair: (-pair[0], pair[1]["url"]))
+    return [item for _, item in scored]
+
+
+def _pick_index(headline, attempt, count):
+    """Where one headline starts in a candidate list: a stable
+    md5 hash of the headline (lowercased, whitespace collapsed —
+    the same story keeps the same photo across reloads), rotated
+    by the attempt. Attempts 0..count-1 cover every candidate
+    exactly once, so a client retrying on a duplicate never sees
+    the same photo twice from one pool."""
+    normalised = " ".join(str(headline or "").lower().split())
+    digest = hashlib.md5(normalised.encode("utf-8")).hexdigest()
+    base = int(digest[:8], 16) % count
+    return (base + attempt) % count
+
+
+def get_stock_image(headline, category=None, attempt=0):
     """Best Openverse image for a headline, or None.
 
-    Returns {"url", "credit", "query"} on a hit. Tries the candidate
-    queries in order and returns the first hit. Each attempt is cached
-    under its own query, and the final result is also cached under the
-    headline's full query, so a repeat headline costs no new lookup.
-    The category gates relevance (see _image_passes) and is part of
-    the cache key, so the same words in different categories score
-    independently. FP089.3: the queries and the scoring both use
-    only the distinctive words — generic words ("friday", "tonight",
-    "black") drove the FP089.2 mismatches by fetching and matching
-    unrelated photos.
+    Returns {"url", "credit", "query"} on a hit. Tries the
+    candidate queries in order. For each query the headline
+    filters the query's cached pool through the relevance gate
+    and picks by _pick_index — so headlines sharing one fallback
+    query spread across the pool instead of all taking the top
+    result. When the attempt runs past the passing candidates
+    the pool grows by another Openverse page (up to
+    _STOCK_POOL_MAX_PAGES); only when the pool is exhausted does
+    the next query get tried, and only when every query is
+    exhausted is None returned — no photo still beats a repeated
+    or wrong photo.
     """
     if (category or "").strip().lower() in _NO_STOCK_CATEGORIES:
         return None
@@ -408,23 +507,22 @@ def get_stock_image(headline, category=None):
     if not distinctive:
         return None
     category = category or ""
-    full_key = (_normalise_query(" ".join(distinctive[:5]))
-                + "|" + category.lower())
-    hit = _cache_get(full_key)
-    if hit is not _MISSING:
-        return hit
-    result = None
+    try:
+        attempt = int(attempt or 0)
+    except (TypeError, ValueError):
+        attempt = 0
+    attempt = max(0, attempt)
     for query in _candidate_queries(distinctive):
-        key = _normalise_query(query) + "|" + category.lower()
-        cached = _cache_get(key)
-        if cached is not _MISSING:
-            result = cached
-            if result is not None:
+        pool = _pool_for_query(query)
+        while True:
+            passing = _passing_candidates(pool["items"], distinctive,
+                                          category)
+            if attempt < len(passing):
+                pick = passing[_pick_index(headline, attempt,
+                                           len(passing))]
+                return {"url": pick["url"], "credit": pick["credit"],
+                        "query": query}
+            if pool["exhausted"] or pool["pages"] >= _STOCK_POOL_MAX_PAGES:
                 break
-            continue
-        result = _fetch_from_openverse(query, distinctive, category)
-        _cache_put(key, result)
-        if result is not None:
-            break
-    _cache_put(full_key, result)
-    return result
+            pool = _extend_pool(query, pool)
+    return None

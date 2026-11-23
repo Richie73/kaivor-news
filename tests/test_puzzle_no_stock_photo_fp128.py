@@ -54,11 +54,14 @@ def test_get_stock_image_puzzles_case_insensitive():
 
 
 def test_get_stock_image_still_serves_news():
-    hit = {"url": "https://images.example.com/x.jpg",
-           "credit": "Jane · CC0", "query": "football stadium"}
-    with patch.object(stock_images, "_fetch_from_openverse",
-                      return_value=hit):
-        assert get_stock_image("Lions win at home", "Sport") == hit
+    item = {"url": "https://images.example.com/x.jpg",
+            "credit": "Jane · CC0",
+            "words": {"lions", "football", "stadium"}}
+    with patch.object(stock_images, "_fetch_openverse_page",
+                      return_value=[item]):
+        assert get_stock_image("Lions win at home", "Sport") == {
+            "url": "https://images.example.com/x.jpg",
+            "credit": "Jane · CC0", "query": "Lions win home"}
 
 
 def test_stock_image_route_refuses_puzzles():

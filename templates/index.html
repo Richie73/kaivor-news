@@ -1099,6 +1099,11 @@ function cacheNewsContainer() {
 // photo from the server and swap it in, marked as illustrative so
 // it never looks like the actual event photo. A miss or failure
 // just removes the placeholder — the card stays text-only.
+// FP130: no photo repeats on the page — shown URLs are tracked,
+// and a duplicate answer is retried with a higher attempt number
+// (the server rotates its pick) up to STOCK_PHOTO_MAX_ATTEMPTS.
+const shownStockUrls = new Set();
+const STOCK_PHOTO_MAX_ATTEMPTS = 8;
 const stockPhotoObserver = ('IntersectionObserver' in window) ? new IntersectionObserver((entries) => {
     entries.forEach(entry => {
         if (!entry.isIntersecting) return;
@@ -1120,35 +1125,41 @@ async function loadStockPhoto(placeholder) {
     if (!headline) { placeholder.remove(); return; }
     const card = placeholder.closest('.card');
     const category = card ? (card.dataset.category || '') : '';
-    let data;
-    try {
-        const res = await fetch('/api/stock_image?q=' + encodeURIComponent(headline) + '&category=' + encodeURIComponent(category), {cache:'no-store'});
-        data = await res.json();
-    } catch (e) {
-        placeholder.remove();
+    for (let attempt = 0; attempt < STOCK_PHOTO_MAX_ATTEMPTS; attempt++) {
+        let data;
+        try {
+            const res = await fetch('/api/stock_image?q=' + encodeURIComponent(headline) + '&category=' + encodeURIComponent(category) + '&attempt=' + attempt, {cache:'no-store'});
+            data = await res.json();
+        } catch (e) {
+            placeholder.remove();
+            return;
+        }
+        if (!data.success || !data.image_url) { placeholder.remove(); return; }
+        if (shownStockUrls.has(data.image_url)) continue;
+        shownStockUrls.add(data.image_url);
+        const img = document.createElement('img');
+        img.className = 'card-image';
+        img.src = data.image_url;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        const caption = document.createElement('div');
+        caption.className = 'stock-credit';
+        caption.textContent = 'Illustrative photo' + (data.credit ? ' · ' + data.credit : '');
+        img.onerror = () => {
+            img.remove();
+            caption.remove();
+            if (card) { delete card.dataset.imageIllustrative; delete card.dataset.imageCredit; }
+        };
+        placeholder.replaceWith(img);
+        img.after(caption);
+        if (card) {
+            card.dataset.imageIllustrative = '1';
+            if (data.credit) card.dataset.imageCredit = data.credit;
+        }
         return;
     }
-    if (!data.success || !data.image_url) { placeholder.remove(); return; }
-    const img = document.createElement('img');
-    img.className = 'card-image';
-    img.src = data.image_url;
-    img.alt = '';
-    img.loading = 'lazy';
-    img.referrerPolicy = 'no-referrer';
-    const caption = document.createElement('div');
-    caption.className = 'stock-credit';
-    caption.textContent = 'Illustrative photo' + (data.credit ? ' · ' + data.credit : '');
-    img.onerror = () => {
-        img.remove();
-        caption.remove();
-        if (card) { delete card.dataset.imageIllustrative; delete card.dataset.imageCredit; }
-    };
-    placeholder.replaceWith(img);
-    img.after(caption);
-    if (card) {
-        card.dataset.imageIllustrative = '1';
-        if (data.credit) card.dataset.imageCredit = data.credit;
-    }
+    placeholder.remove();
 }
 observeStockPlaceholders();
 function restoreNewsContainer() {

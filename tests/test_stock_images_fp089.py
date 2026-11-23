@@ -177,26 +177,27 @@ def test_candidate_queries_single_word():
 def test_get_stock_image_falls_back_to_shorter_query():
     calls = []
 
-    def fake_fetch(query, keywords, category=None):
-        calls.append(query)
+    def fake_page(query, page=1):
+        calls.append((query, page))
         if query == "We've waited Wales fans ecstatic":
-            return None
-        return {"url": "https://images.example.com/wales.jpg",
-                "credit": "Jane · CC0", "query": query}
+            return []
+        return [{"url": "https://images.example.com/wales.jpg",
+                 "credit": "Jane · CC0",
+                 "words": {"wales", "new", "zealand", "fans"}}]
 
-    with patch.object(stock_images, "_fetch_from_openverse",
-                      side_effect=fake_fetch):
+    with patch.object(stock_images, "_fetch_openverse_page",
+                      side_effect=fake_page):
         result = stock_images.get_stock_image(
             "'We've waited 73 years to be here' - Wales fans ecstatic "
             "after win over New Zealand"
         )
     assert result["url"] == "https://images.example.com/wales.jpg"
     assert result["query"] == "Wales New Zealand"
-    assert calls == ["We've waited Wales fans ecstatic",
-                     "Wales New Zealand"]
+    assert calls == [("We've waited Wales fans ecstatic", 1),
+                     ("Wales New Zealand", 1)]
     # Second call for the same headline costs no new lookup.
-    with patch.object(stock_images, "_fetch_from_openverse",
-                      side_effect=fake_fetch):
+    with patch.object(stock_images, "_fetch_openverse_page",
+                      side_effect=fake_page):
         assert stock_images.get_stock_image(
             "'We've waited 73 years to be here' - Wales fans ecstatic "
             "after win over New Zealand"
@@ -205,8 +206,8 @@ def test_get_stock_image_falls_back_to_shorter_query():
 
 
 def test_get_stock_image_all_fail_then_cached():
-    with patch.object(stock_images, "_fetch_from_openverse",
-                      return_value=None) as fetch:
+    with patch.object(stock_images, "_fetch_openverse_page",
+                      return_value=[]) as fetch:
         assert stock_images.get_stock_image(
             "Zxqwv jklmnop qrstuv wxyzab cdefgh"
         ) is None
@@ -232,7 +233,7 @@ def test_fetch_returns_first_result_with_credit():
     assert get.call_count == 1
     _, kwargs = get.call_args
     assert kwargs["params"]["license_type"] == "commercial"
-    assert kwargs["params"]["page_size"] == 5
+    assert kwargs["params"]["page_size"] == 50
 
 
 def test_fetch_no_results_returns_none():
@@ -258,7 +259,11 @@ def test_cache_hit_skips_second_fetch():
                       return_value=FakeResponse(200, OPENVERSE_PAYLOAD)) as get:
         first = stock_images.get_stock_image("football stadium opens")
         second = stock_images.get_stock_image("Football stadium opens!")
-    assert first == second
+    # FP130: the same photo from the shared pool, one fetch. The
+    # "query" string keeps each headline's own casing, so compare
+    # the photo, not the whole dict.
+    assert first["url"] == second["url"]
+    assert first["credit"] == second["credit"]
     assert get.call_count == 1
 
 
@@ -358,7 +363,12 @@ def test_score_rejects_jet_for_texas_headline():
         assert get.call_count == 3
 
 
-def test_score_picks_highest_scoring_result():
+def test_score_picks_a_passing_result_deterministically():
+    # FP130: the pick is a stable hash of the headline among the
+    # passing candidates, not always the top scorer — that is what
+    # stops 30 AI stories sharing one photo. Both passing photos
+    # are valid picks; the same headline must always get the same
+    # one.
     low = {"url": "https://images.example.com/low.jpg",
            "title": "Rugby stadium in Cardiff", "creator": "",
            "license": "cc0", "license_version": "",
@@ -370,9 +380,13 @@ def test_score_picks_highest_scoring_result():
     payload = {"result_count": 2, "results": [low, high]}
     with patch.object(stock_images.requests, "get",
                       return_value=FakeResponse(200, payload)):
-        result = stock_images.get_stock_image(
+        first = stock_images.get_stock_image(
             "Wales fans ecstatic after win over New Zealand", "Sport")
-    assert result["url"] == "https://images.example.com/high.jpg"
+        second = stock_images.get_stock_image(
+            "Wales fans ecstatic after win over New Zealand", "Sport")
+    assert first["url"] in {"https://images.example.com/low.jpg",
+                            "https://images.example.com/high.jpg"}
+    assert first == second
 
 
 def test_score_word_boundaries():
@@ -498,7 +512,7 @@ def test_route_passes_category():
             "/api/stock_image",
             query_string={"q": "Lions Patriots", "category": "Sport"})
     assert res.status_code == 200
-    get_image.assert_called_once_with("Lions Patriots", "Sport")
+    get_image.assert_called_once_with("Lions Patriots", "Sport", 0)
 
 
 def test_template_passes_category_to_stock_endpoint():
@@ -580,7 +594,7 @@ def test_observer_and_loader():
     assert "const stockPhotoObserver = ('IntersectionObserver' in window) ? new IntersectionObserver" in html
     assert "function observeStockPlaceholders(root = document) {" in html
     assert "async function loadStockPhoto(placeholder) {" in html
-    assert "const res = await fetch('/api/stock_image?q=' + encodeURIComponent(headline) + '&category=' + encodeURIComponent(category), {cache:'no-store'});" in html
+    assert "const res = await fetch('/api/stock_image?q=' + encodeURIComponent(headline) + '&category=' + encodeURIComponent(category) + '&attempt=' + attempt, {cache:'no-store'});" in html
     assert "caption.textContent = 'Illustrative photo' + (data.credit ? ' · ' + data.credit : '');" in html
     assert "card.dataset.imageIllustrative = '1';" in html
     assert "if (data.credit) card.dataset.imageCredit = data.credit;" in html

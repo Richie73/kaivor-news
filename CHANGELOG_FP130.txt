@@ -1,0 +1,50 @@
+FP130 — Huge stock library, no repeated photos (23 Nov 2026)
+
+Richie noticed the same jurvetson poster photo next to several AI
+stories. Checked live: 30 of the 196 photo-less cards in that feed
+shared the bare "AI" fallback query, and the old code cached ONE
+result per query — so every AI story got the identical photo.
+
+What changed
+- stock_images.py: each query now keeps a POOL of raw Openverse
+  results (up to 3 pages of 50), cached for the life of the
+  process and shared across headlines and categories. Each
+  headline filters the pool through the relevance gate with its
+  own keywords and picks by a stable md5 hash of the headline,
+  rotated by the client's attempt number. When the attempt runs
+  past the passing candidates the pool grows by another
+  Openverse page; only when the pool is exhausted is the next
+  query tried, and only when every query is exhausted is None
+  returned — no photo still beats a repeated or wrong photo.
+  The gate itself is unchanged (same _image_passes rules, now
+  factored through _score_words/_words_pass so the pool's
+  precomputed word sets can be scored without the raw items).
+- main.py: /api/stock_image takes ?attempt= (int, clamped 0-64,
+  default 0) and passes it to get_stock_image.
+- templates/index.html: loadStockPhoto tracks shown URLs in a
+  Set and retries with a higher attempt when the server's answer
+  is already showing on another card (max 8 attempts, then the
+  card stays text-only).
+
+Honest scope
+- The pool is per query, so two headlines sharing a query still
+  draw from the same pool — the hash spread plus the client
+  retry is what keeps them apart, and a query with very few
+  passing photos (under ~5) can still run dry, in which case
+  the later cards stay text-only rather than repeating.
+- The relevance gate is unchanged: every photo shown still
+  passed it for its own headline.
+
+Tests
+- New tests/test_stock_library_fp130.py: 11 tests (pool shared
+  across headlines and categories, hash spread over the real
+  23 Nov AI headlines, attempt rotation, pool growth, stability,
+  pick-index coverage, fetch trimming/paging, route attempt
+  pass-through + clamping, template dedupe markers).
+- Updated tests/test_stock_images_fp089.py (pool fetch interface,
+  page_size 50, hash pick instead of top-scorer pick, route
+  attempt arg, new fetch line, cache-hit comparison) and
+  tests/test_puzzle_no_stock_photo_fp128.py (still-serves-news
+  test via the pool fetch).
+- Local: targeted 57 passed; full 1121 passed / 11 known
+  failures / 2 skipped.

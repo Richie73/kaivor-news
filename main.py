@@ -1532,7 +1532,10 @@ def api_stock_image():
     ?category= (FP089.2: the category gates relevance, so a Sport
     story cannot end up with a photo that has nothing to do with
     sport). Keywords are derived server-side and the result is
-    cached per query. An Openverse miss or failure is
+    picked from the query's cached pool. FP130: ?attempt= rotates
+    the pick — the page retries with a higher attempt when the
+    photo it got is already showing on another card, so no two
+    cards share a picture. An Openverse miss or failure is
     success:false, never a 500 — the card just stays text-only.
     """
     headline = (request.args.get("q") or "").strip()
@@ -1540,7 +1543,12 @@ def api_stock_image():
         return jsonify({"success": False,
                         "error": "missing or invalid headline"}), 400
     category = (request.args.get("category") or "").strip()
-    result = get_stock_image(headline, category)
+    try:
+        attempt = int(request.args.get("attempt") or 0)
+    except ValueError:
+        attempt = 0
+    attempt = max(0, min(attempt, 64))
+    result = get_stock_image(headline, category, attempt)
     if not result:
         return jsonify({"success": False})
     return jsonify({"success": True, "image_url": result["url"],
