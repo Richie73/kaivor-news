@@ -323,7 +323,10 @@ BINGO_ITEM = {
     "creator": "Bingo Fan",
     "license": "by",
     "license_version": "2.0",
-    "tags": [{"name": "49ers"}, {"name": "ball"}, {"name": "bears"}],
+    # FP132: the "lions" tag is load-bearing — a topical word
+    # alone no longer passes, so the card needs a keyword
+    # match too (it is a Lions bingo card for this game).
+    "tags": [{"name": "49ers"}, {"name": "ball"}, {"name": "lions"}],
 }
 
 JET_ITEM = {
@@ -444,12 +447,14 @@ def test_score_rejects_cartoon_for_nhl_headline():
 
 
 def test_score_acronym_with_keyword_passes():
-    # An acronym category match plus a keyword match is a real
-    # match: a photo tagged "nfl" for a story that says "NFL".
+    # FP132: an acronym category match plus a keyword match is
+    # a real match only when a SECOND word matches too — a
+    # photo tagged "nfl" for a story that says "NFL" is one
+    # word of evidence, so the item needs a team tag as well.
     item = {"url": "https://images.example.com/nfl.jpg",
             "title": "NFL logo", "creator": "",
             "license": "cc0", "license_version": "",
-            "tags": [{"name": "nfl"}]}
+            "tags": [{"name": "nfl"}, {"name": "patriots"}]}
     assert stock_images._image_passes(
         item, ["NFL", "Patriots", "Lions"], "Sport") is True
 

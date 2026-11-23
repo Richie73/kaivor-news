@@ -1,0 +1,48 @@
+FP132 — One word of evidence is never enough
+==========================================
+23 November 2026. An hour after FP131 went live, Richie sent
+two more screenshots: a college football story illustrated by
+a Russian cargo plane at CFB Trenton, and a palm oil story
+illustrated by old telephone equipment ("Old telephone CPO").
+"CFB" is a Canadian Forces Base on Flickr, not college
+football, and "CPO" is a telephone term, not crude palm oil.
+The plane also carries a junk "soccer" tag, and the telephone
+photo is tagged "industry" — in both cases the evidence was
+one real word plus a tag that proved nothing.
+
+FP132 tightens the gate itself instead of patching one more
+word. For a gated category a photo now passes only when it
+matches on at least two INDEPENDENT signals: at least one
+headline keyword, and at least two distinct words across the
+keyword and category hits. That retires the FP089.2 acronym
+branch: a photo tagged only "nfl" for a story that says "NFL"
+is one word of evidence, so it fails unless another word
+matches too. "cfb" and "cpo" also join _SCORING_ONLY_EXCLUDE
+(the criterion for adding an acronym: a common unrelated
+meaning on Flickr); _CATEGORY_ACRONYMS is deleted as unused.
+
+Two existing tests changed with the rule: the acronym test
+item gained a "patriots" tag, and the bingo card gained a
+"lions" tag (a topical word alone no longer passes). The
+FP131 band test's weak items changed from {"football"} to
+{"football", "goal"} for the same reason.
+
+Verified against the real Openverse API before installing:
+the CFB and palm oil headlines now return NO photo (no photo
+beats a plane / telephone exchange), the two FP131 headlines
+still get proper AI photos, the 5 AI headlines still get 5
+distinct photos on the page once the client's retry loop is
+simulated, and control headlines still match well (Lions beat
+Packers -> a football photo, NASA rover -> a NASA photo).
+
+Tests: tests/test_stock_match_quality_fp132.py (5 new tests:
+the plane and telephone regressions, cfb/cpo scoring
+nothing, the two-word rule incl. the NFL-logo case, a
+genuine football photo still passing). Targeted 69 passed
+(39 FP089 + 7 FP128 + 11 FP130 + 7 FP131 + 5 FP132). Local
+full 1133 passed, 11 known failures, 2 skipped.
+
+Files: stock_images.py, tests/test_stock_images_fp089.py,
+tests/test_stock_relevance_fp131.py,
+tests/test_stock_match_quality_fp132.py, CHANGELOG_FP132.txt,
+README_INSTALL_FP132.txt, BUNDLE_MANIFEST_FP132.txt.

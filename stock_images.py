@@ -83,10 +83,18 @@ _SCORING_EXCLUDE = frozenset({
 # series, an art series — a photo matching on "series" alone
 # says nothing about the story (23 Nov 2026: Ai Weiwei's
 # Sunflower Seeds photos matched a "$70 Million Series A"
-# headline on "million" + "series"). Deliberately separate from
+# headline on "million" + "series"). "cfb" and "cpo" are
+# ambiguous acronyms: on Flickr "CFB" is a Canadian Forces
+# Base, not college football, and "CPO" is old telephone
+# equipment, not crude palm oil (23 Nov 2026: an Antonov at
+# CFB Trenton illustrated a college football story, and an
+# "Old telephone CPO" illustrated a palm oil story). The
+# criterion for adding an acronym here is a common unrelated
+# meaning on Flickr. Deliberately separate from
 # _SCORING_EXCLUDE, which also drops words from the queries —
-# "series" stays a usable query word ("World Series").
-_SCORING_ONLY_EXCLUDE = frozenset({"series"})
+# "series" stays a usable query word ("World Series"), and
+# "cfb"/"cpo" stay usable query words too.
+_SCORING_ONLY_EXCLUDE = frozenset({"series", "cfb", "cpo"})
 
 # Words dropped from the SEARCH queries as well as the scoring.
 # "new" is the exception: it is too weak to score on (any photo of
@@ -94,14 +102,6 @@ _SCORING_ONLY_EXCLUDE = frozenset({"series"})
 # "New Zealand" and "New York" — "Wales Zealand" is a worse query
 # than "Wales New Zealand".
 _QUERY_EXCLUDE = _SCORING_EXCLUDE - {"new"}
-# title or tag proves little on its own — the NHL cartoon passed
-# FP089.2 because its title mentioned "NFL" as one TV option among
-# several — so an acronym-only category match needs a keyword
-# match alongside it (see _image_passes).
-_CATEGORY_ACRONYMS = frozenset({
-    "nfl", "nba", "mlb", "nhl", "fifa", "uefa", "ufc", "mma",
-    "ai", "nasa", "dna",
-})
 
 # FP089.2: topical words per news category. For a gated category a
 # photo must match at least one of these words, or match two or more
@@ -403,26 +403,37 @@ def _words_pass(words, keywords, category):
     keyword_hits, category_hits = _score_words(words, keywords, category)
     if category not in _CATEGORY_WORDS:
         return len(keyword_hits) >= 1
-    topical = {w for w in category_hits if w not in _CATEGORY_ACRONYMS}
-    if topical:
-        return True
-    if category_hits and keyword_hits:
-        return True
-    return len(keyword_hits) >= 2
+    # FP132: one word doing all the work is never enough. A
+    # photo passes when it matches the story on at least two
+    # INDEPENDENT signals — at least one headline keyword, and
+    # at least two distinct words across the keyword and
+    # category hits. That kills the single-word passes: an
+    # Antonov at CFB Trenton matched a college football story
+    # on "cfb" + a junk "soccer" tag, and an "Old telephone
+    # CPO" matched a palm oil story on "cpo" + "industry" —
+    # in both cases the evidence was one real word plus a
+    # tag that proved nothing. It also retires the FP089.2
+    # acronym branch: a photo tagged only "nfl" for a story
+    # that says "NFL" is one word of evidence, so it fails
+    # unless another word matches too.
+    if not keyword_hits:
+        return False
+    return len(keyword_hits | category_hits) >= 2
 
 
 def _image_passes(item, keywords, category):
     """Does this photo belong with its headline? For a gated
-    category (Sport, Technology, Android, Science, Business) it
-    passes when a full topical word matches (a photo tagged
-    "football" is a photo about football), or when two headline
-    keywords match, or when one keyword matches alongside an
-    acronym-only category match (a photo tagged "nfl" for a story
-    that says "NFL"). A bare acronym alone does NOT pass: the NHL
-    cartoon passed FP089.2 because its title mentioned "NFL" as
-    one TV option among several. Ungated categories (World, UK,
-    Culture) need one keyword match. A photo that passes nothing
-    is worse than no photo at all."""
+    category (Sport, Technology, Android, Science, Business)
+    it passes when it matches on at least two INDEPENDENT
+    signals: at least one headline keyword, and at least two
+    distinct words across the keyword and category hits (a
+    photo tagged "football" for a Lions story matches on
+    "lions" + "football"). One word doing all the work is
+    never enough — a photo tagged only "nfl" for a story that
+    says "NFL" fails unless another word matches too. Ungated
+    categories (World, UK, Culture) need one keyword match. A
+    photo that passes nothing is worse than no photo at all.
+    """
     return _words_pass(_item_words(item), keywords, category)
 
 

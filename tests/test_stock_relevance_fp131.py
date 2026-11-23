@@ -135,8 +135,11 @@ def test_pick_stays_in_top_ten():
                        ["football", "stadium", "match"])
 
     def low(n):
+        # FP132: a weak-but-passing item needs two distinct
+        # words of evidence — "football" alone no longer
+        # passes, so the low items carry "goal" as well.
         return trimmed("https://images.example.com/low-{}.jpg".format(n),
-                       ["football"])
+                       ["football", "goal"])
 
     pool = [high(n) for n in range(10)] + [low(n) for n in range(2)]
     high_urls = {item["url"] for item in pool[:10]}
