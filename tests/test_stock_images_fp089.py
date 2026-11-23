@@ -233,7 +233,7 @@ def test_fetch_returns_first_result_with_credit():
     assert get.call_count == 1
     _, kwargs = get.call_args
     assert kwargs["params"]["license_type"] == "commercial"
-    assert kwargs["params"]["page_size"] == 50
+    assert kwargs["params"]["page_size"] == 20
 
 
 def test_fetch_no_results_returns_none():

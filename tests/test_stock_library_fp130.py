@@ -112,11 +112,11 @@ def test_attempt_rotates_through_pool():
 def test_attempt_grows_pool_with_next_page():
     # When the attempt runs past page 1's passing photos, the
     # pool grows by another Openverse page instead of giving up.
-    # Page 1 must be full (50 items) for the pool to count as
+    # Page 1 must be full (20 items) for the pool to count as
     # unfinished — a short page means there is nothing more.
     calls = []
-    page_one = [pool_item(n) for n in range(50)]
-    page_two = [pool_item(n) for n in range(50, 52)]
+    page_one = [pool_item(n) for n in range(20)]
+    page_two = [pool_item(n) for n in range(20, 22)]
 
     def fake_page(query, page=1):
         calls.append((query, page))
@@ -125,10 +125,10 @@ def test_attempt_grows_pool_with_next_page():
     with patch.object(stock_images, "_fetch_openverse_page",
                       side_effect=fake_page):
         result = stock_images.get_stock_image("AI", "Technology",
-                                              attempt=50)
+                                              attempt=20)
     assert ("AI", 2) in calls
     assert result["url"] in {"https://images.example.com/ai-{}.jpg".format(n)
-                             for n in range(52)}
+                             for n in range(22)}
 
 
 def test_same_headline_same_attempt_is_stable():
@@ -204,7 +204,7 @@ def test_fetch_trims_items_and_pages():
                       "words": {"a", "football", "stadium"}}]
     _, kwargs = get.call_args
     assert kwargs["params"]["page"] == 2
-    assert kwargs["params"]["page_size"] == 50
+    assert kwargs["params"]["page_size"] == 20
 
 
 def test_route_passes_attempt():

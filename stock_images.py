@@ -5,7 +5,7 @@ the headline and fetches matching free stock photos from the
 Openverse API (api.openverse.org). Openverse needs no API key for
 basic use.
 
-FP130: each query keeps a POOL of raw results (up to 3 pages of 50),
+FP130: each query keeps a POOL of raw results (up to 8 pages of 20),
 cached for the life of the process. Every headline filters that
 pool through the relevance gate with its own keywords and picks by
 a stable hash of the headline, rotated by the client's attempt
@@ -33,11 +33,15 @@ OPENVERSE_USER_AGENT = "KaivorNews/1.0 (personal news app)"
 # match — taking the first result is how a bulldog ended up on an
 # NFL story (15 Nov 2026). FP130: fetch a whole page per query so
 # the pool is big enough to give every headline its own photo.
-OPENVERSE_PAGE_SIZE = 50
+# 20 is the largest page Openverse serves to anonymous requests —
+# 50 returns 401 "page_size may not exceed 20 for anonymous
+# requests" (verified live 23 Nov 2026, the day FP130 first
+# deployed with 50 and every lookup failed).
+OPENVERSE_PAGE_SIZE = 20
 # FP130: how far a pool grows when headlines keep cycling through
-# it (3 pages x 50 = 150 raw results per query, before the query
+# it (8 pages x 20 = 160 raw results per query, before the query
 # is treated as exhausted).
-_STOCK_POOL_MAX_PAGES = 3
+_STOCK_POOL_MAX_PAGES = 8
 
 _STOCK_CACHE_MAX_ENTRIES = 200
 _STOCK_FAILURE_TTL_SECONDS = 60
@@ -390,7 +394,7 @@ def _trim_item(item):
     """An Openverse result trimmed to what the picker needs: the
     URL, the credit line, and the word set the scorer reads. The
     raw title/tags/description are not kept — a pool holds up to
-    150 items and the words are all the gate ever looks at."""
+    160 items and the words are all the gate ever looks at."""
     url = _clean_url(item.get("url"))
     if not url:
         return None
