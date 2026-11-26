@@ -1,0 +1,55 @@
+"""FP067c: final utility navigation items scroll the rail to its end."""
+from pathlib import Path
+import re
+
+TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "index.html"
+
+
+def html():
+    return TEMPLATE.read_text(encoding="utf-8")
+
+
+def test_saved_relevance_and_reading_are_marked_as_end_actions():
+    source = html()
+    assert '<div class="chip" data-scroll-to-end="true" onclick="showSaved(this)">★ Saved</div>' in source
+    assert '<div class="chip" data-scroll-to-end="true" onclick="showRelevanceProfile(this)">🎯 Relevance</div>' in source
+    assert '<a class="chip" data-scroll-to-end="true" href="/reading"' in source
+
+
+def test_end_scroll_uses_actual_maximum_scroll_extent():
+    source = html()
+    match = re.search(r"function scrollCategoryRailToEnd\(element, behavior = 'smooth'\) \{(.*?)\n\}", source, re.S)
+    assert match
+    body = match.group(1)
+    assert "element.closest('.chips')" in body
+    assert "rail.scrollWidth - rail.clientWidth" in body
+    assert "rail.scrollTo({ left: maxScroll" in body
+    assert "rail.scrollLeft = maxScroll" in body
+
+
+def test_saved_and_relevance_use_end_scroll_instead_of_chip_centering():
+    source = html()
+    match = re.search(r"function activateCategoryChip\(element\) \{(.*?)\n\}", source, re.S)
+    assert match
+    body = match.group(1)
+    assert "element.dataset.scrollToEnd === 'true'" in body
+    assert "scrollCategoryRailToEnd(element)" in body
+    assert "scrollCategoryChipIntoView(element)" in body
+
+
+def test_reading_navigation_waits_for_rail_scroll_before_following_link():
+    source = html()
+    assert "a[data-scroll-to-end=\"true\"]" in source
+    assert "event.preventDefault();" in source
+    assert "scrollCategoryRailToEnd(link);" in source
+    assert "rail.addEventListener('scrollend', navigate, { once: true });" in source
+    assert "window.location.assign(destination);" in source
+
+
+def test_reduced_motion_is_respected_and_other_navigation_is_preserved():
+    source = html()
+    assert "prefers-reduced-motion: reduce" in source
+    assert "function scrollCategoryChipIntoView(element, behavior = 'smooth')" in source
+    assert "function animateCategoryTitle(title, direction)" in source
+    assert "document.addEventListener('touchstart'" in source
+    assert "document.addEventListener('touchend'" in source

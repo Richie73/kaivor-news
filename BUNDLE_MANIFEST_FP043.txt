@@ -1,0 +1,17 @@
+KAIVOR FP043 SUPABASE STORAGE BUNDLE
+=====================================
+NEW
+reading/postgres_repository.py
+migrations/reading/001_reading_schema.sql
+tests/test_reading_postgres_fp043.py
+docs/reading/READING_SUPABASE_FP043.md
+README_INSTALL_FP043_SUPABASE.txt
+CHANGELOG_FP043_SUPABASE.txt
+
+REPLACEMENTS
+reading_web.py
+requirements.txt
+render.yaml
+
+Source baseline: user-uploaded Kaivor-latest.zip
+No credentials or database contents included.

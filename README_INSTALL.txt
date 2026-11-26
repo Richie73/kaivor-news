@@ -1,68 +1,69 @@
-FP031 — AI Brief Validation and Fallback Hardening
-=================================================
+KAIVOR READING FOUNDATION — MILESTONE RF001
+===========================================
 
-Bundle contents
----------------
-- main.py
-  Complete replacement for the current Kaivor News API entry point.
-- tests/test_ai_brief_validation_fp031.py
-  Regression tests for valid provider output, malformed provider payloads,
-  invalid provider briefs, provider exceptions, HTTP errors, and invalid or
-  failing deterministic fallbacks.
-- README_INSTALL.txt
-  Installation, rollback, compile, and test instructions.
-- CHANGELOG.txt
-  Milestone changes.
+Purpose
+-------
+Adds a provider-independent SQLite reading domain to Kaivor. This milestone
+provides book tracking, reading progress, personal notes, reading lists,
+search, and summary counts. It uses only the Python standard library.
 
-Install location
+Important boundaries
+--------------------
+- No BorrowBox API, login, scraping, or automatic synchronization is included.
+- No existing app entry point or news module is modified.
+- This is an engine/service foundation, not yet a UI or AI summarizer.
+- Database defaults to data/reading.sqlite3; choose a private data directory.
+- Keep this module's data out of public repositories and backups that are shared.
+
+Install in Termux
+-----------------
+1. Extract this ZIP in Downloads or another easy-to-find folder.
+2. Copy the module into the existing project. From Termux, adjust the ZIP path
+   if Android saved it elsewhere:
+
+   cd ~/Kaivor
+   unzip -o ~/storage/shared/Download/Kaivor-Reading-Foundation-RF001.zip \
+     'modules/reading/*' 'tests/test_reading_service.py' -d .
+
+   If your ZIP is stored elsewhere, replace the ZIP path above with its actual
+   location. The archive contains paths relative to the project root.
+
+3. Run tests from the project root:
+
+   python -m unittest discover -s tests -p 'test_reading_service.py' -v
+   python -m compileall -q modules/reading tests/test_reading_service.py
+
+Quick smoke test
 ----------------
-Install from Termux into the existing project root: ~/Kaivor
+python - <<'PY'
+from modules.reading import ReadingService
+s = ReadingService('data/reading.sqlite3')
+b = s.add_book('Example book', author='Example author')
+s.add_note(b.id, 'My first reading note')
+print(s.summary())
+s.close()
+PY
 
-Do NOT extract this archive into ~/Kaivor/Kaivor. The archive paths are
-relative to the project root and replace ~/Kaivor/main.py.
-
-1. Download the ZIP to Android's Download folder.
-2. In Termux, inspect the archive:
-     unzip -l ~/storage/shared/Download/FP031-AI-Brief-Validation-Hardening.zip
-3. Back up the current entry point:
-     cd ~/Kaivor
-     cp main.py main.py.fp030-backup
-4. Extract the complete bundle into the project root:
-     unzip -o ~/storage/shared/Download/FP031-AI-Brief-Validation-Hardening.zip -d ~/Kaivor
-5. Compile:
-     cd ~/Kaivor
-     python -m py_compile main.py tests/test_ai_brief_validation_fp031.py
-6. Run the FP030 validator unit tests and the FP031 integration tests:
-     python -m pytest -q tests/test_brief_quality_validation_fp030.py tests/test_ai_brief_validation_fp031.py
-7. Run the full regression suite:
-     python -m pytest -q tests
-
-The app's existing runtime/test dependencies must already be installed. If
-collection reports a missing dependency, install the project's requirements
-in the established Termux environment before interpreting the result:
-     python -m pip install -r requirements.txt
-
-What changes
+API overview
 ------------
-- Provider HTTP errors, request exceptions, malformed JSON/payload structures,
-  and structurally invalid briefs receive distinct safe diagnostic reasons.
-- A provider with invalid output is rejected and the next configured provider
-  is tried.
-- Successful provider responses include aggregate rejection diagnostics for
-  earlier providers, without returning provider response bodies, article URLs,
-  API keys, or exception details.
-- Deterministic fallback output is validated before it is returned.
-- If fallback generation fails or its result fails validation, the endpoint
-  returns HTTP 502 with success=false and does not expose the invalid brief.
-- Valid deterministic fallback behavior remains successful and includes
-  validation diagnostics.
+from modules.reading import ReadingService
 
-Rollback
---------
-If tests fail or the app behaves unexpectedly:
-     cd ~/Kaivor
-     cp main.py.fp030-backup main.py
-     python -m py_compile main.py
+service = ReadingService('data/reading.sqlite3')
+book = service.add_book('Title', author='Author', format='ebook')
+service.set_progress(book.id, 25, unit='percent')
+service.add_note(book.id, 'A useful idea', kind='idea', locator='Chapter 3')
+reading_list = service.create_list('Read next')
+service.add_to_list(reading_list.id, book.id)
+print(service.list_books(status='to_read'))
+print(service.summary())
+service.close()
 
-This bundle changes files only when you install it. It does not commit, push,
-or deploy anything. Review and test before staging or deploying.
+Supported book formats: ebook, audiobook, print, other, unknown
+Supported statuses: to_read, reading, completed, paused, abandoned
+Supported note kinds: note, idea, quote, question
+Progress units: percent, pages, minutes, chapter (numeric value 0–100)
+
+Changelog
+---------
+RF001: initial isolated reading domain, SQLite schema version 1, validation,
+book CRUD/search, progress tracking, notes, lists, summary and unit tests.

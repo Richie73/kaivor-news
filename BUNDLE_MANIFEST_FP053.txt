@@ -1,0 +1,11 @@
+Kaivor FP053 MCP Production Hardening
+
+REPLACEMENT core/integrations/mcp_security.py
+REPLACEMENT migrations/mcp/001_agent_tasks.sql
+REPLACEMENT tests/test_mcp_security_fp052.py
+NEW README_INSTALL_FP053.txt
+NEW CHANGELOG_FP053.txt
+NEW BUNDLE_MANIFEST_FP053.txt
+
+Based on uploaded Kaivor-latest.zip (FP052 integrated).
+No credentials, database URLs, tokens, or live migration actions included.

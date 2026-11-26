@@ -1,0 +1,12 @@
+KAIVOR FP051 BUNDLE MANIFEST
+
+REPLACEMENT:
+  core/integrations/mcp_gateway.py
+
+NEW:
+  tests/test_mcp_gateway_fp051.py
+  README_INSTALL_FP051.txt
+  CHANGELOG_FP051.txt
+  BUNDLE_MANIFEST_FP051.txt
+
+No secrets, credentials, database files, or unrelated project files are included.

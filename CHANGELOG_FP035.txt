@@ -1,0 +1,8 @@
+FP035 — Security Finding Accuracy and Triage
+
+- Added confidence and triage-status metadata to credential-related findings.
+- Downgraded credential-shaped patterns in test/fixture paths to low-priority review findings.
+- Prevented ordinary article URL slugs from being misreported as credential tokens unless a credential-like URL parameter is present.
+- Anchored the `less` help artifact signature to the file opening to avoid self-detection and test-code false positives.
+- Preserved FP033/FP034 report compatibility and read-only audit behavior.
+- Added regression tests for secret redaction, URL false positives, test fixture triage, and artifact signature detection.

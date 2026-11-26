@@ -1,0 +1,17 @@
+Kaivor FP055 bundle manifest
+
+Replacement files:
+- core/agents/postgres_store.py
+- core/integrations/mcp_security.py
+- core/integrations/mcp_gateway.py
+- migrations/mcp/001_agent_tasks.sql
+- tests/test_mcp_reliability_fp054.py
+
+New files:
+- migrations/mcp/VERIFY_AGENT_TASKS_FP055.sql
+- tests/test_mcp_security_fp055.py
+- README_INSTALL_FP055.txt
+- CHANGELOG_FP055.txt
+- BUNDLE_MANIFEST_FP055.txt
+
+No secrets, database credentials, production data, or generated database state.

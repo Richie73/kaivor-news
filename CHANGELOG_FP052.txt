@@ -1,0 +1,22 @@
+FP052 — REMOTE MCP PRODUCTION READINESS
+
+Added
+- PostgreSQL-backed AgentTaskStore-compatible adapter using psycopg 3.
+- Explicit Supabase migration for public.agent_tasks.
+- Dedicated Render MCP Blueprint separate from Kaivor News.
+- /healthz liveness endpoint.
+- Per-IP request rate limiting and bounded request-body buffering.
+- Uvicorn concurrency cap and production fail-closed database configuration.
+- Security tests for health, request size, rate limiting and PostgreSQL URL policy.
+
+Changed
+- MCP gateway selects PostgreSQL when KAIVOR_AGENT_DATABASE_URL is configured.
+- Production mode refuses to start without PostgreSQL configuration.
+- Existing MCP tool names, schemas, ownership checks and memory deny-by-default
+  behaviour are preserved.
+
+Not included
+- Multi-connector token registry (one connector identity per service remains).
+- Shared/distributed rate limiting; current rate limiting is process-local.
+- Automated database migration execution; migration is explicit and operator-run.
+- Public exposure of task execution, approval, writes, external actions or secrets.

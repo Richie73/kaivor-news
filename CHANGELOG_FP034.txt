@@ -1,0 +1,9 @@
+FP034 COMPATIBILITY FIX v2
+
+- Restored FP033-compatible schema_version and checks.files_modified_by_audit fields.
+- Restored legacy finding aliases id and priority_rank alongside FP034 code/severity fields.
+- Restored the expected credential warning phrase without exposing detected secret values.
+- Made write_report support both the FP033 (report, output_directory) and FP034 (project_root, report, checks) call signatures.
+- Added the Prioritized findings heading expected by existing report tests.
+- Retained FP034 active-project scoping and named quality checks.
+- Local regression verification: 11 tests passed (6 FP034 tests and 5 compatibility tests).

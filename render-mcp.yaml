@@ -1,0 +1,38 @@
+# Deploy as a separate Render Blueprint/service. Do not replace render.yaml.
+services:
+  - type: web
+    name: kaivor-mcp
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt -r requirements-mcp.txt -r requirements-postgres.txt
+    startCommand: python run_mcp.py
+    healthCheckPath: /readyz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: KAIVOR_MCP_ENV
+        value: production
+      - key: KAIVOR_MCP_HOST
+        value: 0.0.0.0
+      - key: KAIVOR_MCP_REQUIRE_POSTGRES
+        value: "true"
+      - key: KAIVOR_AGENT_DATABASE_URL
+        sync: false
+      - key: KAIVOR_MCP_BEARER_TOKEN
+        generateValue: true
+      - key: KAIVOR_MCP_IDENTITY
+        value: meta_muse
+      - key: KAIVOR_MCP_LOG_LEVEL
+        value: INFO
+      - key: KAIVOR_MCP_RATE_LIMIT_PER_MINUTE
+        value: "60"
+      - key: KAIVOR_MCP_MAX_BODY_BYTES
+        value: "1048576"
+      - key: KAIVOR_MCP_UNAUTHENTICATED_RATE_LIMIT_PER_MINUTE
+        value: "20"
+      - key: KAIVOR_MCP_MAX_CONCURRENCY
+        value: "100"
+      - key: KAIVOR_MCP_GRACEFUL_SHUTDOWN_SECONDS
+        value: "30"
+      - key: KAIVOR_MCP_KEEP_ALIVE_SECONDS
+        value: "5"

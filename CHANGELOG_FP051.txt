@@ -1,0 +1,7 @@
+FP051 — MCP SECURITY HARDENING
+- Deny-by-default external memory search with explicit category allowlist.
+- Safe memory projection prevents unrelated model fields from leaking.
+- Centralized task-owner validation and stricter canonical UUID checks.
+- Hardened connector identity validation and duplicate Authorization-header handling.
+- Added regression tests for memory policy, ownership, auth context and input validation.
+- No task approval, execution, external actions or secret access exposed.

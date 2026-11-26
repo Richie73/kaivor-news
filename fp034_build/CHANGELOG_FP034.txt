@@ -1,0 +1,11 @@
+FP034 — Smart Project Scoping
+
+- Replaced scripts/kaimprove.py with a scoped, read-only audit engine.
+- Default audit excludes nested independent projects, historical releases, backups, caches, and generated report folders.
+- Added --include-history for optional wider audit scanning; quality checks remain scoped to active root-project files.
+- Root tests run with `python -m pytest -q tests`, preventing recursive collection from archives and nested projects.
+- Compilation excludes suspicious filenames, including dash-prefixed command artifacts.
+- Suspicious Python filenames are reported as CODE003 without parsing or compiling them.
+- Reports include named checks, scope, command, return code, duration, and diagnostic output in JSON and Markdown.
+- Added six regression tests for scoping, safe filename handling, test commands, report diagnostics, historical scanning, and JSON output.
+- No application code is repaired, staged, committed, pushed, or deployed by this milestone.

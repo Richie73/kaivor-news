@@ -1,0 +1,6 @@
+FP038 — Legacy Credential Retirement
+- Removed project-local credential fallback from config/secrets.py.
+- Removed project-local credential fallback from news_store.py.
+- Updated credential migration tests to assert legacy files are ignored.
+- Preserved environment-variable precedence and private-store support.
+- Does not delete any existing credentials or backups.

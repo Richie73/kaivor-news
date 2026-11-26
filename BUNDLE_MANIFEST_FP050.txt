@@ -1,0 +1,14 @@
+KAIVOR FP050 BUNDLE MANIFEST
+
+New files:
+core/integrations/__init__.py
+core/integrations/mcp_gateway.py
+run_mcp.py
+requirements-mcp.txt
+tests/test_mcp_gateway_fp050.py
+README_INSTALL_FP050.txt
+CHANGELOG_FP050.txt
+BUNDLE_MANIFEST_FP050.txt
+
+No existing files are replaced. Install by merging the archive into ~/Kaivor.
+No credentials or secrets are included.

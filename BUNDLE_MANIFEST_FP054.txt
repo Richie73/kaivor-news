@@ -1,0 +1,12 @@
+Kaivor FP054 bundle
+Files:
+core/agents/postgres_store.py
+core/integrations/mcp_security.py
+core/integrations/mcp_gateway.py
+tests/test_mcp_reliability_fp054.py
+migrations/mcp/VERIFY_AGENT_TASKS_FP054.sql
+README_INSTALL_FP054.txt
+CHANGELOG_FP054.txt
+BUNDLE_MANIFEST_FP054.txt
+
+No SQL migration is applied by installation.

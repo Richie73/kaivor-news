@@ -1,0 +1,15 @@
+Kaivor FP056 bundle manifest
+
+REPLACEMENT:
+- tests/test_mcp_reliability_fp054.py
+
+NEW:
+- tests/postgres_test_safety.py
+- tests/test_mcp_postgres_fp056.py
+- migrations/mcp/VERIFY_AGENT_TASKS_FP056.sql
+- README_INSTALL_FP056.txt
+- CHANGELOG_FP056.txt
+
+No production runtime files are modified.
+No credentials are included.
+No migration is automatically applied.

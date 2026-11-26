@@ -1,48 +1,8 @@
 # Changelog
 
-All notable changes to Kaivor are documented here.
-
----
-
-## Version 0.3.2 - Initial Git Release
-
-### Added
-- Multi-source RSS aggregation
-- Feed Manager
-- News Engine
-- AI Intelligence module
-- UK News
-- World News
-- Technology News
-- Investment Research
-- Football News
-- Android News
-- Music News
-- Persistent article database
-- Search engine
-- Morning Dashboard
-- Git repository support
-
-### Fixed
-- RSS date sorting across mixed time zones
-- Duplicate article detection
-- Feed loading improvements
-
----
-
-## Version 0.2
-
-### Added
-- Article model
-- RSS reader
-- Modular project structure
-
----
-
-## Version 0.1
-
-### Initial release
-- Project created
-- Main menu
-- Dashboard
-- AI news module
+## RF001 — Reading Foundation
+- Added isolated `modules.reading` service and typed models.
+- Added SQLite tables and indexes for books, notes, lists, list membership, and events.
+- Added validation, search, status updates, progress, notes, lists, and summary counts.
+- Added standard-library unit tests and Termux installation guide.
+- No BorrowBox private integration or existing application wiring included.

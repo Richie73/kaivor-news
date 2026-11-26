@@ -1,0 +1,5 @@
+FP037.1
+- Routed NewsData API-key lookup through the shared credential loader.
+- Added regression tests for private-loader use and missing-key skip behavior.
+- Preserved environment > private store > legacy fallback.
+- No credential values or local secrets included.

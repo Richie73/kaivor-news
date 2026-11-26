@@ -1,0 +1,16 @@
+KAIVOR FP042 — BUNDLE MANIFEST
+
+main.py  [58838 bytes]
+templates/index.html  [58979 bytes]
+templates/reading.html  [18420 bytes]
+reading/__init__.py  [502 bytes]
+reading/repository.py  [10716 bytes]
+reading/service.py  [3077 bytes]
+reading_web.py  [12383 bytes]
+tests/test_reading_fp041.py  [1940 bytes]
+tests/test_reading_web_fp042.py  [3590 bytes]
+docs/reading/READING_NEWS_INTEGRATION_FP042.md  [3448 bytes]
+README_INSTALL_FP042_READING_NEWS.txt  [3599 bytes]
+CHANGELOG_FP042_READING_NEWS.txt  [1291 bytes]
+
+Security: no config/secrets.py, .env files, private keys or API credentials are included.

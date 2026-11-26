@@ -1,0 +1,5 @@
+FP035.1 HOTFIX
+- Fixed detection of `less` pager help saved as a .py file when the SEARCHING section falls beyond the signature sample.
+- Added a regression test with terminal overstrike formatting.
+- Bumped Improvement Engine version to FP035.1.
+- Leaves the detected artifact untouched; no unrelated project files changed.

@@ -1,0 +1,14 @@
+FP041 — READING FOUNDATION
+
+Added:
+- Provider-independent reading domain package.
+- Isolated SQLite repository for books, notes, progress, lists and list membership.
+- Service-level validation for titles, formats, statuses and progress.
+- CLI commands for add, list, status, note, progress and search.
+- CLI registration in kaivor.py.
+- Focused automated tests and installation/architecture documentation.
+
+Design decisions:
+- BorrowBox remains an optional future adapter; no undocumented integration is attempted.
+- Existing Kaivor memory/news/knowledge schemas remain untouched.
+- Local data is stored in data/reading.db.

@@ -1,0 +1,15 @@
+FP057 — MCP Milestone Reconciliation
+
+- Reconciled MCPRequestGuard constructor/API with FP054 and FP055 tests.
+- Added /livez process liveness and database-aware /readyz readiness.
+- Kept /healthz compatibility while making it a readiness alias.
+- Separated authenticated connector rate quota from unauthenticated IP abuse quota.
+- Kept request body size limits for both Content-Length and streamed bodies.
+- Rejected duplicate Content-Length headers and malformed/negative lengths.
+- Enforced TLS-only PostgreSQL sslmode values; rejected insecure and duplicate values.
+- Added PostgreSQL SELECT 1 health check for readiness.
+- Updated Render health check to /readyz and added unauthenticated quota setting.
+- Updated task-table migration to revoke PUBLIC, anon and authenticated privileges.
+- Added FP057 regression tests.
+
+No database migration was applied and no service was deployed.

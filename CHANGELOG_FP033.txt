@@ -1,0 +1,12 @@
+FP033 — Kaivor Improvement Engine Foundation
+
+Added:
+- Read-only project audit CLI at scripts/kaimprove.py.
+- Ranked, versioned JSON improvement plan and Markdown report.
+- Optional pytest and Python compilation checks.
+- Credential-pattern detection that intentionally omits matched values.
+- Five isolated regression tests for reporting, syntax findings, ranking, and secret redaction.
+
+Safety:
+- Does not modify application source, install dependencies, stage/commit, push, or deploy.
+- Heuristic findings require review; passing checks do not guarantee application correctness.

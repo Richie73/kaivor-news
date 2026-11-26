@@ -1,0 +1,5 @@
+FP034 Compatibility Fix 3
+- Restores summary.python_files and related legacy summary counters in audit reports.
+- Retains FP033-compatible report fields and write_report API compatibility.
+- Retains FP034 project scoping and named quality-check reporting.
+- No automatic source repair or release actions.

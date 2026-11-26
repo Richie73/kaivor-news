@@ -1,0 +1,10 @@
+FP056 — Isolated PostgreSQL Test Environment
+
+- Added fail-closed test database configuration validation.
+- Requires explicit dedicated-project confirmation before remote writes.
+- Requires a separate cleanup database role and matching test database target.
+- Rejects a test target matching KAIVOR_AGENT_DATABASE_URL when configured.
+- Hardened the real PostgreSQL integration test to require these safeguards.
+- Added read-only runtime-role permission preflight SQL.
+- Added offline tests for safe and unsafe database configuration.
+- No production runtime code, production environment, or database schema was changed.

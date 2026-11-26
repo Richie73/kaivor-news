@@ -1,0 +1,7 @@
+FP036 — Private Credential Store
+- New credentials saved outside the project directory.
+- Consistent environment > private store > legacy fallback precedence.
+- Added provider aliases for DeepSeek, Anthropic, and Google in news_store.
+- Added regression tests for private writes, precedence, permissions, and aliases.
+- Added a fresh-archive snapshot script with sensitive-file validation.
+- No live credentials included or modified.

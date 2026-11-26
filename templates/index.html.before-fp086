@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0b0b">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icons/kaivor-news-192-v3.png" type="image/png">
+    <title>Kaivor News</title>
+    <style>
+        body { background:#0b0b0b; color:#f3f4f6; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; margin:0; padding-top:70px; padding-bottom:64px; }
+        header { position:fixed; top:0; left:0; right:0; background:#0b0b0b; z-index:1000; padding:16px; font-size:20px; font-weight:bold; border-bottom:1px solid #222; text-align:center; letter-spacing:1px; color:#fff; }
+        .install-app { margin-top:7px; padding:5px 10px; font-size:11px; border-radius:999px; }
+        .sub-header { font-size:11px; color:#10b981; text-transform:uppercase; letter-spacing:1.5px; margin-top:2px; }
+        .brand-mark { width:26px; height:26px; border-radius:7px; vertical-align:-6px; margin-right:8px; }
+        .container { padding:16px; max-width:600px; margin:0 auto; }
+        .market-bar { display:block; overflow:hidden; padding:12px 0; margin-bottom:16px; font-size:13px; background:#161618; border-radius:12px; border:1px solid #26262a; white-space:nowrap; }
+        .market-track { display:flex; width:max-content; will-change:transform; animation:marketTickerScroll 38s linear infinite; }
+        .market-group { display:flex; flex:0 0 auto; align-items:center; gap:18px; padding:0 18px 0 12px; }
+        .market-group > span { flex:0 0 auto; }
+        .market-bar:hover .market-track,.market-bar:focus-within .market-track { animation-play-state:paused; }
+        @keyframes marketTickerScroll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+        .market-bar::-webkit-scrollbar,.chips::-webkit-scrollbar { display:none; }
+        .market-panel { background:#101512; border:1px solid #214537; border-radius:14px; padding:12px; margin-bottom:16px; }
+        .market-panel-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+        .market-panel-title { color:#d1fae5; font-size:12px; font-weight:700; letter-spacing:.7px; text-transform:uppercase; }
+        .market-controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+        #market-refresh { padding:7px 10px; font-size:12px; }
+        #market-refresh:disabled { opacity:.6; cursor:wait; }
+        .market-status { color:#9ca3af; font-size:11px; line-height:1.4; }
+        .market-status.stale { color:#fbbf24; }
+        .market-status.error { color:#fca5a5; }
+        .market-bar { margin-bottom:0; }
+        .market-value { display:inline-block; border-radius:4px; padding:1px 3px; transition:background .25s,color .25s; }
+        .market-value.price-up { color:#6ee7b7; background:#123126; }
+        .market-value.price-down { color:#fca5a5; background:#3a1e21; }
+        .market-value.price-neutral { color:#f3f4f6; }
+        .market-value.price-flash { animation:marketFlash 1.2s ease-out; }
+        @keyframes marketFlash { 0% { box-shadow:0 0 0 3px #10b98166; } 100% { box-shadow:0 0 0 0 transparent; } }
+        @media (prefers-reduced-motion: reduce) { .market-track { animation:none; } .market-value { transition:none; } .market-value.price-flash { animation:none; } }
+        .manager-card,.card { background:#161618; border-radius:16px; padding:16px; margin-bottom:16px; border:1px solid #26262a; }
+        .settings-body { padding:0 14px 14px; }
+        .settings-feeds { margin:14px 0 4px; }
+        .settings-feeds summary { cursor:pointer; color:#10b981; font-size:13px; font-weight:700; padding:6px 0; }
+        .settings-list { max-height:260px; overflow-y:auto; margin-top:6px; border-top:1px solid #26262a; }
+        .feed-row { display:flex; gap:8px; align-items:baseline; padding:7px 0; border-bottom:1px solid #222; font-size:13px; }
+        .feed-row-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .feed-row-cat { color:#9ca3af; font-size:11px; }
+        .feed-row-count { color:#6b7280; font-size:11px; white-space:nowrap; }
+        .feed-row-status { font-size:11px; white-space:nowrap; }
+        .settings-label { color:#9ca3af; font-size:11px; margin:2px 0 8px; text-transform:uppercase; letter-spacing:.6px; }
+        .api-key-row { margin-top:12px; padding-top:12px; border-top:1px solid #26262a; }
+        .manager-input { width:100%; padding:8px 12px; margin-bottom:8px; background:#1f1f23; border:1px solid #2f2f36; color:#fff; border-radius:8px; box-sizing:border-box; font-size:13px; }
+        .card h3 { font-size:16px; margin:0 0 8px; line-height:1.4; }
+        .card h3 a { color:#f3f4f6; text-decoration:none; }
+        .source-tag { font-size:11px; color:#10b981; text-transform:uppercase; margin-bottom:6px; display:block; font-weight:bold; }
+        .source-name { font-size:11px; color:#6b7280; margin-bottom:8px; }
+        .card-image { width:100%; height:auto; max-height:220px; object-fit:cover; border-radius:9px; margin:0 0 8px; display:block; background:#1f1f23; }
+        .chat-log { max-height:52vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; margin-bottom:12px; }
+        .chat-msg { padding:10px 12px; border-radius:12px; font-size:14px; line-height:1.5; max-width:88%; }
+        .chat-msg.user { align-self:flex-end; background:#14532d; color:#f3f4f6; }
+        .chat-msg.assistant { align-self:flex-start; background:#1f1f23; color:#e5e7eb; }
+        .chat-msg.system { align-self:center; background:none; color:#6b7280; font-size:12px; text-align:center; max-width:100%; }
+        .chat-form { display:flex; gap:8px; }
+        .chat-form input { flex:1; padding:10px 12px; background:#1f1f23; border:1px solid #2f2f36; color:#fff; border-radius:8px; font-size:14px; }
+        .chat-form button { padding:10px 16px; }
+        .chat-web-toggle { display:flex; align-items:center; gap:6px; font-size:13px; color:#9ca3af; cursor:pointer; white-space:nowrap; }
+        .chat-web-toggle input { accent-color:#22c55e; }
+        .chat-web-badge { font-size:12px; opacity:0.85; }
+        .chat-sources { margin-top:8px; font-size:12px; color:#9ca3af; }
+        .chat-sources ol { margin:4px 0 0; padding-left:18px; }
+        .chat-sources a { color:#86efac; }
+        .chips {
+            position: sticky;
+            top: calc(var(--kaivor-header-height, 82px) - 2px);
+            z-index: 1001;
+            isolation: isolate;
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 10px 24px 10px 12px;
+            margin: 0 -16px 16px;
+            scroll-padding-inline: 12px;
+            overscroll-behavior-x: contain;
+            background: #0b0b0b;
+            border-bottom: 1px solid #26262a;
+            box-shadow: 0 6px 10px rgba(0, 0, 0, 0.28);
+            scrollbar-width: none;
+            box-sizing: border-box;
+            -webkit-overflow-scrolling: touch;
+        }
+        .chip { flex: 0 0 auto; background:#1f1f23; color:#9ca3af; padding:6px 14px; border-radius:20px; font-size:13px; white-space:nowrap; border:1px solid #2f2f36; cursor:pointer; }
+        .chip.active { background:#10b981; color:#000; font-weight:600; border-color:#10b981; }
+        /* FP073: weather section. FP082: slim home strip + full Weather
+           view (hero, details grid, 7-day list instead of a strip). */
+        .weather-card { background:#161618; border:1px solid #26262a; border-radius:12px; padding:14px; margin-bottom:16px; }
+        .weather-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:8px; }
+        .weather-place { font-size:15px; font-weight:700; color:#fff; }
+        .weather-updated { font-size:11px; color:#6b7280; margin-left:8px; }
+        .weather-hero { display:flex; align-items:center; gap:14px; margin:6px 0 12px; }
+        .weather-hero-icon { font-size:44px; line-height:1; }
+        .weather-hero-temp { font-size:48px; font-weight:700; color:#fff; line-height:1; }
+        .weather-hero-condition { font-size:15px; font-weight:600; color:#fff; }
+        .weather-hero-sub { font-size:12px; color:#9ca3af; margin-top:4px; }
+        .weather-details { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+        .weather-detail { background:#1f1f23; border:1px solid #2f2f36; border-radius:10px; padding:8px 10px; }
+        .weather-detail-label { font-size:10px; color:#6b7280; text-transform:uppercase; letter-spacing:.5px; }
+        .weather-detail-value { font-size:13px; color:#e5e7eb; margin-top:2px; }
+        .weather-summary { font-size:13px; color:#a7f3d0; margin-bottom:8px; }
+        .weather-strip-label { font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.5px; margin:12px 0 6px; }
+        .weather-hourly { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+        .weather-hourly::-webkit-scrollbar { display:none; }
+        .weather-hour { flex:0 0 auto; min-width:56px; background:#1f1f23; border:1px solid #2f2f36; border-radius:10px; padding:8px 6px; text-align:center; }
+        .weather-hour-time { font-size:11px; color:#9ca3af; }
+        .weather-hour-icon { font-size:18px; margin:4px 0; }
+        .weather-hour-temp { font-size:13px; font-weight:600; color:#fff; }
+        .weather-hour-rain { font-size:11px; color:#7dd3fc; margin-top:2px; min-height:14px; }
+        .weather-days { display:flex; flex-direction:column; }
+        .weather-day-row { display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid #232328; }
+        .weather-day-row:last-child { border-bottom:none; }
+        .weather-day-row-name { flex:1; font-size:13px; color:#e5e7eb; }
+        .weather-day-row-icon { font-size:18px; }
+        .weather-day-row-rain { font-size:12px; color:#7dd3fc; min-width:56px; text-align:right; }
+        .weather-day-row-temp { font-size:13px; font-weight:600; color:#fff; min-width:68px; text-align:right; }
+        .weather-strip { display:flex; align-items:center; gap:8px; width:100%; background:#161618; border:1px solid #26262a; border-radius:12px; padding:10px 12px; margin-bottom:16px; font:inherit; font-size:13px; color:#d1d5db; cursor:pointer; text-align:left; }
+        .weather-strip-place { font-weight:700; color:#fff; white-space:nowrap; }
+        .weather-strip-now { white-space:nowrap; }
+        .weather-strip-summary { color:#a7f3d0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .weather-strip-open { margin-left:auto; color:#6b7280; font-size:16px; line-height:1; }
+        .weather-search { display:flex; gap:8px; margin-top:12px; }
+        .weather-search input { flex:1; background:#1f1f23; color:#fff; border:1px solid #383842; border-radius:8px; padding:8px 10px; font:inherit; font-size:13px; min-width:0; }
+        .weather-results { margin-top:8px; display:flex; flex-direction:column; gap:6px; font-size:13px; color:#9ca3af; }
+        .weather-result { text-align:left; background:#1f1f23; color:#d1d5db; border:1px solid #383842; border-radius:8px; padding:8px 10px; font:inherit; font-size:13px; cursor:pointer; }
+        .weather-recent { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; align-items:center; }
+        .weather-recent-label { font-size:11px; color:#6b7280; }
+        .weather-recent-chip { background:#1f1f23; color:#a7f3d0; border:1px solid #2a473b; border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; }
+        .btn-group { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+        button,.btn-link { background:#1f2f2a; color:#10b981; border:1px solid #2a473b; padding:8px 14px; border-radius:8px; font-size:13px; cursor:pointer; text-decoration:none; display:inline-block; font-weight:500; }
+        button:hover,.btn-link:hover { background:#2a473b; }
+        .btn-save { background:#059669; color:#fff; border:none; }
+        .btn-save.saved { background:#064e3b; border:1px solid #10b981; }
+        .ai-drawer { margin-top:14px; background:linear-gradient(180deg,#111816 0%,#0f1513 100%); border:1px solid #214537; padding:15px; border-radius:12px; font-size:13px; color:#d7eee5; display:none; line-height:1.6; box-shadow:inset 0 1px 0 rgba(255,255,255,.02); }
+         .ai-card-head { display:flex; align-items:center; gap:9px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #20362e; }
+         .ai-card-icon { width:28px; height:28px; border-radius:9px; display:flex; align-items:center; justify-content:center; background:#123126; color:#34d399; font-size:14px; }
+         .ai-card-title { color:#d1fae5; font-weight:700; font-size:14px; }
+         .ai-card-subtitle { color:#71847c; font-size:10px; margin-top:1px; }
+         .ai-content { color:#c9d8d2; }
+         .ai-content p { margin:0 0 10px; }
+         .ai-content p:last-child { margin-bottom:0; }
+         .ai-content strong { color:#e4fff3; font-weight:700; }
+         .ai-content em { color:#a9beb6; }
+         .ai-content .ai-number { display:flex; gap:9px; margin:8px 0; }
+         .ai-content .ai-number span { color:#34d399; font-weight:700; min-width:18px; }
+         .ai-content .ai-bullet { margin:7px 0 7px 2px; padding-left:14px; position:relative; }
+         .ai-content .ai-bullet::before { content:'•'; position:absolute; left:0; color:#34d399; }
+         .ai-source-note { margin-top:12px; padding-top:9px; border-top:1px solid #1e3029; color:#70827b; font-size:10px; }
+         .ai-loading { color:#9ab5aa; }
+         .ai-error { color:#f0b6b6; background:#251718; border:1px solid #4a282b; padding:9px 10px; border-radius:8px; }
+        .status { color:#9ca3af; font-size:12px; margin:-6px 0 14px; }
+        .intel-row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 10px; }
+        .intel-badge { font-size:10px; color:#a7f3d0; background:#10231c; border:1px solid #1f4d3b; border-radius:999px; padding:4px 7px; }
+        .importance-badge,.confidence-badge { font-weight:600; }
+        .intel-hint { font-size:12px; color:#b7c8c0; line-height:1.45; margin:0 0 10px; }
+        .evidence-note { font-size:12px; color:#9ca3af; line-height:1.45; margin:0 0 10px; }
+
+        /* FP018.4 mobile story-card refinement */
+        .card { padding:13px; margin-bottom:11px; border-radius:13px; }
+        .card h3 { font-size:16px; line-height:1.38; margin:2px 0 6px; }
+        .source-tag { display:inline-block; margin:0 7px 4px 0; font-size:10px; letter-spacing:.45px; }
+        .source-name { display:inline-block; margin:0 0 4px; font-size:10px; }
+        .story-meta-compact { color:#737b87; font-size:10px; margin:0 0 8px; }
+        .intel-row { gap:5px; margin:7px 0 9px; }
+        .intel-badge { padding:3px 6px; font-size:9px; }
+        .intel-hint { margin-bottom:8px; font-size:12px; line-height:1.5; }
+        .article-description { font-size:12px !important; line-height:1.5 !important; margin-bottom:9px !important; }
+        .evidence-details { margin:8px 0 10px; border:1px solid #292d32; border-radius:9px; background:#131315; }
+        .evidence-details summary { padding:9px 10px; color:#a7f3d0; font-size:11px; font-weight:600; cursor:pointer; }
+        .evidence-details-body { padding:0 10px 10px; }
+        .evidence-details-body .evidence-note { font-size:11px; margin:0 0 8px; overflow-wrap:anywhere; }
+        .btn-group { gap:6px; margin-top:9px; }
+        .btn-group button,.btn-group .btn-link { padding:7px 9px; font-size:11px; border-radius:7px; }
+        @media (max-width:380px) {
+            .card { padding:11px; }
+            .btn-group { gap:5px; }
+            .btn-group button,.btn-group .btn-link { padding:7px 8px; font-size:10px; }
+        }
+
+        .ai-drawer strong { color:#a7f3d0; }
+         .ai-heading { color:#a7f3d0; font-weight:700; margin:0 0 6px; }
+         .ai-bullet { margin:5px 0 5px 16px; }
+         .ask-modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:flex-end; justify-content:center; z-index:2000; }
+         .ask-modal { width:min(600px,100%); background:#161618; border:1px solid #2f2f36; border-radius:18px 18px 0 0; padding:18px; box-sizing:border-box; box-shadow:0 -12px 40px rgba(0,0,0,.45); }
+         .ask-modal h3 { margin:0 0 12px; font-size:17px; }
+         .ask-modal textarea { width:100%; min-height:92px; box-sizing:border-box; resize:vertical; background:#1f1f23; color:#fff; border:1px solid #383842; border-radius:10px; padding:12px; font:inherit; }
+         .ask-modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+         .btn-secondary { background:#1f1f23; color:#d1d5db; border-color:#383842; }
+        .timeline-event { padding:10px 0; border-top:1px solid #20342c; }
+        .timeline-event:first-child { border-top:none; padding-top:0; }
+        .timeline-meta { font-size:11px; color:#7f918a; margin-bottom:4px; }
+        .timeline-title { font-size:13px; color:#d1fae5; line-height:1.4; }
+        .timeline-type { font-size:10px; color:#a7f3d0; margin-top:4px; text-transform:uppercase; letter-spacing:.5px; }
+        .timeline-note { font-size:11px; color:#9ca3af; margin-top:10px; line-height:1.45; }
+
+.ai-section-heading {
+    color: #a7f3d0;
+    font-size: 1.02rem;
+    line-height: 1.4;
+    font-weight: 750;
+    margin: 18px 0 8px;
+}
+.ai-section-heading:first-child { margin-top: 0; }
+.ai-markdown-list {
+    margin: 8px 0 12px;
+    padding-left: 22px;
+}
+.ai-markdown-list li {
+    margin: 6px 0;
+    padding-left: 3px;
+    line-height: 1.6;
+}
+.ai-content p { margin: 8px 0; line-height: 1.65; }
+.ai-content code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(148,163,184,.12);
+}
+
+
+        /* FP066: mobile navigation and scroll controls */
+        #kaivor-scroll-top {
+            position: fixed;
+            right: 18px;
+            bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+            z-index: 1200;
+            width: 46px;
+            height: 46px;
+            padding: 0;
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: #10b981;
+            color: #06130e;
+            border: 1px solid #34d399;
+            box-shadow: 0 5px 18px rgba(0,0,0,.4);
+            font-size: 22px;
+            font-weight: 800;
+            line-height: 1;
+        }
+        #kaivor-scroll-top.is-visible { display: flex; }
+        #kaivor-scroll-top:focus-visible { outline: 3px solid #d1fae5; outline-offset: 3px; }
+
+        /* FP084: bottom navigation bar — the five main destinations,
+           always visible and thumb-friendly. The rail above keeps only
+           the news categories. */
+        #bottom-nav { position:fixed; left:0; right:0; bottom:0; z-index:1000; display:flex; background:#0b0b0b; border-top:1px solid #222; padding:6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); }
+        .nav-item { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; background:none; border:none; color:#9ca3af; font-size:11px; padding:6px 0 2px; cursor:pointer; text-decoration:none; font-family:inherit; }
+        .nav-item .nav-icon { font-size:20px; line-height:1; }
+        .nav-item.active { color:#35FA33; }
+        body.kaivor-swipe-active { overscroll-behavior-x: contain; }
+        @media (prefers-reduced-motion: reduce) {
+            html:focus-within { scroll-behavior: auto; }
+            #splash { transition:none; }
+            .splash-logo, .splash-word, .splash-tag, .splash-bar, .splash-bar span, .splash-shine { animation:none; }
+        }
+
+        /* FP083: splash screen (logo + loading bar on app open). */
+        #splash { position:fixed; inset:0; background:#0b0b0b; z-index:2000; display:flex; align-items:center; justify-content:center; transition:opacity .45s ease; }
+        #splash.splash-hidden { opacity:0; pointer-events:none; }
+        .splash-inner { display:flex; flex-direction:column; align-items:center; text-align:center; padding:20px; }
+        .splash-logo { width:120px; height:120px; animation:splash-pop .6s ease both; }
+        .splash-logo-wrap { position:relative; width:120px; height:120px; border-radius:26px; overflow:hidden; }
+        .splash-shine { position:absolute; top:-20%; bottom:-20%; left:-70%; width:45%; background:linear-gradient(105deg, transparent, rgba(255,255,255,.55), transparent); transform:skewX(-20deg); animation:splash-shine 1.4s .45s ease both; }
+        .splash-word { font-size:20px; font-weight:700; letter-spacing:3px; color:#fff; margin-top:18px; animation:splash-rise .6s .15s ease both; }
+        .splash-tag { font-size:12px; color:#6b7280; letter-spacing:1px; margin-top:6px; animation:splash-rise .6s .25s ease both; }
+        .splash-bar { width:160px; height:3px; background:#26262a; border-radius:2px; margin-top:24px; overflow:hidden; animation:splash-rise .6s .3s ease both; }
+        .splash-bar span { display:block; height:100%; width:40%; background:#35FA33; border-radius:2px; animation:splash-slide 1.1s ease-in-out infinite; }
+        @keyframes splash-pop { from { opacity:0; transform:scale(.85); } to { opacity:1; transform:scale(1); } }
+        @keyframes splash-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+        @keyframes splash-slide { 0% { transform:translateX(-100%); } 100% { transform:translateX(400%); } }
+        @keyframes splash-shine { 0% { left:-70%; } 100% { left:160%; } }
+
+</style>
+</head>
+<body>
+<!-- FP083: splash screen. Covers the first paint with the logo while the
+     app loads; hideSplash() (below) removes it once the page is usable,
+     with a hard 3s timeout so it can never trap the user. -->
+<div id="splash" aria-hidden="true">
+    <div class="splash-inner">
+        <div class="splash-logo-wrap"><svg class="splash-logo" viewBox="0 0 512 512" width="120" height="120" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#35FA33"/><path d="M164 144 H208 V227 L352 144 V190 L236 257 L352 322 V368 L208 285 V368 H164 Z" fill="#000000"/><path d="M404 152 L416 180 L444 192 L416 204 L404 232 L392 204 L364 192 L392 180 Z" fill="#000000"/></svg><span class="splash-shine" aria-hidden="true"></span></div>
+        <div class="splash-word">KAIVOR NEWS</div>
+        <div class="splash-tag">Global Intelligence &amp; Puzzles</div>
+        <div class="splash-bar"><span></span></div>
+    </div>
+</div>
+<header><div><img class="brand-mark" src="/icons/kaivor-news-192-v3.png" alt="" width="26" height="26">KAIVOR NEWS</div><div class="sub-header">Global Intelligence &amp; Puzzles</div><button id="install-app" class="install-app" style="display:none;">Install App</button> <button id="settings-btn" class="install-app" onclick="showSettings(this)">⚙️ Settings</button></header>
+<div class="container">
+    <section class="market-panel" aria-label="Markets tracker">
+        <div class="market-panel-head">
+            <div class="market-panel-title">Market watch</div>
+            <div class="market-controls">
+                <span id="market-status" class="market-status" role="status" aria-live="polite">Waiting for market data</span>
+                <button id="market-refresh" type="button" onclick="refreshMarkets()">↻ Refresh markets</button>
+            </div>
+        </div>
+        <div class="market-bar" aria-label="Live market prices" tabindex="0">
+            <div class="market-track" id="market-track">
+                <div class="market-group" data-market-group>
+                    <span>🪙 Gold: <span id="gold-price" class="market-value">{{ market.Gold or market.gold }}</span></span>
+                    <span>₿ Bitcoin: <span id="bitcoin-price" class="market-value">{{ market.Bitcoin or market.bitcoin }}</span></span>
+                    <span>📈 S&amp;P 500: <span id="sp500-price" class="market-value">{{ market.SP500 }}</span></span>
+                    <span>🛢️ Brent Oil: <span id="brent-oil-price" class="market-value">{{ market.Brent_Oil }}</span></span>
+                    <span>💷 GBP/USD: <span id="gbp-usd-rate" class="market-value">{{ market.GBP_USD }}</span></span>
+                    <span>💶 GBP/EUR: <span id="gbp-eur-rate" class="market-value">{{ market.GBP_EUR }}</span></span>
+                    <span>💱 EUR/USD: <span id="eur-usd-rate" class="market-value">{{ market.EUR_USD }}</span></span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="chips">
+        <div class="chip active" data-nav="news" onclick="filterCategory('All',this)">Top Stories</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('World',this)">World</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Technology',this)">Technology</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Android',this)">Android</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Culture',this)">Culture</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Business',this)">Business</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Science',this)">Science</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('UK',this)">UK</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Sport',this)">Sport</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Puzzles',this)">🧩 Puzzles</div>
+    </div>
+
+    <!-- FP082: slim weather strip on the home view (tap it to open the
+         full forecast) + the full weather view, hidden until the Weather
+         chip or the strip opens it. Data comes from Open-Meteo (free, no
+         key), fetched directly by the browser. Local place is Puddington,
+         Wirral; search finds any other place by name and remembers
+         recent places. -->
+    <button id="weather-strip" type="button" class="weather-strip" onclick="showWeather(document.getElementById('nav-weather'))" aria-label="Open the full weather forecast">
+        <span id="weather-strip-place" class="weather-strip-place">Puddington, Wirral</span>
+        <span id="weather-strip-now" class="weather-strip-now">Loading weather…</span>
+        <span id="weather-strip-summary" class="weather-strip-summary"></span>
+        <span class="weather-strip-open">›</span>
+    </button>
+    <section id="weather-section" class="weather-card" aria-label="Weather" style="display:none">
+        <div class="weather-head">
+            <div><span id="weather-place" class="weather-place">Puddington, Wirral</span><span id="weather-updated" class="weather-updated"></span></div>
+            <button id="weather-refresh" type="button" onclick="refreshWeather()" title="Refresh weather">↻</button>
+        </div>
+        <div id="weather-now" class="weather-now">Loading weather…</div>
+        <div id="weather-details" class="weather-details"></div>
+        <div id="weather-summary" class="weather-summary"></div>
+        <div class="weather-strip-label">Next 12 hours</div>
+        <div id="weather-hourly" class="weather-hourly"></div>
+        <div class="weather-strip-label">7-day forecast</div>
+        <div id="weather-days" class="weather-days"></div>
+        <div class="weather-search">
+            <input type="text" id="weather-search-input" placeholder="Search a place…" autocomplete="off" aria-label="Search for a place">
+            <button type="button" onclick="searchWeatherPlace()">Search</button>
+        </div>
+        <div id="weather-search-results" class="weather-results" aria-live="polite"></div>
+        <div id="weather-recent" class="weather-recent"></div>
+    </section>
+
+    <h3 id="section-title" style="font-size:14px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Top Stories</h3>
+    <div id="status" class="status">Stories are deduplicated and saved locally on this device.</div>
+
+    <div id="articles-container">
+    {% for article in articles %}
+        <div class="card" data-category="{{ article.category }}" data-subscription-publisher="{{ article_subscription_access(article).publisher }}" data-article-id="{{ article.id }}" data-cluster-id="{{ article.cluster_id }}" data-source-count="{{ article.source_count }}" data-report-count="{{ article.report_count }}" data-repeat-count="{{ article.repeated_same_source_reports }}" data-story-sources="{{ article.story_sources | join('|') }}" data-importance-score="{{ article.importance_score|default(0) }}" data-importance-label="{{ article.importance_label|default('Medium') }}" data-confidence-score="{{ article.confidence_score|default(0) }}" data-confidence-label="{{ article.confidence_label|default('Low') }}" data-relevance-score="{{ article.relevance_score|default(0) }}" data-relevance-label="{{ article.relevance_label|default('Low') }}" data-sport-focus="{{ article.sport_focus|default('other') }}" data-published-ts="{{ article.published_ts|default(0) }}">
+            <span class="source-tag">{{ article.category }}</span>
+            <span class="intel-badge provider-badge">{{ article_provider_label(article) }}</span>
+            <div class="source-name">{{ article.source }}</div>
+            {% if article.image_url %}<img class="card-image" src="{{ article.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">{% endif %}
+            <h3><a href="{{ article.link }}" target="_blank" rel="noopener">{{ article.title }}</a></h3>
+            <div class="published" style="font-size:11px;color:#6b7280;margin-bottom:8px;">{{ article.published | display_date }}</div>
+            <div class="intel-row">
+                <span class="intel-badge">{{ article.evidence_status }}</span>
+                <span class="intel-badge importance-badge">Importance: {{ article.importance_label|default('Medium') }} · {{ article.importance_score|default(0) }}/100</span>
+                <span class="intel-badge confidence-badge">Confidence: {{ article.confidence_label|default('Low') }}</span>
+                <span class="intel-badge relevance-badge">Relevance: {{ article.relevance_label|default('Low') }} · {{ article.relevance_score|default(0) }}/100</span>
+                {% if article.source_count > 1 %}<span class="intel-badge">{{ article.source_count }} independent sources</span>{% endif %}
+                {% if article.report_count > 1 %}<span class="intel-badge">{{ article.report_count }} related reports</span>{% endif %}
+            </div>
+            <p class="intel-hint">{{ article.why_matters_hint }}</p>
+            <details class="evidence-details">
+                <summary>Evidence &amp; sources</summary>
+                <div class="evidence-details-body">
+                    <p class="evidence-note">{{ article.what_we_know_hint }}</p>
+                    <p class="evidence-note"><strong>Evidence detail:</strong> {{ article.evidence_detail }}</p>
+                    <p class="evidence-note"><strong>Sources:</strong> {{ article.story_sources | join(', ') if article.story_sources else article.source }}</p>
+                </div>
+            </details>
+            <p class="article-description" style="font-size:13px;color:#9ca3af;line-height:1.4;margin-bottom:12px;">{{ article.description }}</p>
+            <div class="btn-group">
+                <a href="{{ article.link }}" target="_blank" rel="noopener" class="btn-link">Open in Chrome</a>
+                {% if article_subscription_access(article).supported %}<a href="{{ article.link }}" target="_blank" rel="noopener" class="btn-link" title="{{ article_subscription_access(article).label }}">Subscription Reader · {{ article_subscription_access(article).publisher }}</a>{% endif %}
+                {% if article_freedium_access(article).available %}<a href="{{ article_freedium_access(article).url }}" target="_blank" rel="noopener" class="btn-link" title="Open the full article through the Freedium Mirror reader">Unlock via Freedium</a>{% endif %}
+                <button onclick="openManualTextBrief(this)">Summarise pasted text</button>
+                <button onclick="triggerWhyMatters(this)">Why it matters</button>
+                <button onclick="triggerStoryTimeline(this)">Timeline</button>
+                <button onclick="triggerAiBrief(this)">AI Brief</button>
+                <button onclick="openAskModal(this)">Ask AI</button>
+                <button class="btn-save{% if article.id in saved_ids %} saved{% endif %}" onclick="toggleSave(this)">{{ 'Saved ✓' if article.id in saved_ids else 'Save' }}</button>
+            </div>
+            <div class="ai-drawer" data-drawer="brief"></div>
+            <div class="ai-drawer" data-drawer="timeline"></div>
+            <div class="ai-drawer" data-drawer="ask"></div>
+        </div>
+    {% endfor %}
+    </div>
+</div>
+
+<div id="ask-modal-backdrop" class="ask-modal-backdrop" onclick="if(event.target===this)closeAskModal()">
+    <div class="ask-modal">
+        <h3>Ask AI</h3>
+        <div id="ask-modal-title" class="evidence-note" style="margin-bottom:12px;"></div>
+        <textarea id="ask-question" placeholder="Ask a question about this story…"></textarea>
+        <div class="ask-modal-actions">
+            <button class="btn-secondary" onclick="closeAskModal()">Cancel</button>
+            <button onclick="submitAskAi()">Ask AI</button>
+        </div>
+    </div>
+</div>
+
+
+<button id="kaivor-scroll-top" type="button" aria-label="Scroll to top" title="Scroll to top">↑</button>
+
+<!-- FP084: bottom navigation bar — the five main destinations. News
+     delegates to the Top Stories chip so the rail stays in step; the
+     others open their views directly. -->
+<nav id="bottom-nav" aria-label="Main sections">
+    <button type="button" id="nav-news" class="nav-item active" data-nav="news" onclick="filterCategory('All', document.querySelector('.chips .chip'))"><span class="nav-icon">📰</span><span>News</span></button>
+    <button type="button" id="nav-weather" class="nav-item" data-nav="weather" onclick="showWeather(this)"><span class="nav-icon">🌤️</span><span>Weather</span></button>
+    <button type="button" id="nav-chat" class="nav-item" data-nav="chat" onclick="showChat(this)"><span class="nav-icon">💬</span><span>Chat</span></button>
+    <button type="button" id="nav-saved" class="nav-item" data-nav="saved" onclick="showSaved(this)"><span class="nav-icon">★</span><span>Saved</span></button>
+    <a id="nav-reading" class="nav-item" data-nav="reading" href="/reading"><span class="nav-icon">📚</span><span>Reading</span></a>
+</nav>
+
+<script>
+const savedIds = new Set({{ saved_ids | list | tojson }});
+
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    const button = document.getElementById('install-app');
+    if (button) button.style.display = 'inline-block';
+});
+
+document.getElementById('install-app')?.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    const button = document.getElementById('install-app');
+    if (button) button.style.display = 'none';
+});
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/service-worker.js').catch(() => {}));
+}
+
+function formatDisplayDate(value) {
+    if (!value) return '';
+    const raw = String(value).trim();
+    const dt = new Date(raw);
+    if (Number.isNaN(dt.getTime())) return raw;
+
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false
+    }).formatToParts(dt);
+    const get = type => parts.find(part => part.type === type)?.value || '';
+    const day = get('day');
+    const month = get('month');
+    const year = get('year');
+    const hour = get('hour');
+    const minute = get('minute');
+
+    const localDate = `${year}-${month}-${day}`;
+    const nowParts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date());
+    const now = Object.fromEntries(nowParts.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
+    const nowDate = `${now.year}-${now.month}-${now.day}`;
+
+    const yesterdayDate = new Date(`${nowDate}T00:00:00Z`);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterdayParts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(yesterdayDate);
+    const yesterday = Object.fromEntries(yesterdayParts.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
+    const yesterdayKey = `${yesterday.year}-${yesterday.month}-${yesterday.day}`;
+
+    if (localDate === nowDate) return `Today · ${hour}:${minute}`;
+    if (localDate === yesterdayKey) return `Yesterday · ${hour}:${minute}`;
+
+    const monthName = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London', month: 'short'
+    }).format(dt);
+    return `${day} ${monthName} ${year} · ${hour}:${minute}`;
+}
+
+function formatArticleDates(root = document) {
+    root.querySelectorAll('.published').forEach(element => {
+        const raw = element.dataset.published || element.textContent.trim();
+        if (raw) {
+            element.dataset.published = raw;
+            element.textContent = formatDisplayDate(raw);
+        }
+    });
+}
+
+function articleFromCard(card) {
+    return {
+        id: card.dataset.articleId,
+        cluster_id: card.dataset.clusterId || '',
+        title: card.querySelector('h3 a').textContent.trim(),
+        description: card.querySelector('.article-description')?.textContent.trim() || '',
+        category: card.dataset.category,
+        source: card.querySelector('.source-name').textContent.trim(),
+        published: card.querySelector('.published')?.textContent.trim() || '',
+        link: card.querySelector('h3 a').href,
+        image_url: card.querySelector('.card-image')?.src || '',
+        confidence: card.querySelector('.intel-badge')?.textContent.trim() || 'Uncorroborated',
+        evidence_status: card.querySelector('.intel-badge')?.textContent.trim() || 'Single-source',
+        source_count: Number(card.dataset.sourceCount || 1),
+        report_count: Number(card.dataset.reportCount || 1),
+        related_count: Math.max(0, Number(card.dataset.reportCount || 1) - 1),
+        repeated_same_source_reports: Number(card.dataset.repeatCount || 0),
+        why_matters_hint: card.querySelector('.intel-hint')?.textContent.trim() || '',
+        what_we_know_hint: card.querySelector('.evidence-note')?.textContent.trim() || '',
+        evidence_detail: card.querySelectorAll('.evidence-note')[1]?.textContent.replace(/^Evidence detail:\s*/i, '').trim() || '',
+        impact_hint: card.querySelector('.intel-hint')?.textContent.trim() || '',
+        uncertainty_hint: '',
+        story_sources: (card.dataset.storySources || '').split('|').filter(Boolean),
+        importance_score: Number(card.dataset.importanceScore || 0),
+        importance_label: card.dataset.importanceLabel || 'Medium',
+        confidence_score: Number(card.dataset.confidenceScore || 0),
+        confidence_label: card.dataset.confidenceLabel || 'Low',
+        relevance_score: Number(card.dataset.relevanceScore || 0),
+        relevance_label: card.dataset.relevanceLabel || 'Low'
+    };
+}
+
+
+function scrollKaivorToTop(behavior = 'smooth') {
+    if (typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, left: 0, behavior });
+    } else {
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+    }
+}
+
+function scrollCategoryChipIntoView(element, behavior = 'smooth') {
+    const rail = element && element.closest('.chips');
+    if (!rail) return;
+
+    // Measure against the visible rail rather than relying on offsetLeft,
+    // which can be relative to a different offset parent.
+    const railRect = rail.getBoundingClientRect();
+    const chipRect = element.getBoundingClientRect();
+    const chipCenter = rail.scrollLeft + chipRect.left - railRect.left + (chipRect.width / 2);
+    const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    const targetLeft = Math.min(
+        maxScroll,
+        Math.max(0, chipCenter - (rail.clientWidth / 2))
+    );
+    const reducedMotion = window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const scrollBehavior = reducedMotion ? 'auto' : behavior;
+
+    if (typeof rail.scrollTo === 'function') {
+        rail.scrollTo({ left: targetLeft, behavior: scrollBehavior });
+    } else {
+        rail.scrollLeft = targetLeft;
+    }
+}
+
+function activateCategoryChip(element) {
+    document.querySelectorAll('.chip').forEach(chip => chip.classList.remove('active'));
+    element.classList.add('active');
+    // FP084: keep the bottom nav in step — the nav shows the active
+    // section, the rail shows the active news category. An element
+    // with no data-nav (the header Relevance button) clears the nav.
+    const navView = element.dataset.nav || null;
+    document.querySelectorAll('.nav-item').forEach(item => {
+        item.classList.toggle('active', navView !== null && item.dataset.nav === navView);
+    });
+    // Only rail chips scroll the rail into view.
+    if (!element.closest('.chips')) return;
+    scrollCategoryChipIntoView(element);
+}
+
+function animateCategoryTitle(title, direction) {
+    const titleElement = document.getElementById('section-title');
+    if (!titleElement) return;
+
+    titleElement.textContent = title;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof titleElement.animate !== 'function') return;
+
+    // Moving to the next category brings its title in from the right;
+    // moving backwards brings it in from the left.
+    const startX = direction === 'right' ? -28 : 28;
+    titleElement.animate(
+        [
+            { opacity: 0.35, transform: `translateX(${startX}px)` },
+            { opacity: 1, transform: 'translateX(0)' }
+        ],
+        { duration: 230, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+}
+
+function filterCategory(category, element) {
+    hideWeatherView();
+    restoreNewsContainer();
+    const wasDifferent = !element.classList.contains('active');
+    const categoryChips = Array.from(document.querySelectorAll('.chip[onclick^="filterCategory("]'));
+    const previousIndex = categoryChips.findIndex(chip => chip.classList.contains('active'));
+    const nextIndex = categoryChips.indexOf(element);
+    const direction = nextIndex >= 0 && previousIndex >= 0 && nextIndex < previousIndex ? 'right' : 'left';
+    activateCategoryChip(element);
+    animateCategoryTitle(category === 'All' ? 'Top Stories' : category + ' Stories', direction);
+    const container = document.getElementById('articles-container');
+    const cards = Array.from(container.querySelectorAll('.card'));
+    if (category.toLowerCase() === 'sport') {
+        cards.sort((a, b) => {
+            const aFootball = a.dataset.sportFocus === 'football' ? 1 : 0;
+            const bFootball = b.dataset.sportFocus === 'football' ? 1 : 0;
+            if (aFootball !== bFootball) return bFootball - aFootball;
+            return Number(b.dataset.publishedTs || 0) - Number(a.dataset.publishedTs || 0);
+        });
+        cards.forEach(card => container.appendChild(card));
+    }
+    cards.forEach(card => {
+        const match = category === 'All' || card.dataset.category.toLowerCase() === category.toLowerCase();
+        card.style.display = match ? 'block' : 'none';
+    });
+    document.getElementById('status').textContent = category.toLowerCase() === 'sport'
+        ? 'Football is prioritised first; other sports remain available below.'
+        : 'Stories are deduplicated and saved locally on this device.';
+    if (wasDifferent) scrollKaivorToTop();
+}
+
+// FP085.1: the Saved, Chat and Settings views replace the news cards
+// in #articles-container, so tapping a news category afterwards found
+// only the view's cards and the view stayed put (or the list went
+// blank). Keep the news HTML before a view replaces it, and restore
+// it when a news category is picked. The flag stops one view caching
+// another view as "news" (the Saved view's cards look like news
+// cards). The news is only ever re-rendered by a full page reload,
+// which resets this state, so the cache cannot go stale.
+let cachedNewsHtml = null;
+let newsViewReplaced = false;
+function cacheNewsContainer() {
+    if (newsViewReplaced) return;
+    const container = document.getElementById('articles-container');
+    if (!container) return;
+    cachedNewsHtml = container.innerHTML;
+    newsViewReplaced = true;
+}
+function restoreNewsContainer() {
+    if (!newsViewReplaced) return true;
+    const container = document.getElementById('articles-container');
+    if (!container || !cachedNewsHtml) return false;
+    container.innerHTML = cachedNewsHtml;
+    newsViewReplaced = false;
+    container.querySelectorAll('.card[data-article-id]').forEach(card => {
+        const button = card.querySelector('.btn-save');
+        if (!button) return;
+        if (savedIds.has(card.dataset.articleId)) { button.textContent = 'Saved ✓'; button.classList.add('saved'); }
+        else { button.textContent = 'Save'; button.classList.remove('saved'); }
+    });
+    return true;
+}
+
+function initializeMobileNewsNavigation() {
+    const topButton = document.getElementById('kaivor-scroll-top');
+    if (!topButton || topButton.dataset.initialized === 'true') return;
+    topButton.dataset.initialized = 'true';
+
+    const updateTopButton = () => {
+        topButton.classList.toggle('is-visible', window.scrollY > 420);
+    };
+    window.addEventListener('scroll', updateTopButton, { passive: true });
+    topButton.addEventListener('click', () => scrollKaivorToTop());
+    updateTopButton();
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTarget = null;
+    let trackingTouch = false;
+    // FP084: swiping moves between the news categories only — the
+    // utility destinations (Weather, Chat, Saved, Reading) live in the
+    // bottom nav bar and are one tap away.
+    const swipeCategories = () => Array.from(document.querySelectorAll(
+        '.chips .chip[onclick^="filterCategory("]'
+    ));
+
+    document.addEventListener('touchstart', event => {
+        if (!event.touches || event.touches.length !== 1) {
+            trackingTouch = false;
+            return;
+        }
+        const target = event.target;
+        if (target.closest('input, textarea, select, button, a, [contenteditable="true"], .chips, .ai-drawer, #ask-modal-backdrop')) {
+            trackingTouch = false;
+            return;
+        }
+        touchStartX = event.touches[0].clientX;
+        touchStartY = event.touches[0].clientY;
+        touchStartTarget = target;
+        trackingTouch = true;
+    }, { passive: true });
+
+    document.addEventListener('touchend', event => {
+        if (!trackingTouch || !event.changedTouches || !event.changedTouches.length) return;
+        trackingTouch = false;
+        const deltaX = event.changedTouches[0].clientX - touchStartX;
+        const deltaY = event.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(deltaX) < 75 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
+        if (touchStartTarget && touchStartTarget.closest('.card a, .btn-group, .evidence-details')) return;
+
+        const chips = swipeCategories();
+        if (chips.length < 2) return;
+        const activeIndex = chips.findIndex(chip => chip.classList.contains('active'));
+        const currentIndex = activeIndex >= 0 ? activeIndex : 0;
+        const nextIndex = Math.max(0, Math.min(chips.length - 1, currentIndex + (deltaX < 0 ? 1 : -1)));
+        if (nextIndex !== currentIndex) {
+            // FP072: activate the next destination the same way a tap does.
+            // The FP067d dispatch parsed the inline onclick with a regex
+            // that required a closing paren right after the category name,
+            // which never matched the real attributes (they carry a second
+            // `,this` argument), so swiping between categories silently did
+            // nothing. click() reuses each chip's own handler, whatever its
+            // signature.
+            chips[nextIndex].click();
+        }
+    }, { passive: true });
+
+    document.addEventListener('touchcancel', () => { trackingTouch = false; }, { passive: true });
+}
+
+async function showSaved(element) {
+    hideWeatherView();
+    cacheNewsContainer();
+    const wasDifferent = !element.classList.contains('active');
+    activateCategoryChip(element);
+    if (wasDifferent) scrollKaivorToTop();
+    document.getElementById('section-title').textContent = 'Saved Stories';
+    const container = document.getElementById('articles-container');
+    try {
+        const res = await fetch('/api/saved', {cache:'no-store'});
+        const data = await res.json();
+        if (!data.success || !data.articles.length) {
+            container.innerHTML = '<div class="card"><p style="color:#9ca3af">No saved stories yet.</p></div>';
+            return;
+        }
+        container.innerHTML = data.articles.map(article => `
+            <div class="card" data-category="${escapeHtml(article.category)}" data-article-id="${escapeHtml(article.id)}" data-cluster-id="${escapeHtml(article.cluster_id || '')}" data-source-count="${Number(article.source_count || 1)}" data-report-count="${Number(article.report_count || 1)}" data-repeat-count="${Number(article.repeated_same_source_reports || 0)}" data-story-sources="${escapeAttr((article.story_sources || []).join('|'))}" data-importance-score="${Number(article.importance_score || 0)}" data-importance-label="${escapeAttr(article.importance_label || 'Medium')}" data-confidence-score="${Number(article.confidence_score || 0)}" data-confidence-label="${escapeAttr(article.confidence_label || 'Low')}" data-relevance-score="${Number(article.relevance_score || 0)}" data-relevance-label="${escapeAttr(article.relevance_label || 'Low')}" data-sport-focus="${escapeAttr(article.sport_focus || 'other')}" data-published-ts="${Number(article.published_ts || 0)}">
+                <span class="source-tag">${escapeHtml(article.category)}</span>
+                <span class="intel-badge provider-badge">${escapeHtml(article.provider || "Other")}</span>
+                <div class="source-name">${escapeHtml(article.source)}</div>
+                ${article.image_url ? `<img class="card-image" src="${escapeAttr(article.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : ''}
+                <h3><a href="${escapeAttr(article.link)}" target="_blank" rel="noopener">${escapeHtml(article.title)}</a></h3>
+                <div class="published" data-published="${escapeHtml(article.published)}" style="font-size:11px;color:#6b7280;margin-bottom:8px;">${escapeHtml(formatDisplayDate(article.published))}</div>
+                <div class="intel-row">
+                    <span class="intel-badge">${escapeHtml(article.evidence_status || article.confidence || 'Single-source')}</span>
+                    <span class="intel-badge">Importance: ${escapeHtml(article.importance_label || 'Medium')} · ${Number(article.importance_score || 0)}/100</span>
+                    <span class="intel-badge">Confidence: ${escapeHtml(article.confidence_label || 'Low')}</span>
+                    <span class="intel-badge">Relevance: ${escapeHtml(article.relevance_label || 'Low')} · ${Number(article.relevance_score || 0)}/100</span>
+                    ${Number(article.source_count || 1) > 1 ? `<span class="intel-badge">${escapeHtml(String(article.source_count))} independent sources</span>` : ''}
+                    ${Number(article.report_count || article.related_count + 1) > 1 ? `<span class="intel-badge">${escapeHtml(String(article.report_count || article.related_count + 1))} related reports</span>` : ''}
+                </div>
+                <p class="intel-hint">${escapeHtml(article.why_matters_hint || article.impact_hint || 'Kaivor currently has limited evidence for this report.')}</p>
+                <details class="evidence-details">
+                    <summary>Evidence &amp; sources</summary>
+                    <div class="evidence-details-body">
+                        <p class="evidence-note">${escapeHtml(article.what_we_know_hint || '')}</p>
+                        <p class="evidence-note"><strong>Evidence detail:</strong> ${escapeHtml(article.evidence_detail || article.what_we_know_hint || article.evidence_status || 'Single-source')}</p>
+                        <p class="evidence-note"><strong>Sources:</strong> ${escapeHtml((article.story_sources || []).join(', ') || article.source || 'Unknown source')}</p>
+                    </div>
+                </details>
+                <p class="article-description" style="font-size:13px;color:#9ca3af;line-height:1.4;margin-bottom:12px;">${escapeHtml(article.description)}</p>
+                <div class="btn-group">
+                    <a href="${escapeAttr(article.link)}" target="_blank" rel="noopener" class="btn-link">Open in Chrome</a>
+                    ${subscriptionReaderLink(article)}
+                    <button onclick="openManualTextBrief(this)">Summarise pasted text</button>
+                    <button onclick="triggerWhyMatters(this)">Why it matters</button>
+                    <button onclick="triggerStoryTimeline(this)">Timeline</button>
+                    <button onclick="triggerAiBrief(this)">AI Brief</button>
+                    <button onclick="openAskModal(this)">Ask AI</button>
+                    <button class="btn-save saved" onclick="toggleSave(this)">Saved ✓</button>
+                </div>
+                <div class="ai-drawer" data-drawer="brief"></div><div class="ai-drawer" data-drawer="timeline"></div><div class="ai-drawer" data-drawer="ask"></div>
+            </div>`).join('');
+        formatArticleDates(container);
+        document.getElementById('status').textContent = `${data.count} saved item${data.count === 1 ? '' : 's'}.`;
+    } catch (error) {
+        document.getElementById('status').textContent = 'Could not load saved stories.';
+    }
+}
+
+// FP077 CHAT: BEGIN
+// FP079 WEB: toggle (kaivor-chat-web), sources on assistant messages.
+const CHAT_HISTORY_KEY = 'kaivor-chat-history';
+const CHAT_WEB_KEY = 'kaivor-chat-web';
+const CHAT_HISTORY_LIMIT = 30;
+
+function loadChatHistory() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY) || '[]');
+        return Array.isArray(saved) ? saved.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string') : [];
+    } catch (error) { return []; }
+}
+
+function saveChatHistory(messages) {
+    try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(messages.slice(-CHAT_HISTORY_LIMIT))); } catch (error) { /* storage full or unavailable — chat still works */ }
+}
+
+function chatMessageHtml(message) {
+    if (message.role === 'user') return `<div class="chat-msg user">${escapeHtml(message.content)}${message.web ? ' <span class="chat-web-badge" title="Web search was on for this message">🌐</span>' : ''}</div>`;
+    let html = `<div class="chat-msg assistant">${renderAiMarkdown(message.content)}`;
+    if (Array.isArray(message.sources) && message.sources.length) {
+        const items = message.sources
+            .filter(s => s && typeof s.url === 'string' && /^https?:\/\//.test(s.url))
+            .map(s => `<li><a href="${escapeAttr(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a></li>`).join('');
+        if (items) html += `<div class="chat-sources">Sources:<ol>${items}</ol></div>`;
+    }
+    return html + '</div>';
+}
+
+function renderChatLog() {
+    const log = document.getElementById('chat-log');
+    if (!log) return;
+    const history = loadChatHistory();
+    log.innerHTML = history.length
+        ? history.map(chatMessageHtml).join('')
+        : '<div class="chat-msg system">Ask Kaivor anything — news, work, ideas, whatever is on your mind.</div>';
+    log.scrollTop = log.scrollHeight;
+}
+
+function showChat(element) {
+    hideWeatherView();
+    cacheNewsContainer();
+    const wasDifferent = !element.classList.contains('active');
+    activateCategoryChip(element);
+    if (wasDifferent) scrollKaivorToTop();
+    document.getElementById('section-title').textContent = 'Chat with Kaivor';
+    document.getElementById('status').textContent = 'Your conversation stays on this device.';
+    const container = document.getElementById('articles-container');
+    container.innerHTML = `
+        <div class="card" data-category="Chat">
+            <div id="chat-log" class="chat-log"></div>
+            <form id="chat-form" class="chat-form" onsubmit="sendChatMessage(event)">
+                <input id="chat-input" type="text" placeholder="Ask Kaivor anything…" autocomplete="off" maxlength="4000">
+                <label class="chat-web-toggle"><input id="chat-web" type="checkbox" onchange="saveChatWebToggle()"> 🌐 Web</label>
+                <button type="submit">Send</button>
+            </form>
+            <button onclick="clearChatHistory()" style="margin-top:10px;background:none;border:none;color:#6b7280;font-size:12px;padding:4px 0;cursor:pointer;">Clear chat</button>
+        </div>`;
+    renderChatLog();
+    const webToggle = document.getElementById('chat-web');
+    if (webToggle) { try { webToggle.checked = localStorage.getItem(CHAT_WEB_KEY) === '1'; } catch (error) { /* ignore */ } }
+    document.getElementById('chat-input').focus();
+}
+
+function saveChatWebToggle() {
+    const toggle = document.getElementById('chat-web');
+    if (!toggle) return;
+    try { localStorage.setItem(CHAT_WEB_KEY, toggle.checked ? '1' : '0'); } catch (error) { /* ignore */ }
+}
+
+function showChatWebNote(text) {
+    const log = document.getElementById('chat-log');
+    if (!log) return;
+    const note = document.createElement('div');
+    note.className = 'chat-msg system';
+    note.textContent = text;
+    log.appendChild(note);
+    log.scrollTop = log.scrollHeight;
+}
+
+function clearChatHistory() {
+    try { localStorage.removeItem(CHAT_HISTORY_KEY); } catch (error) { /* ignore */ }
+    renderChatLog();
+}
+
+async function sendChatMessage(event) {
+    event.preventDefault();
+    const input = document.getElementById('chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    const webOn = document.getElementById('chat-web')?.checked || false;
+    const history = loadChatHistory();
+    const userMessage = {role: 'user', content: text};
+    if (webOn) userMessage.web = true;
+    history.push(userMessage);
+    saveChatHistory(history);
+    input.value = '';
+    renderChatLog();
+    const log = document.getElementById('chat-log');
+    const thinking = document.createElement('div');
+    thinking.className = 'chat-msg assistant';
+    thinking.textContent = '…';
+    log.appendChild(thinking);
+    log.scrollTop = log.scrollHeight;
+    let webStatusNote = '';
+    try {
+        const res = await fetch('/api/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({messages: history.slice(-20).map(m => ({role: m.role, content: m.content})), web: webOn})});
+        const data = await res.json();
+        thinking.remove();
+        if (data.success && data.reply) {
+            const assistantMessage = {role: 'assistant', content: data.reply};
+            if (Array.isArray(data.sources) && data.sources.length) assistantMessage.sources = data.sources;
+            history.push(assistantMessage);
+            if (webOn) {
+                if (data.web_used === undefined) webStatusNote = "🌐 Web: the app server hasn't updated yet — try again after the next deploy.";
+                else if (data.web_used) webStatusNote = `🌐 Web search · ${data.sources ? data.sources.length : 0} source${data.sources && data.sources.length === 1 ? '' : 's'}`;
+                else webStatusNote = '🌐 Web search found nothing.';
+            }
+        } else {
+            history.push({role: 'assistant', content: data.error || 'Kaivor could not reply right now.'});
+        }
+    } catch (error) {
+        thinking.remove();
+        history.push({role: 'assistant', content: 'Could not reach Kaivor. Check your connection and try again.'});
+    }
+    saveChatHistory(history);
+    renderChatLog();
+    if (webStatusNote) showChatWebNote(webStatusNote);
+}
+// FP077 CHAT: END
+
+function escapeHtml(value) { const div=document.createElement('div'); div.textContent=value ?? ''; return div.innerHTML; }
+function escapeAttr(value) { return escapeHtml(value).replace(/"/g,'&quot;'); }
+
+// FP085: Settings view — news sources (add + list), API keys,
+// personal relevance and app status, all in one place. Replaces the
+// old "Sources & API Settings" block that sat on the home page and
+// the standalone Relevance view.
+function showSettings(element){
+    hideWeatherView();
+    cacheNewsContainer();
+    const wasDifferent = !element.classList.contains('active');
+    activateCategoryChip(element);
+    if (wasDifferent) scrollKaivorToTop();
+    document.getElementById('section-title').textContent = 'Settings';
+    document.getElementById('status').textContent = 'News sources, API keys and your relevance profile.';
+    const container=document.getElementById('articles-container');
+    container.innerHTML=`<div class="card" data-category="Settings"><h3>📰 News sources</h3><p class="evidence-note">Add a feed of your own, or check the ones Kaivor already follows.</p><div class="settings-label">Custom RSS source</div><input type="text" id="feed-name" class="manager-input" placeholder="Feed Name / Category (e.g. World, Tech)"><input type="text" id="feed-url" class="manager-input" placeholder="RSS URL or publication name (e.g. The Athletic)..."><button onclick="addCustomFeed()">Add Source</button><details class="settings-feeds"><summary id="settings-feeds-summary">Your feeds — loading…</summary><div id="settings-feeds-list" class="settings-list"></div></details><h3>🔑 API keys</h3><div class="api-key-row"><input type="password" id="openrouter-key-input" class="manager-input" placeholder="OpenRouter API Key..."><button onclick="saveApiKey('openrouter')" class="btn-save">Save OpenRouter Key</button></div><div class="api-key-row"><input type="password" id="openai-key-input" class="manager-input" placeholder="OpenAI API Key..."><button onclick="saveApiKey('openai')" class="btn-save">Save OpenAI Key</button></div><div class="api-key-row"><input type="password" id="guardian-key-input" class="manager-input" placeholder="Guardian API Key..."><button onclick="saveApiKey('guardian')" class="btn-save">Save Guardian Key</button></div><div class="api-key-row"><input type="password" id="brave-key-input" class="manager-input" placeholder="Brave Search API Key..."><button onclick="saveApiKey('brave')" class="btn-save">Save Brave Key</button></div><div class="api-key-row"><input type="password" id="newsdata-key-input" class="manager-input" placeholder="NewsData.io API Key..."><button onclick="saveApiKey('newsdata')" class="btn-save">Save NewsData.io Key</button></div><div style="font-size:11px;color:#9ca3af;margin-top:6px;">Saving keys and sources needs the app unlocked — unlock via the 📚 Reading tab (same PIN).</div></div><div class="card" data-category="Settings"><h3>🎯 Personal relevance</h3><p class="evidence-note">Choose how strongly each news category matters to you. Add keywords that should increase relevance.</p><div id="settings-relevance">Loading your relevance profile…</div></div><div class="card" data-category="Settings"><h3>ℹ️ About Kaivor</h3><div id="settings-about">Loading…</div></div>`;
+    loadSettingsFeeds();
+    loadSettingsRelevance();
+    loadSettingsAbout();
+}
+
+async function loadSettingsFeeds(){
+    const summary=document.getElementById('settings-feeds-summary');
+    const list=document.getElementById('settings-feeds-list');
+    if(!summary||!list) return;
+    try{
+        const res=await fetch('/api/publisher-feeds',{cache:'no-store'});
+        const data=await res.json();
+        const feeds=(data.publisher_feeds&&data.publisher_feeds.feeds)||[];
+        if(!data.success||!feeds.length){summary.textContent='Your feeds — none listed yet';list.innerHTML='';return;}
+        const ok=feeds.filter(feed=>feed.status==='ok').length;
+        summary.textContent='Your feeds ('+feeds.length+') — '+ok+' working';
+        list.innerHTML=feeds.map(feed=>'<div class="feed-row"><span class="feed-row-name">'+escapeHtml(feed.publisher||'Unknown')+'</span><span class="feed-row-cat">'+escapeHtml(feed.category||'')+'</span><span class="feed-row-count">'+Number(feed.article_count||0)+' articles</span><span class="feed-row-status">'+(feed.status==='ok'?'✓ ok':'⚠ '+escapeHtml(feed.status||'unknown'))+'</span></div>').join('');
+    }catch(e){summary.textContent='Your feeds — could not load';list.innerHTML='';}
+}
+
+async function loadSettingsRelevance(){
+    const slot=document.getElementById('settings-relevance');
+    if(!slot) return;
+    try{
+        const res=await fetch('/api/relevance_profile',{cache:'no-store'});
+        const data=await res.json();
+        if(!data.success){throw new Error(data.error||'Failed to load profile');}
+        const p=data.profile||{};
+        const categories=p.categories||{};
+        const rows=Object.keys(categories).map(name=>`<label style="display:block;margin:7px 0;">${escapeHtml(name)} <select data-relevance-category="${escapeAttr(name)}"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>`).join('');
+        slot.innerHTML=`<div id="relevance-category-list">${rows}</div><label style="display:block;margin:10px 0;">Keywords<input id="relevance-keywords" style="width:100%;margin-top:6px;padding:10px;background:#111;color:#eee;border:1px solid #374151;border-radius:8px;" value="${escapeAttr((p.keywords||[]).join(', '))}"></label><label style="display:block;margin:10px 0;">Regions<input id="relevance-regions" style="width:100%;margin-top:6px;padding:10px;background:#111;color:#eee;border:1px solid #374151;border-radius:8px;" value="${escapeAttr((p.regions||[]).join(', '))}"></label><button onclick="saveRelevanceProfile()">Save relevance profile</button>`;
+        document.querySelectorAll('[data-relevance-category]').forEach(select=>{const name=select.dataset.relevanceCategory;select.value=String(categories[name]??0);});
+    }catch(e){slot.innerHTML='<p class="evidence-note">Unlock the app via the 📚 Reading tab (same PIN) to view and edit your relevance profile.</p>';}
+}
+
+async function loadSettingsAbout(){
+    const slot=document.getElementById('settings-about');
+    if(!slot) return;
+    try{
+        const res=await fetch('/api/health',{cache:'no-store'});
+        const data=await res.json();
+        if(!data.success){throw new Error('Health check failed');}
+        const updated=data.news_last_updated?new Date(data.news_last_updated*1000).toLocaleString(undefined,{weekday:'short',hour:'2-digit',minute:'2-digit'}):'not loaded yet';
+        slot.innerHTML='<p class="evidence-note">Kaivor News'+(data.version?' — version '+escapeHtml(String(data.version)):'')+'</p><p class="evidence-note">'+Number(data.news_count||0)+' stories loaded · last refresh '+escapeHtml(updated)+'</p>';
+    }catch(e){slot.innerHTML='<p class="evidence-note">Could not load app status.</p>';}
+}
+
+async function saveRelevanceProfile(){
+    const categories={};
+    document.querySelectorAll('[data-relevance-category]').forEach(select=>{categories[select.dataset.relevanceCategory]=Number(select.value||0);});
+    const keywords=document.getElementById('relevance-keywords').value.split(',').map(x=>x.trim()).filter(Boolean);
+    const regions=document.getElementById('relevance-regions').value.split(',').map(x=>x.trim()).filter(Boolean);
+    const res=await fetch('/api/relevance_profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile:{categories,keywords,regions}})});
+    const data=await res.json();
+    if(data.success){alert('Personal relevance profile saved. Refresh news to recalculate all story scores.');location.reload();}
+    else alert(data.error||'Failed to save relevance profile.');
+}
+
+async function addCustomFeed() {
+    const name=document.getElementById('feed-name').value.trim();
+    const url=document.getElementById('feed-url').value.trim();
+    if(!name||!url){alert('Please provide both feed name and URL/publication.');return;}
+    const res=await fetch('/api/add_feed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,url})});
+    const data=await res.json();
+    if(data.success){alert('Source saved. Kaivor will use it on future refreshes.');location.reload();}
+    else alert(data.error || 'Failed to add source.');
+}
+
+async function saveApiKey(type) {
+    const input=document.getElementById(type+'-key-input');
+    const key=input.value.trim();
+    if(!key){alert('Please enter a valid API key.');return;}
+    const res=await fetch('/api/set_key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,api_key:key})});
+    const data=await res.json();
+    if(data.success){alert(`${type.toUpperCase()} API key saved securely for this Kaivor instance.`);input.value='';}
+    else alert(data.error || 'Failed to save key.');
+}
+
+async function toggleSave(button) {
+    const card=button.closest('.card');
+    const article=articleFromCard(card);
+    try {
+        if(savedIds.has(article.id)) {
+            const res=await fetch('/api/save/'+encodeURIComponent(article.id),{method:'DELETE'});
+            const data=await res.json();
+            if(data.success){savedIds.delete(article.id);button.textContent='Save';button.classList.remove('saved');}
+            else alert(data.error||'Could not remove saved story.');
+        } else {
+            const res=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article})});
+            const data=await res.json();
+            if(data.success){savedIds.add(article.id);button.textContent='Saved ✓';button.classList.add('saved');}
+            else alert(data.error||'Could not save story.');
+        }
+    } catch(error) { alert('Could not update saved story.'); }
+}
+
+let marketRefreshInFlight = false;
+let marketPreviousValues = {};
+let marketPollTimer = null;
+
+function setMarketStatus(message, state='') {
+    const el = document.getElementById('market-status');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.toggle('stale', state === 'stale');
+    el.classList.toggle('error', state === 'error');
+}
+
+function formatMarketValue(key, value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return String(value);
+    if (key === 'Gold' || key === 'Bitcoin' || key === 'SP500') return '$' + number.toLocaleString(undefined, {maximumFractionDigits: 2});
+    if (key === 'Brent_Oil') return '$' + number.toFixed(2);
+    return number.toFixed(4);
+}
+
+function updateMarketValue(key, value) {
+    const ids = {Gold:'gold-price', Bitcoin:'bitcoin-price', SP500:'sp500-price', Brent_Oil:'brent-oil-price', GBP_USD:'gbp-usd-rate', GBP_EUR:'gbp-eur-rate', EUR_USD:'eur-usd-rate'};
+    const id = ids[key];
+    if (!id || value === null || value === undefined || value === '') return;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return;
+    const previous = marketPreviousValues[key];
+    const elements = [...document.querySelectorAll(`#${id}, [data-market-key="${key}"]`)];
+    elements.forEach(el => {
+        el.textContent = formatMarketValue(key, numeric);
+        el.classList.remove('price-up','price-down','price-neutral','price-flash');
+        if (Number.isFinite(previous) && numeric !== previous) {
+            el.classList.add(numeric > previous ? 'price-up' : 'price-down');
+            void el.offsetWidth;
+            el.classList.add('price-flash');
+        } else if (Number.isFinite(previous)) {
+            el.classList.add('price-neutral');
+        }
+    });
+    marketPreviousValues[key] = numeric;
+}
+
+function initializeMarketTicker() {
+    const track = document.getElementById('market-track');
+    const original = track && track.querySelector('[data-market-group]');
+    if (!track || !original || track.dataset.initialized === 'true') return;
+    const idsToKeys = {
+        'gold-price':'Gold', 'bitcoin-price':'Bitcoin', 'sp500-price':'SP500',
+        'brent-oil-price':'Brent_Oil', 'gbp-usd-rate':'GBP_USD',
+        'gbp-eur-rate':'GBP_EUR', 'eur-usd-rate':'EUR_USD'
+    };
+    Object.entries(idsToKeys).forEach(([id, key]) => {
+        const value = original.querySelector(`#${id}`);
+        if (value) value.dataset.marketKey = key;
+    });
+    const clone = original.cloneNode(true);
+    clone.removeAttribute('data-market-group');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+    clone.querySelectorAll('.market-value').forEach(el => el.classList.remove('price-up','price-down','price-neutral','price-flash'));
+    track.appendChild(clone);
+    track.dataset.initialized = 'true';
+}
+
+function formatMarketAge(seconds) {
+    if (seconds === null || seconds === undefined) return 'No successful update yet';
+    const age = Math.max(0, Math.floor(Number(seconds)));
+    if (age < 60) return `Updated ${age}s ago`;
+    if (age < 3600) return `Updated ${Math.floor(age / 60)}m ago`;
+    return `Updated ${Math.floor(age / 3600)}h ago`;
+}
+
+async function updateFinanceTicker() {
+    try {
+        const response = await fetch('/api/ticker', {cache:'no-store'});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result = await response.json();
+        if (!result.success) throw new Error('Ticker unavailable');
+        Object.entries(result.ticker || {}).forEach(([key, value]) => updateMarketValue(key, value));
+        const refresh = result.refresh || {};
+        if (refresh.running) {
+            setMarketStatus('Refreshing markets…');
+        } else if (result.age_seconds === null) {
+            setMarketStatus('No live data yet — tap Refresh markets', 'stale');
+        } else if (result.age_seconds > 1800) {
+            setMarketStatus(`${formatMarketAge(result.age_seconds)} · may be stale`, 'stale');
+        } else if (refresh.last_error && !refresh.last_updated_keys?.length) {
+            setMarketStatus(`${formatMarketAge(result.age_seconds)} · latest refresh failed`, 'error');
+        } else {
+            setMarketStatus(formatMarketAge(result.age_seconds));
+        }
+    } catch (error) {
+        setMarketStatus('Could not check market data', 'error');
+        console.error('Ticker fetch error:', error);
+    }
+}
+
+async function refreshMarkets() {
+    if (marketRefreshInFlight) return;
+    marketRefreshInFlight = true;
+    const button = document.getElementById('market-refresh');
+    if (button) { button.disabled = true; button.textContent = '↻ Refreshing…'; }
+    setMarketStatus('Requesting latest market data…');
+    try {
+        const response = await fetch('/api/finance/refresh', {method:'POST', headers:{'Accept':'application/json'}});
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || result.message || 'Refresh could not start');
+        setMarketStatus('Refreshing markets…');
+        const deadline = Date.now() + 45000;
+        let completed = false;
+        while (Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 1800));
+            await updateFinanceTicker();
+            const tickerResponse = await fetch('/api/ticker', {cache:'no-store'});
+            const ticker = await tickerResponse.json();
+            if (ticker.success && ticker.refresh && !ticker.refresh.running) {
+                completed = true;
+                if (ticker.refresh.last_error && !(ticker.refresh.last_updated_keys || []).length) {
+                    setMarketStatus('Refresh failed; showing previous values', 'error');
+                } else if (ticker.refresh.last_updated_keys && ticker.refresh.last_updated_keys.length) {
+                    setMarketStatus(`Updated ${ticker.refresh.last_updated_keys.length} markets just now`);
+                } else {
+                    setMarketStatus('No new market data returned', 'stale');
+                }
+                break;
+            }
+        }
+        if (!completed) setMarketStatus('Still refreshing; check again shortly', 'stale');
+    } catch (error) {
+        setMarketStatus('Refresh failed: ' + (error && error.message ? error.message : 'showing previous values'), 'error');
+        console.error('Market refresh error:', error);
+    } finally {
+        marketRefreshInFlight = false;
+        if (button) { button.disabled = false; button.textContent = '↻ Refresh markets'; }
+        updateFinanceTicker();
+    }
+}
+
+function getDrawer(card,type){return card.querySelector(`[data-drawer="${type}"]`);}
+function renderAiText(text){
+    let safe=escapeHtml(text||'');
+    safe=safe.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+    const lines=safe.split(/\n+/);
+    return lines.map(line=>{
+        const trimmed=line.trim();
+        if(!trimmed)return '<div style="height:6px"></div>';
+        if(/^[-•]\s+/.test(trimmed))return '<div class="ai-bullet">• '+trimmed.replace(/^[-•]\s+/,'')+'</div>';
+        if(/^[A-Z][A-Z ]+$/.test(trimmed.replace(/<[^>]+>/g,'')))return '<div class="ai-heading">'+trimmed+'</div>';
+        return '<div>'+trimmed+'</div>';
+    }).join('');
+}
+function renderAiMarkdown(text){
+    const lines = String(text || '').replace(/\r/g, '').split('\n');
+    const output = [];
+    let inList = false;
+    let listType = '';
+
+    const closeList = () => {
+        if (inList) {
+            output.push(listType === 'ol' ? '</ol>' : '</ul>');
+            inList = false;
+            listType = '';
+        }
+    };
+
+    const inline = value => {
+        // Escape all source text before adding a deliberately small set of safe tags.
+        let safe = escapeHtml(value);
+        safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        safe = safe.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+        safe = safe.replace(/`([^`]+)`/g, '<code>$1</code>');
+        return safe;
+    };
+
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+            closeList();
+            continue;
+        }
+
+        const heading = line.match(/^(#{1,4})\s+(.+?)\s*#*$/);
+        if (heading) {
+            closeList();
+            const level = Math.min(heading[1].length + 1, 5);
+            output.push('<h' + level + ' class="ai-section-heading">' + inline(heading[2]) + '</h' + level + '>');
+            continue;
+        }
+
+        const numbered = line.match(/^\d+[.)]\s+(.+)$/);
+        const bullet = line.match(/^[-*•]\s+(.+)$/);
+        const item = numbered ? {type: 'ol', text: numbered[1]} :
+                     bullet ? {type: 'ul', text: bullet[1]} : null;
+
+        if (item) {
+            if (!inList || listType !== item.type) {
+                closeList();
+                listType = item.type;
+                output.push(listType === 'ol' ? '<ol class="ai-markdown-list">' : '<ul class="ai-markdown-list">');
+                inList = true;
+            }
+            output.push('<li>' + inline(item.text) + '</li>');
+            continue;
+        }
+
+        closeList();
+        output.push('<p>' + inline(line) + '</p>');
+    }
+
+    closeList();
+    return output.join('');
+}
+function showAiText(target,label,text,options={}){
+    const loading=options.loading===true;
+    const error=options.error===true;
+    target.style.display='block';
+    target.innerHTML='<div class="ai-card-head"><div class="ai-card-icon">'+(error?'!':'✦')+'</div><div><div class="ai-card-title">'+escapeHtml(label)+'</div><div class="ai-card-subtitle">Kaivor Intelligence</div></div></div><div class="ai-content '+(loading?'ai-loading ':'')+(error?'ai-error':'')+'">'+(loading?escapeHtml(text):renderAiMarkdown(text))+'</div>';
+}
+function showIntelligence(target, text){
+    target.innerHTML='<strong>Story Intelligence</strong><div style="height:10px"></div>'+renderAiText(text);
+    target.style.display='block';
+}
+
+function showTimeline(target, timeline, evidenceNote){
+    const items = timeline?.timeline || [];
+    let html = '<strong>Story Timeline</strong><br><br>';
+    html += '<strong>STATUS</strong><br>' + escapeHtml(timeline?.story_status || 'Unknown');
+    html += '<br><br><strong>WHAT CHANGED</strong><br>' + escapeHtml(timeline?.change_summary || 'No change summary available.');
+    if (items.length) {
+        html += '<br><br><strong>REPORTS</strong><br>';
+        html += items.slice().reverse().map(event => `
+            <div class="timeline-event">
+                <div class="timeline-meta">${escapeHtml(formatDisplayDate(event.published))} · ${escapeHtml(event.source)}</div>
+                <div class="timeline-title">${escapeHtml(event.title)}</div>
+                <div class="timeline-type">${escapeHtml(event.coverage_type)}</div>
+                <div style="margin-top:6px;"><a href="${escapeAttr(event.link)}" target="_blank" rel="noopener" style="color:#10b981;text-decoration:none;font-size:11px;">Open report</a></div>
+            </div>`).join('');
+    }
+    html += '<div class="timeline-note">' + escapeHtml(evidenceNote || 'Timeline is based only on reports currently held by Kaivor for this story.') + '</div>';
+    target.innerHTML = html;
+    target.style.display='block';
+}
+
+async function triggerStoryTimeline(button){
+    const card=button.closest('.card'); const target=getDrawer(card,'timeline'); const article=articleFromCard(card);
+    showAiText(target,'⏳ Building story timeline...','');
+    try{
+        const res=await fetch('/api/story_timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article})});
+        const data=await res.json();
+        if(data.success){showTimeline(target,data.timeline,data.evidence_note);}
+        else{showAiText(target,'⚠️ Failed to build story timeline.',data.error||'');}
+    }catch(e){showAiText(target,'⚠️ Error connecting to story timeline service.','');}
+}
+
+async function triggerStoryIntelligence(button){
+    const card=button.closest('.card'); const target=getDrawer(card,'brief'); const article=articleFromCard(card);
+    showAiText(target,'⏳ Building story intelligence...','');
+    try{
+        const res=await fetch('/api/story_intelligence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article})});
+        const data=await res.json();
+        if(data.success){showIntelligence(target,data.analysis||'No intelligence available.');}else{showAiText(target,'⚠️ Failed to build story intelligence.',data.error||'');}
+    }catch(e){showAiText(target,'⚠️ Error connecting to intelligence service.','');}
+}
+
+function subscriptionReaderLink(article){
+    const host = (()=>{try{return new URL(article.link).hostname.toLowerCase().replace(/\.$/,'')}catch(e){return ''}})();
+    const publishers = [
+        ['nytimes.com','The New York Times'],
+        ['telegraph.co.uk','The Telegraph'],
+        ['independent.co.uk','The Independent'],
+        ['theathletic.com','The Athletic']
+    ];
+    const match = publishers.find(([domain]) => host === domain || host.endsWith('.'+domain));
+    if(!match)return '';
+    return `<a href="${escapeAttr(article.link)}" target="_blank" rel="noopener" class="btn-link" title="Open using your existing subscription">Subscription Reader · ${escapeHtml(match[1])}</a>`;
+}
+function openManualTextBrief(button){
+    try {
+        const card = button && button.closest('.card');
+        if (!card) {
+            alert('Kaivor could not identify this article. Please refresh the page and try again.');
+            return;
+        }
+
+        let target = getDrawer(card, 'brief');
+        if (!target) {
+            target = document.createElement('div');
+            target.className = 'ai-drawer';
+            target.dataset.drawer = 'brief';
+            button.closest('.btn-group').insertAdjacentElement('afterend', target);
+        }
+
+        target.style.setProperty('display', 'block', 'important');
+        target.innerHTML = `
+            <div class="manual-text-workflow">
+                <label style="display:block;margin:8px 0;color:#d1d5db">
+                    Paste article text you are permitted to use
+                </label>
+                <textarea rows="7" maxlength="30000" class="manual-article-text"
+                    style="width:100%;box-sizing:border-box;background:#111827;color:#f3f4f6;border:1px solid #374151;border-radius:8px;padding:10px"
+                    placeholder="Paste the article text here…"></textarea>
+                <div style="font-size:11px;color:#9ca3af;margin:5px 0">
+                    Text is sent to the AI provider configured for Kaivor when you request a summary.
+                    Do not paste content unless your access and the applicable terms permit this use.
+                </div>
+                <button type="button" onclick="submitManualTextBrief(this)">Generate summary</button>
+                <button type="button" onclick="this.closest('.manual-text-workflow').remove()">Cancel</button>
+            </div>`;
+        target.scrollIntoView({behavior:'smooth', block:'nearest'});
+        const textarea = target.querySelector('textarea');
+        if (textarea) textarea.focus();
+    } catch (error) {
+        console.error('Could not open pasted-text summary form:', error);
+        alert('Kaivor could not open the pasted-text form. Please refresh the page and try again.');
+    }
+}
+window.openManualTextBrief = openManualTextBrief;
+
+async function submitManualTextBrief(button){
+    const workflow=button.closest('.manual-text-workflow'); const text=workflow.querySelector('textarea').value.trim();
+    if(!text){workflow.querySelector('textarea').focus();return;}
+    const card=button.closest('.card'); const article=articleFromCard(card); const target=getDrawer(card,'brief');
+    showAiText(target,'Generating summary from supplied text…','');
+    try{
+        const res=await fetch('/api/ai_brief',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article:{title:article.title,description:text,link:'',source:'User-supplied text',source_type:'pasted_text',category:article.category,published:'',story_sources:[],source_count:1,report_count:1,confidence_label:'Low',evidence_status:'User-supplied text; publisher unverified'}})});
+        const data=await res.json();
+        showAiText(target,data.success?'Summary of supplied text:':'Summary unavailable',data.brief||data.error||'No summary returned.');
+        workflow.remove();
+    }catch(e){showAiText(target,'Summary unavailable','Could not connect to Kaivor AI.');}
+}
+
+async function triggerAiBrief(button){
+    const card=button.closest('.card'); const target=getDrawer(card,'brief'); const article=articleFromCard(card);
+    showAiText(target,'⏳ Generating confidence-aware AI Brief...','');
+    try{const res=await fetch('/api/ai_brief',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article})});const data=await res.json();
+        showAiText(target,data.success?'AI Executive Summary:':'⚠️ Failed to generate brief.',data.brief||data.error||'');
+    }catch(e){showAiText(target,'⚠️ Error connecting to AI service.','');}
+}
+
+function openAskModal(button){
+    const card=button.closest('.card');
+    const article=articleFromCard(card);
+    window.__askArticle=article;
+    document.getElementById('ask-question').value='';
+    document.getElementById('ask-modal-title').textContent=article.title||'Ask about this story';
+    document.getElementById('ask-modal-backdrop').style.display='flex';
+    setTimeout(()=>document.getElementById('ask-question').focus(),50);
+}
+function closeAskModal(){document.getElementById('ask-modal-backdrop').style.display='none';}
+async function submitAskAi(){
+    const article=window.__askArticle||{};
+    const question=document.getElementById('ask-question').value.trim();
+    if(!question)return;
+    closeAskModal();
+    const card=[...document.querySelectorAll('.card')].find(c=>c.dataset.articleId===String(article.id));
+    const target=card?getDrawer(card,'ask'):null;
+    if(!target)return;
+    showAiText(target,'Ask AI','Thinking…',{loading:true});
+    try{
+        const res=await fetch('/api/ask_ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:article.title,description:article.description,question})});
+        const data=await res.json();
+        if(data.success)showAiText(target,'AI Analysis',data.answer||'No answer returned.');
+        else showAiText(target,'AI unavailable',data.error+(data.details?'\n\n'+data.details:''),{error:true});
+    }catch(e){showAiText(target,'AI unavailable','Could not connect to the AI service. Check that the Flask server is running.',{error:true});}
+}
+async function triggerWhyMatters(button){
+    const card=button.closest('.card'); const target=getDrawer(card,'brief'); const article=articleFromCard(card);
+    showAiText(target,'Why it matters','Building a concise story-specific explanation…',{loading:true});
+    try{
+        const res=await fetch('/api/why_matters',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article})});
+        const data=await res.json();
+        if(data.success)showAiText(target,'Why it matters',data.why||'No explanation available.');
+        else showAiText(target,'⚠️ Could not build explanation',data.error||'');
+    }catch(e){showAiText(target,'⚠️ Could not build explanation','The local news service did not respond.');}
+}
+
+
+function updateStickyNavigationOffset() {
+    const header = document.querySelector('header');
+    if (!header) return;
+    const height = Math.ceil(header.getBoundingClientRect().height);
+    document.documentElement.style.setProperty('--kaivor-header-height', `${height}px`);
+}
+
+window.addEventListener('resize', updateStickyNavigationOffset);
+// FP073 WEATHER: BEGIN
+// Weather section. Data comes from Open-Meteo (free, no API key), fetched
+// directly by the browser — no server route, no secrets. The local place
+// is Puddington, Wirral; search finds any other place by name (Open-Meteo
+// geocoding) and recent places are remembered in localStorage.
+// The pure helpers below (weatherCodeInfo, weatherIcon,
+// windDirectionLabel,
+// buildForecastUrl, buildGeocodeUrl, formatPlaceName, dayLabel,
+// formatSunTime) are
+// covered by a node logic test — see tests/test_weather_section_fp073.py.
+// Keep them free of DOM access so the test can run them in node.
+const WEATHER_DEFAULT_PLACE = { name: 'Puddington, Wirral', latitude: 53.25332, longitude: -3.00877 };
+const WEATHER_RECENT_KEY = 'kaivor-weather-recent';
+const WEATHER_LAST_KEY = 'kaivor-weather-last';
+const WEATHER_MAX_RECENT = 5;
+
+const WEATHER_CODE_INFO = {
+    0: { text: 'Clear sky', icon: '☀️' },
+    1: { text: 'Mainly clear', icon: '🌤️' },
+    2: { text: 'Partly cloudy', icon: '⛅' },
+    3: { text: 'Overcast', icon: '☁️' },
+    45: { text: 'Fog', icon: '🌫️' },
+    48: { text: 'Depositing rime fog', icon: '🌫️' },
+    51: { text: 'Light drizzle', icon: '🌦️' },
+    53: { text: 'Drizzle', icon: '🌦️' },
+    55: { text: 'Dense drizzle', icon: '🌦️' },
+    56: { text: 'Light freezing drizzle', icon: '🌧️' },
+    57: { text: 'Dense freezing drizzle', icon: '🌧️' },
+    61: { text: 'Slight rain', icon: '🌧️' },
+    63: { text: 'Rain', icon: '🌧️' },
+    65: { text: 'Heavy rain', icon: '🌧️' },
+    66: { text: 'Light freezing rain', icon: '🌧️' },
+    67: { text: 'Heavy freezing rain', icon: '🌧️' },
+    71: { text: 'Slight snow', icon: '🌨️' },
+    73: { text: 'Snow', icon: '🌨️' },
+    75: { text: 'Heavy snow', icon: '🌨️' },
+    77: { text: 'Snow grains', icon: '🌨️' },
+    80: { text: 'Slight rain showers', icon: '🌦️' },
+    81: { text: 'Rain showers', icon: '🌦️' },
+    82: { text: 'Violent rain showers', icon: '🌦️' },
+    85: { text: 'Slight snow showers', icon: '🌨️' },
+    86: { text: 'Heavy snow showers', icon: '🌨️' },
+    95: { text: 'Thunderstorm', icon: '⛈️' },
+    96: { text: 'Thunderstorm with slight hail', icon: '⛈️' },
+    99: { text: 'Thunderstorm with heavy hail', icon: '⛈️' }
+};
+
+function weatherCodeInfo(code) {
+    return WEATHER_CODE_INFO[code] || { text: 'Unknown', icon: '❓' };
+}
+
+// FP083: night-aware icon — clear skies after dark show the moon, not
+// the sun. is_day comes from Open-Meteo (1 = day, 0 = night); anything
+// else is treated as day.
+function weatherIcon(code, isDay) {
+    if (isDay === 0 && (code === 0 || code === 1)) return '🌙';
+    return weatherCodeInfo(code).icon;
+}
+
+function windDirectionLabel(degrees) {
+    const points = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+    const index = Math.round((((degrees % 360) + 360) % 360) / 22.5) % 16;
+    return points[index];
+}
+
+function buildForecastUrl(latitude, longitude) {
+    const params = new URLSearchParams({
+        latitude: String(latitude),
+        longitude: String(longitude),
+        current: 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day',
+        hourly: 'temperature_2m,precipitation_probability,weather_code,is_day',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
+        timezone: 'auto',
+        forecast_days: '7'
+    });
+    return 'https://api.open-meteo.com/v1/forecast?' + params.toString();
+}
+
+function buildGeocodeUrl(query) {
+    const params = new URLSearchParams({ name: query, count: '5', language: 'en', format: 'json' });
+    return 'https://geocoding-api.open-meteo.com/v1/search?' + params.toString();
+}
+
+function formatPlaceName(result) {
+    const parts = [result.name, result.admin1, result.country].filter(part => part);
+    return [...new Set(parts)].join(', ');
+}
+
+function dayLabel(isoDate, index) {
+    if (index === 0) return 'Today';
+    if (index === 1) return 'Tomorrow';
+    const date = new Date(isoDate + 'T12:00:00');
+    return date.toLocaleDateString(undefined, { weekday: 'short' });
+}
+
+// FP082: sunrise/sunset arrive as "2026-11-14T07:12" — the forecast
+// only ever shows the time.
+function formatSunTime(isoDateTime) {
+    return String(isoDateTime || '').slice(11, 16);
+}
+
+// FP074: hourly helpers. The current time can fall on a 15-minute mark
+// (Open-Meteo's current interval is 900s) while hourly times are on the
+// hour, so the strip starts at the first full hour at or after now.
+function hourlyStartIndex(times, currentTime) {
+    if (!currentTime) return 0;
+    const index = times.findIndex(time => time >= currentTime);
+    return index === -1 ? 0 : index;
+}
+
+// FP074: one-line summary of the next hours from hourly rain chances.
+// "Wet" means a 50% or higher chance of rain. Only the first change is
+// reported, so the line stays one sentence.
+function weatherSummary(times, rainChances, startIndex, hoursCount) {
+    const hours = hoursCount || 12;
+    const end = Math.min(times.length, startIndex + hours);
+    if (startIndex >= times.length || end <= startIndex) return '';
+    const wet = index => Number(rainChances[index]) >= 50;
+    const label = index => String(times[index]).slice(11, 16);
+    if (wet(startIndex)) {
+        for (let i = startIndex + 1; i < end; i++) {
+            if (!wet(i)) return 'Rain now, easing by ' + label(i) + '.';
+        }
+        return 'Rain for the next ' + (end - startIndex) + ' hours.';
+    }
+    for (let i = startIndex + 1; i < end; i++) {
+        if (wet(i)) return 'Dry until ' + label(i) + ', then rain.';
+    }
+    return 'Dry for the next ' + (end - startIndex) + ' hours.';
+}
+
+let weatherCurrentPlace = null;
+
+function weatherRecentPlaces() {
+    try {
+        const raw = localStorage.getItem(WEATHER_RECENT_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+        return [];
+    }
+}
+
+function weatherRememberPlace(place) {
+    try {
+        const recent = weatherRecentPlaces().filter(item => item.name !== place.name);
+        recent.unshift(place);
+        localStorage.setItem(WEATHER_RECENT_KEY, JSON.stringify(recent.slice(0, WEATHER_MAX_RECENT)));
+        localStorage.setItem(WEATHER_LAST_KEY, JSON.stringify(place));
+    } catch (error) {
+        // Storage unavailable (private mode, quota) — weather still works.
+    }
+}
+
+function weatherLastPlace() {
+    try {
+        const raw = localStorage.getItem(WEATHER_LAST_KEY);
+        if (!raw) return null;
+        const place = JSON.parse(raw);
+        if (place && typeof place.latitude === 'number' && typeof place.longitude === 'number' && place.name) return place;
+        return null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function renderRecentPlaces() {
+    const container = document.getElementById('weather-recent');
+    if (!container) return;
+    const recent = weatherRecentPlaces().filter(place => !weatherCurrentPlace || place.name !== weatherCurrentPlace.name);
+    container.innerHTML = '';
+    if (!recent.length) return;
+    const label = document.createElement('span');
+    label.className = 'weather-recent-label';
+    label.textContent = 'Recent:';
+    container.appendChild(label);
+    recent.forEach(place => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'weather-recent-chip';
+        button.textContent = place.name;
+        button.addEventListener('click', () => loadWeather(place));
+        container.appendChild(button);
+    });
+}
+
+async function loadWeather(place) {
+    weatherCurrentPlace = place;
+    const placeEl = document.getElementById('weather-place');
+    const nowEl = document.getElementById('weather-now');
+    const detailsEl = document.getElementById('weather-details');
+    const summaryEl = document.getElementById('weather-summary');
+    const hourlyEl = document.getElementById('weather-hourly');
+    const daysEl = document.getElementById('weather-days');
+    const updatedEl = document.getElementById('weather-updated');
+    const stripPlaceEl = document.getElementById('weather-strip-place');
+    const stripNowEl = document.getElementById('weather-strip-now');
+    const stripSummaryEl = document.getElementById('weather-strip-summary');
+    if (placeEl) placeEl.textContent = place.name;
+    if (nowEl) nowEl.textContent = 'Loading weather…';
+    if (detailsEl) detailsEl.innerHTML = '';
+    if (summaryEl) summaryEl.textContent = '';
+    if (hourlyEl) hourlyEl.innerHTML = '';
+    if (daysEl) daysEl.innerHTML = '';
+    if (updatedEl) updatedEl.textContent = '';
+    if (stripPlaceEl) stripPlaceEl.textContent = place.name;
+    if (stripNowEl) stripNowEl.textContent = 'Loading weather…';
+    if (stripSummaryEl) stripSummaryEl.textContent = '';
+    renderRecentPlaces();
+    try {
+        const response = await fetch(buildForecastUrl(place.latitude, place.longitude));
+        if (!response.ok) throw new Error('forecast request failed: ' + response.status);
+        const data = await response.json();
+        renderWeather(place, data);
+        weatherRememberPlace(place);
+        renderRecentPlaces();
+    } catch (error) {
+        if (nowEl) nowEl.textContent = 'Weather unavailable — check your connection and try again.';
+        if (stripNowEl) stripNowEl.textContent = 'Weather unavailable.';
+    }
+}
+
+function renderWeather(place, data) {
+    const nowEl = document.getElementById('weather-now');
+    const detailsEl = document.getElementById('weather-details');
+    const summaryEl = document.getElementById('weather-summary');
+    const hourlyEl = document.getElementById('weather-hourly');
+    const daysEl = document.getElementById('weather-days');
+    const updatedEl = document.getElementById('weather-updated');
+    const stripNowEl = document.getElementById('weather-strip-now');
+    const stripSummaryEl = document.getElementById('weather-strip-summary');
+    if (!data || !data.current || !nowEl) return;
+    const current = data.current;
+    const info = weatherCodeInfo(current.weather_code);
+    const icon = weatherIcon(current.weather_code, current.is_day);
+    const temp = Math.round(Number(current.temperature_2m));
+    const feels = Math.round(Number(current.apparent_temperature));
+    const humidity = Math.round(Number(current.relative_humidity_2m));
+    const rain = Number(current.precipitation);
+    const windSpeed = Math.round(Number(current.wind_speed_10m));
+    const windDir = windDirectionLabel(Number(current.wind_direction_10m) || 0);
+    const gusts = typeof current.wind_gusts_10m === 'number' ? Math.round(current.wind_gusts_10m) : null;
+    const todayHigh = data.daily && Array.isArray(data.daily.temperature_2m_max) ? Math.round(Number(data.daily.temperature_2m_max[0])) : null;
+    const todayLow = data.daily && Array.isArray(data.daily.temperature_2m_min) ? Math.round(Number(data.daily.temperature_2m_min[0])) : null;
+    nowEl.innerHTML =
+        '<div class="weather-hero"><span class="weather-hero-icon">' + icon + '</span>' +
+        '<span class="weather-hero-temp">' + temp + '°</span>' +
+        '<div><div class="weather-hero-condition">' + escapeHtml(info.text) + '</div>' +
+        '<div class="weather-hero-sub">Feels like ' + feels + '°' +
+        (todayHigh !== null && todayLow !== null ? ' · High ' + todayHigh + '° · Low ' + todayLow + '°' : '') +
+        '</div></div></div>';
+    if (detailsEl) {
+        const sunrise = data.daily && Array.isArray(data.daily.sunrise) ? formatSunTime(data.daily.sunrise[0]) : '';
+        const sunset = data.daily && Array.isArray(data.daily.sunset) ? formatSunTime(data.daily.sunset[0]) : '';
+        detailsEl.innerHTML =
+            '<div class="weather-detail"><div class="weather-detail-label">Wind</div><div class="weather-detail-value">' + windSpeed + ' km/h ' + windDir + (gusts !== null ? ' (gusts ' + gusts + ')' : '') + '</div></div>' +
+            '<div class="weather-detail"><div class="weather-detail-label">Humidity</div><div class="weather-detail-value">' + humidity + '%</div></div>' +
+            '<div class="weather-detail"><div class="weather-detail-label">Rain</div><div class="weather-detail-value">' + rain + ' mm</div></div>' +
+            '<div class="weather-detail"><div class="weather-detail-label">Sun</div><div class="weather-detail-value">' + (sunrise && sunset ? '↑ ' + sunrise + ' · ↓ ' + sunset : '—') + '</div></div>';
+    }
+    if (stripNowEl) stripNowEl.textContent = icon + ' ' + temp + '° ' + info.text;
+    if (updatedEl && current.time) {
+        updatedEl.textContent = 'Updated ' + String(current.time).slice(11, 16);
+    }
+    if (data.hourly && Array.isArray(data.hourly.time) && data.hourly.precipitation_probability) {
+        const start = hourlyStartIndex(data.hourly.time, current.time);
+        const summary = weatherSummary(data.hourly.time, data.hourly.precipitation_probability, start, 12);
+        if (summaryEl) summaryEl.textContent = summary;
+        if (stripSummaryEl) stripSummaryEl.textContent = summary;
+        if (hourlyEl) {
+            const hours = data.hourly.time.slice(start, start + 12).map((isoTime, offset) => {
+                const index = start + offset;
+                const hourIsDay = data.hourly.is_day ? data.hourly.is_day[index] : 1;
+                const hourIcon = weatherIcon(data.hourly.weather_code[index], hourIsDay);
+                const hourTemp = Math.round(Number(data.hourly.temperature_2m[index]));
+                const hourRain = Math.round(Number(data.hourly.precipitation_probability[index]));
+                const timeLabel = offset === 0 ? 'Now' : String(isoTime).slice(11, 16);
+                return '<div class="weather-hour"><div class="weather-hour-time">' + timeLabel + '</div>' +
+                    '<div class="weather-hour-icon">' + hourIcon + '</div>' +
+                    '<div class="weather-hour-temp">' + hourTemp + '°</div>' +
+                    '<div class="weather-hour-rain">' + (hourRain >= 20 ? '💧 ' + hourRain + '%' : '') + '</div></div>';
+            }).join('');
+            hourlyEl.innerHTML = hours;
+        }
+    }
+    if (daysEl && data.daily && Array.isArray(data.daily.time)) {
+        const days = data.daily.time.map((isoDate, index) => {
+            const dayInfo = weatherCodeInfo(data.daily.weather_code[index]);
+            const max = Math.round(Number(data.daily.temperature_2m_max[index]));
+            const min = Math.round(Number(data.daily.temperature_2m_min[index]));
+            const rainChance = data.daily.precipitation_probability_max
+                ? Math.round(Number(data.daily.precipitation_probability_max[index])) : null;
+            return '<div class="weather-day-row"><span class="weather-day-row-name">' + dayLabel(isoDate, index) + '</span>' +
+                '<span class="weather-day-row-icon">' + dayInfo.icon + '</span>' +
+                '<span class="weather-day-row-rain">' + (rainChance === null ? '' : '💧 ' + rainChance + '%') + '</span>' +
+                '<span class="weather-day-row-temp">' + max + '° / ' + min + '°</span></div>';
+        }).join('');
+        daysEl.innerHTML = days;
+    }
+}
+
+async function searchWeatherPlace() {
+    const input = document.getElementById('weather-search-input');
+    const resultsEl = document.getElementById('weather-search-results');
+    if (!input || !resultsEl) return;
+    const query = input.value.trim();
+    if (query.length < 2) {
+        resultsEl.textContent = 'Type at least 2 letters to search.';
+        return;
+    }
+    resultsEl.textContent = 'Searching…';
+    try {
+        const response = await fetch(buildGeocodeUrl(query));
+        if (!response.ok) throw new Error('geocode request failed: ' + response.status);
+        const data = await response.json();
+        const results = (data && data.results) || [];
+        if (!results.length) {
+            resultsEl.textContent = 'No places found for "' + query + '".';
+            return;
+        }
+        resultsEl.innerHTML = '';
+        results.forEach(result => {
+            const place = { name: formatPlaceName(result), latitude: result.latitude, longitude: result.longitude };
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'weather-result';
+            button.textContent = place.name;
+            button.addEventListener('click', () => {
+                resultsEl.innerHTML = '';
+                input.value = '';
+                loadWeather(place);
+            });
+            resultsEl.appendChild(button);
+        });
+    } catch (error) {
+        resultsEl.textContent = 'Search unavailable — check your connection and try again.';
+    }
+}
+
+function refreshWeather() {
+    if (weatherCurrentPlace) loadWeather(weatherCurrentPlace);
+}
+
+function initializeWeatherSection() {
+    const input = document.getElementById('weather-search-input');
+    if (input) {
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                searchWeatherPlace();
+            }
+        });
+    }
+    loadWeather(weatherLastPlace() || WEATHER_DEFAULT_PLACE);
+}
+// FP073 WEATHER: END
+
+// FP082 WEATHER VIEW: BEGIN
+// The full forecast is its own destination (🌤️ Weather chip, or a tap
+// on the slim home strip). It hides the news cards without destroying
+// them, so going back to any news category just shows them again.
+function showWeather(element) {
+    if (!element) return;
+    const wasDifferent = !element.classList.contains('active');
+    activateCategoryChip(element);
+    if (wasDifferent) scrollKaivorToTop();
+    document.getElementById('section-title').textContent = 'Weather';
+    document.getElementById('status').textContent = weatherCurrentPlace
+        ? 'Forecast for ' + weatherCurrentPlace.name + ' — data from Open-Meteo.'
+        : 'Forecast — data from Open-Meteo.';
+    document.getElementById('articles-container').querySelectorAll('.card').forEach(card => { card.style.display = 'none'; });
+    const strip = document.getElementById('weather-strip');
+    if (strip) strip.style.display = 'none';
+    const section = document.getElementById('weather-section');
+    if (section) section.style.display = 'block';
+}
+
+function hideWeatherView() {
+    const section = document.getElementById('weather-section');
+    if (section) section.style.display = 'none';
+    const strip = document.getElementById('weather-strip');
+    if (strip) strip.style.display = '';
+}
+// FP082 WEATHER VIEW: END
+
+// FP083 SPLASH: BEGIN
+// The splash covers the first paint so the app opens on the logo, not a
+// half-rendered page. It hides as soon as the page is usable (900ms
+// after the content is parsed, or 400ms after everything loads), and a
+// hard 3s timeout guarantees it can never trap the user on a slow load.
+function hideSplash() {
+    const splash = document.getElementById('splash');
+    if (!splash || splash.dataset.hidden === 'true') return;
+    splash.dataset.hidden = 'true';
+    splash.classList.add('splash-hidden');
+    window.setTimeout(() => { splash.style.display = 'none'; }, 500);
+}
+document.addEventListener('DOMContentLoaded', () => {
+    window.setTimeout(hideSplash, 900);
+});
+window.addEventListener('load', () => { window.setTimeout(hideSplash, 400); });
+window.setTimeout(hideSplash, 3000);
+// FP083 SPLASH: END
+
+document.addEventListener('DOMContentLoaded',()=>{
+    updateStickyNavigationOffset();
+    initializeMobileNewsNavigation();
+    initializeWeatherSection();
+    formatArticleDates();
+    initializeMarketTicker();
+    updateFinanceTicker();
+    marketPollTimer=setInterval(updateFinanceTicker,30000);
+    // FP084: deep links from the Reading page's bottom bar — open the
+    // requested view on load. (#weather / #chat / #saved; plain / is News.)
+    // FP085: #settings opens the Settings view the same way.
+    const initialHash = window.location.hash;
+    if (initialHash === '#weather') { showWeather(document.getElementById('nav-weather')); }
+    else if (initialHash === '#chat') { showChat(document.getElementById('nav-chat')); }
+    else if (initialHash === '#saved') { showSaved(document.getElementById('nav-saved')); }
+    else if (initialHash === '#settings') { showSettings(document.getElementById('settings-btn')); }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+FP037.2 — NewsData Test Isolation Fix
+
+- Updated the missing-key test to mock config.secrets.get_provider_key directly.
+- Added regression coverage proving the missing-key path is independent of real local credentials.
+- Production code and credential precedence remain unchanged.
+- No API key values are included or modified.

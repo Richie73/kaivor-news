@@ -1,0 +1,26 @@
+FP042 — KAIVOR NEWS READING INTEGRATION
+
+Added:
+- Dedicated mobile-first Reading page inside Kaivor News.
+- Private Reading PIN gate using signed Flask sessions.
+- Private API endpoints for book CRUD, search, status, notes, progress and lists.
+- Reading dashboard metrics.
+- BorrowBox official-site launcher and explicit not-connected status.
+- Reading database summary, list enumeration and cascade-safe book deletion.
+- Input validation, finite progress validation and focused web tests.
+- Corrected the Reading package exports and replaced a stale FP041 test module that targeted a superseded API.
+
+Security:
+- Reading APIs are inaccessible until a PIN of at least 8 characters is configured.
+- Session signing secret is configurable through KAIVOR_SESSION_SECRET.
+- No BorrowBox credentials are collected or stored.
+- No undocumented endpoints, scraping or login automation.
+- No secrets are included in this milestone bundle.
+
+Deployment note:
+- The current Render manifest does not configure persistent storage.
+- A persistent disk must be configured separately before treating hosted reading data as durable.
+
+Not included:
+- BorrowBox account linking or synchronisation (awaiting Bolinda authorisation).
+- AI-generated book analysis, summaries or conversational reading assistant.

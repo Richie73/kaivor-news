@@ -1,0 +1,22 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+cd "$HOME/Kaivor"
+out="$HOME/storage/shared/Kaivor Snapshots/Kaivor-latest.zip"
+mkdir -p "$(dirname "$out")"
+rm -f "$out"
+zip -r "$out" . \
+  -x '.git/*' '*/.git/*' \
+     '__pycache__/*' '*/__pycache__/*' \
+     '.pytest_cache/*' '*/.pytest_cache/*' \
+     '.venv/*' '*/.venv/*' 'venv/*' '*/venv/*' \
+     'safety-backups/*' 'backups/*' \
+     '.env' '*/.env' \
+     'config/news_secrets.json' 'config/*secrets*.json' \
+     '*.pyc' 'reports/kaimprove/*'
+echo "Checking archive for sensitive files..."
+if unzip -Z1 "$out" | grep -Ei '(^|/)(news_secrets\.json|\.env)$|(^|/)secrets[^/]*\.json$'; then
+  rm -f "$out"
+  echo 'ERROR: sensitive file detected; unsafe archive removed.' >&2
+  exit 1
+fi
+echo "PASS: clean snapshot created at: $out"

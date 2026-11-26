@@ -1,0 +1,4 @@
+FP039.1 — Android refresh integration fix
+- Added Android to the category loop in fetch_fresh_news().
+- Added regression tests for refresh-loop registration and existing Android feed/UI configuration.
+- No existing categories or feed definitions removed.

@@ -1,0 +1,7 @@
+FP037 — Credential Migration Verification
+- Added a single resolver for all eight configured providers.
+- Standardized environment > private store > legacy file precedence.
+- Added source-only diagnostics that never return credential values.
+- Preserved legacy constant names and compatibility fallback.
+- Added six tests covering precedence, aliases, missing providers, and source metadata.
+- No live credentials included, printed, migrated, or modified.

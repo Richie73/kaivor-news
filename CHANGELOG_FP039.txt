@@ -1,0 +1,6 @@
+FP039 — Dedicated Android News Category
+
+- Added five Android-focused publishers to the existing multi-source feed registry.
+- Added an Android category filter chip to the news interface.
+- Preserved Technology and all existing categories and custom-feed behavior.
+- Added regression tests for publisher coverage, URL uniqueness, and category preservation.

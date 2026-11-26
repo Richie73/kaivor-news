@@ -1,0 +1,9 @@
+FP053 — MCP Production Hardening
+
+- Changed the in-process limiter to a conservative service-wide bucket.
+- Avoids trusting client IP and X-Forwarded-For values behind hosted proxies.
+- Added regression coverage proving apparent client-IP changes do not bypass
+  the service-wide limit.
+- Tightened the agent_tasks migration to revoke PUBLIC table privileges too.
+- Documented single-process limitations and outstanding real-PostgreSQL tests.
+- No live database migration or deployment is performed by this bundle.

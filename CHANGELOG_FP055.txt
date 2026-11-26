@@ -1,0 +1,9 @@
+FP055 — Database and Gateway Security Corrections
+- Enforced secure PostgreSQL sslmode values and rejected ambiguous duplicates.
+- Split authenticated request quota from unauthenticated abuse quota.
+- Prevented invalid credentials from exhausting authenticated service capacity.
+- Added least-privilege kaivor_mcp grants: SELECT, INSERT, UPDATE only.
+- Removed DELETE requirement from the runtime verification model.
+- Separated optional integration-test cleanup credentials.
+- Added focused TLS and request-quota regression tests.
+- No database migration or deployment was executed.

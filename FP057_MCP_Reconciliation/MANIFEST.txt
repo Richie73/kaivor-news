@@ -1,0 +1,16 @@
+FP057 bundle manifest
+
+REPLACEMENTS:
+  core/agents/postgres_store.py
+  core/integrations/mcp_security.py
+  core/integrations/mcp_gateway.py
+  render-mcp.yaml
+  migrations/mcp/001_agent_tasks.sql
+
+ADDED:
+  tests/test_mcp_reconciliation_fp057.py
+
+DOCUMENTATION:
+  README_INSTALL.txt
+  CHANGELOG.txt
+  MANIFEST.txt

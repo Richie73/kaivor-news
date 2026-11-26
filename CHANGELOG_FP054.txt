@@ -1,0 +1,7 @@
+FP054
+- Added PostgreSQL SELECT 1 readiness probe.
+- Added /livez and /readyz; retained /healthz as readiness alias.
+- Health checks bypass MCP bearer auth and rate limiting, and return no secrets.
+- Added opt-in PostgreSQL round-trip and concurrent conditional-transition test.
+- Added read-only SQL for checking effective role privileges and table schema.
+- No schema migration or production database mutation included.

@@ -1,0 +1,22 @@
+KAIVOR FP052 — REMOTE MCP PRODUCTION READINESS BUNDLE
+
+New:
+  core/agents/postgres_store.py
+  core/integrations/mcp_security.py
+  migrations/mcp/001_agent_tasks.sql
+  render-mcp.yaml
+  tests/test_mcp_security_fp052.py
+
+Replacement:
+  core/integrations/mcp_gateway.py
+  run_mcp.py
+  requirements-mcp.txt
+  requirements-postgres.txt
+
+Documentation:
+  README_INSTALL_FP052.txt
+  CHANGELOG_FP052.txt
+  BUNDLE_MANIFEST_FP052.txt
+
+Existing render.yaml is intentionally not included or modified.
+No credentials, tokens, local database files, or user secrets are included.

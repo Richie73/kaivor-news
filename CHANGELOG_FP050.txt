@@ -1,0 +1,9 @@
+FP050 — Remote MCP Gateway (local validation milestone)
+- Added Streamable HTTP MCP gateway using the official MCP Python SDK.
+- Added Bearer authentication middleware with constant-time token comparison.
+- Added four constrained tools for knowledge search and task lifecycle reads/submission.
+- Added per-connector task ownership checks using FP049 task creator identity.
+- Added input validation and explicit no-approval/no-external-action boundary.
+- Added local runner bound to loopback by default.
+- Added isolated gateway security tests and installation guide.
+- Public HTTPS deployment and Muse connection are intentionally deferred.

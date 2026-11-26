@@ -1,0 +1,2168 @@
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timezone, timedelta
+from html import unescape
+from urllib.parse import urlparse
+
+import feedparser
+import requests
+
+from config import secrets as provider_secrets
+from flask import Flask, jsonify, render_template, request, send_from_directory
+from news_quality import quality_rejection_reason
+from news_feed_quality import assess_feed, feed_quality_snapshot
+from publisher_access import freedium_access_info, publisher_access_info
+from confidence_aware_ai import build_ai_brief_messages, build_ai_brief_fallback
+from brief_quality_validation import validate_brief
+from article_extractor import extract_article_text
+from stock_images import get_stock_image
+
+from evidence_engine import evidence_sentence
+from story_intelligence import enrich_articles
+from story_timeline import build_story_timeline
+from importance_engine import build_importance_model
+from personal_relevance import load_profile, save_profile, calculate_personal_relevance
+
+from news_store import (
+    deduplicate_articles,
+    get_rams,
+    is_saved,
+    load_custom_sources,
+    load_rams_list,
+    load_receipts,
+    load_saved_articles,
+    load_secrets,
+    remove_rams,
+    remove_receipt,
+    remove_saved_article,
+    save_article,
+    save_custom_sources,
+    save_rams,
+    save_receipt,
+    save_secret,
+    update_rams,
+)
+from rams_drafter import RamsDraftError, draft_rams
+from rams_library import HAZARDS
+from receipt_reader import ReceiptReadError, read_receipt
+
+APP_VERSION = "FP030.0"
+
+app = Flask(__name__)
+# Reading data is private; the Reading blueprint uses signed sessions after PIN unlock.
+app.secret_key = os.environ.get("KAIVOR_SESSION_SECRET") or os.urandom(32)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("KAIVOR_COOKIE_SECURE", "false").lower() in {"1", "true", "yes"}
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
+from reading_web import reading_bp
+app.register_blueprint(reading_bp)
+from app_security import check_mutation_access
+
+# Mutating news API routes (POST/PUT/DELETE) require the shared PIN +
+# signed-session gate (FP069): one unlock via the Reading section covers
+# them all. GET routes stay open for the PWA, and /api/cron/refresh keeps
+# its own bearer-token check and is deliberately not in this set.
+_GUARDED_MUTATION_ENDPOINTS = frozenset({
+    "api_add_feed",
+    "api_ai_brief",
+    "api_ask_ai",
+    "api_chat",
+    "api_finance_refresh",
+    "api_refresh",
+    "api_rams_draft",
+    "api_rams_remove",
+    "api_rams_save",
+    "api_rams_update",
+    "api_receipt_remove",
+    "api_receipt_save",
+    "api_receipt_scan",
+    "api_relevance_profile",  # PUT only; GET is skipped by the method check
+    "api_remove_saved",
+    "api_save",
+    "api_set_key",
+    "api_story_intelligence",
+    "api_story_timeline",
+    "api_why_matters",
+})
+
+
+@app.before_request
+def _require_news_mutation_access():
+    if request.method in {"GET", "HEAD", "OPTIONS"}:
+        return None
+    if request.endpoint not in _GUARDED_MUTATION_ENDPOINTS:
+        return None
+    return check_mutation_access()
+
+
+def display_date(value):
+    """Render stored UTC ISO timestamps as UK-local user-facing dates."""
+    if not value:
+        return ""
+    try:
+        raw = str(value).strip()
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.astimezone()
+        return dt.strftime("%d %b %Y · %H:%M")
+    except Exception:
+        return str(value)
+
+
+app.jinja_env.filters["display_date"] = display_date
+
+_finance_cache = {"data": {}, "last_updated": 0}
+# FP086: price history for the Markets view, cached 15 minutes.
+_FINANCE_HISTORY_TTL_SECONDS = 900
+_finance_history_cache = {"data": {}, "last_updated": 0}
+_cache_lock = threading.Lock()
+_news_cache = {"articles": [], "last_updated": 0}
+_news_lock = threading.Lock()
+
+# Latest aggregate quality report; never stores article text or credentials.
+_feed_quality_state = {"checked_at": 0.0, "snapshot": {}}
+_publisher_feed_state = {"checked_at": 0.0, "snapshot": {"feed_count": 0, "status_counts": {}, "feeds": []}}
+_publisher_feed_lock = threading.Lock()
+
+# Background cron refresh state. The public cron endpoint must return
+# immediately because cron-job.org has a 30-second response limit.
+_cron_refresh_lock = threading.Lock()
+_cron_refresh_state = {
+    "running": False,
+    "started_at": 0.0,
+    "last_completed": 0.0,
+    "last_successful": 0.0,
+    "last_duration_seconds": 0.0,
+    "last_count": 0,
+    "last_error": "",
+    "last_attempt_count": 0,
+    "consecutive_failures": 0,
+    "retry_after": 0.0,
+}
+
+REFRESH_MAX_ATTEMPTS = 2
+REFRESH_RETRY_BACKOFF_SECONDS = 5
+REFRESH_FAILURE_COOLDOWN_SECONDS = 60
+REFRESH_ISOLATED_TIMEOUT_SECONDS = 240
+
+DEFAULT_RSS_SOURCES = {}
+
+
+def build_rss_sources():
+    """Compatibility view of the curated multi-source feed registry."""
+    from news_freshness import build_feed_registry
+    return {category: [feed["url"] for feed in feeds] for category, feeds in build_feed_registry(load_custom_sources()).items()}
+
+
+def load_persisted_secrets() -> None:
+    secrets = load_secrets()
+    aliases = {
+        "openrouter": "OPENROUTER_API_KEY",
+        "openai": "OPENAI_API_KEY",
+        "guardian": "GUARDIAN_API_KEY",
+        "brave": "BRAVE_API_KEY",
+        "newsdata": "NEWSDATA_API_KEY",
+    }
+    for key, env_name in aliases.items():
+        if secrets.get(key):
+            os.environ.setdefault(env_name, secrets[key])
+
+
+# Finance refresh is deliberately on-demand: it must never compete with RSS refreshes.
+_finance_refresh_lock = threading.Lock()
+_finance_refresh_state = {
+    "running": False,
+    "started_at": 0.0,
+    "last_completed": 0.0,
+    "last_error": "",
+    "last_updated_keys": [],
+}
+
+
+def _fetch_finance_data():
+    """Fetch available market data with bounded connect/read timeouts."""
+    data = {}
+    errors = []
+
+    # FX data: one request for GBP pairs and one for EUR/USD.
+    fx_requests = (
+        ("https://api.frankfurter.app/latest?from=GBP&to=USD,EUR", {"GBP_USD": "USD", "GBP_EUR": "EUR"}),
+        ("https://api.frankfurter.app/latest?from=EUR&to=USD", {"EUR_USD": "USD"}),
+    )
+    for url, mapping in fx_requests:
+        try:
+            response = requests.get(url, timeout=(3, 5))
+            response.raise_for_status()
+            rates = response.json().get("rates", {})
+            for output_key, rate_key in mapping.items():
+                value = rates.get(rate_key)
+                if value is not None:
+                    data[output_key] = float(value)
+        except Exception as exc:
+            errors.append(f"FX: {type(exc).__name__}")
+
+    symbols = {
+        "Brent_Oil": "BZ=F",
+        "Gold": "GC=F",
+        "Bitcoin": "BTC-USD",
+        "SP500": "^GSPC",
+    }
+    headers = {"User-Agent": "Mozilla/5.0 Kaivor-News/FP018.2"}
+    for key, symbol in symbols.items():
+        try:
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1m"
+            response = requests.get(url, headers=headers, timeout=(3, 5))
+            response.raise_for_status()
+            results = response.json().get("chart", {}).get("result", [])
+            if results:
+                meta = results[0].get("meta", {})
+                price = meta.get("regularMarketPrice") or meta.get("previousClose")
+                if price is not None:
+                    data[key] = float(round(float(price), 2))
+        except Exception as exc:
+            errors.append(f"{key}: {type(exc).__name__}")
+
+    return data, errors
+
+
+def _finance_refresh_worker():
+    """Perform one isolated refresh; preserve existing values if a source fails."""
+    try:
+        fresh_data, errors = _fetch_finance_data()
+        with _cache_lock:
+            if fresh_data:
+                merged = dict(_finance_cache.get("data") or {})
+                merged.update(fresh_data)
+                _finance_cache["data"] = merged
+                _finance_cache["last_updated"] = time.time()
+        with _finance_refresh_lock:
+            _finance_refresh_state["last_completed"] = time.time()
+            _finance_refresh_state["last_error"] = "; ".join(errors[:3]) if errors else ("No providers returned data" if not fresh_data else "")
+            _finance_refresh_state["last_updated_keys"] = sorted(fresh_data.keys())
+    except Exception as exc:
+        with _finance_refresh_lock:
+            _finance_refresh_state["last_completed"] = time.time()
+            _finance_refresh_state["last_error"] = type(exc).__name__
+    finally:
+        with _finance_refresh_lock:
+            _finance_refresh_state["running"] = False
+
+
+def background_finance_worker():
+    """Legacy compatibility wrapper; intentionally does not run a loop."""
+    _finance_refresh_worker()
+
+
+def clean_html(raw_html):
+    text = re.sub(r"<.*?>", " ", raw_html or "")
+    text = unescape(text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > 160:
+        text = text[:157] + "..."
+    return text
+
+
+def source_name_from_url(url: str, fallback: str) -> str:
+    try:
+        host = urlparse(url).netloc.lower().removeprefix("www.")
+        return host.split(".")[0].replace("feeds", "BBC").title() or fallback
+    except Exception:
+        return fallback
+
+
+def find_rss_via_brave(query):
+    brave_key = os.environ.get("BRAVE_API_KEY")
+    if not brave_key:
+        return None
+    try:
+        headers = {"X-Subscription-Token": brave_key}
+        response = requests.get(
+            "https://api.search.brave.com/res/v1/web/search",
+            params={"q": f"{query} RSS feed URL"},
+            headers=headers,
+            timeout=5,
+        )
+        if response.status_code == 200:
+            results = response.json().get("web", {}).get("results", [])
+            for result in results:
+                link = result.get("url", "")
+                if "rss" in link.lower() or "feed" in link.lower() or ".xml" in link.lower():
+                    return link
+            if results:
+                return results[0].get("url")
+    except Exception:
+        pass
+    return None
+
+
+def search_web_for_chat(query, count=5):
+    """FP079: Brave web search for the chat hub.
+
+    Returns (results, error). On success results is a list of
+    {title, url, description} dicts and error is None. Error is "no_key"
+    when no Brave key is configured and "failed" when the search request
+    fails. Mirrors find_rss_via_brave.
+    """
+    brave_key = os.environ.get("BRAVE_API_KEY")
+    if not brave_key:
+        return None, "no_key"
+    try:
+        response = requests.get(
+            "https://api.search.brave.com/res/v1/web/search",
+            params={"q": query, "count": count},
+            headers={"X-Subscription-Token": brave_key},
+            timeout=10,
+        )
+        if response.status_code != 200:
+            return None, "failed"
+        results = []
+        for result in response.json().get("web", {}).get("results", []):
+            url = str(result.get("url") or "").strip()
+            if not url.startswith(("http://", "https://")):
+                continue
+            results.append({
+                "title": str(result.get("title") or url).strip(),
+                "url": url,
+                "description": str(result.get("description") or "").strip(),
+            })
+        return results, None
+    except Exception:
+        return None, "failed"
+
+
+# FP080: Market Watch prices in the chat hub. Each entry is
+# (finance cache key, display label, trigger phrases). A trigger phrase
+# matches when every word in it appears in the question.
+_FINANCE_CHAT_ASSETS = (
+    ("Gold", "Gold (per troy ounce)", (("gold",),)),
+    ("Bitcoin", "Bitcoin", (("bitcoin",), ("btc",))),
+    ("SP500", "S&P 500 index", (("s&p",), ("sp500",), ("s and p",))),
+    ("Brent_Oil", "Brent crude oil (per barrel)", (("brent",), ("oil",))),
+    ("GBP_USD", "GBP/USD", (("gbp", "usd"), ("pound", "dollar"), ("gbp/usd",), ("sterling", "dollar"))),
+    ("GBP_EUR", "GBP/EUR", (("gbp", "eur"), ("pound", "euro"), ("gbp/eur",), ("sterling", "euro"))),
+    ("EUR_USD", "EUR/USD", (("eur", "usd"), ("euro", "dollar"), ("eur/usd",))),
+)
+_FINANCE_CHAT_PRICE_WORDS = ("price", "rate", "worth", "cost", "value", "trading", "how much", "current", "live", "now", "today", "per ounce", "per barrel", "high", "low")
+_FINANCE_FX_KEYS = {"GBP_USD", "GBP_EUR", "EUR_USD", "GBP_JPY"}
+
+
+# FP086: price history for the Markets view. History comes from the same
+# free sources as the live prices — Yahoo Finance chart data for the four
+# USD assets, Frankfurter timeseries for the three FX pairs — so nothing
+# is stored and no migration is needed. Weekends and holidays have no
+# rate, so a series holds however many trading days the window covered.
+_FINANCE_HISTORY_YAHOO_SYMBOLS = {
+    "Gold": "GC=F",
+    "Silver": "SI=F",
+    "Bitcoin": "BTC-USD",
+    "Ethereum": "ETH-USD",
+    "SP500": "^GSPC",
+    "FTSE100": "^FTSE",
+    "Brent_Oil": "BZ=F",
+}
+_FINANCE_HISTORY_FX = (
+    ("https://api.frankfurter.app/{start}..{end}?from=GBP&to=USD,EUR,JPY",
+     {"GBP_USD": "USD", "GBP_EUR": "EUR", "GBP_JPY": "JPY"}),
+    ("https://api.frankfurter.app/{start}..{end}?from=EUR&to=USD",
+     {"EUR_USD": "USD"}),
+)
+# FP086.1: labels for history-only assets (not in _FINANCE_CHAT_ASSETS,
+# so the chat hub is untouched — these assets live in the Markets view
+# only; the live ticker and the stored Market Watch data stay at seven).
+_FINANCE_HISTORY_LABELS = {
+    "Silver": "Silver (per troy ounce)",
+    "Ethereum": "Ethereum",
+    "FTSE100": "FTSE 100 index",
+    "GBP_JPY": "GBP/JPY",
+}
+
+
+def _fetch_yahoo_history(symbol):
+    """Return five trading days of closes + today's range, or None."""
+    headers = {"User-Agent": "Mozilla/5.0 Kaivor-News/FP018.2"}
+    try:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1d"
+        response = requests.get(url, headers=headers, timeout=(3, 5))
+        response.raise_for_status()
+        results = response.json().get("chart", {}).get("result", [])
+        if not results:
+            return None
+        result = results[0]
+        meta = result.get("meta", {})
+        stamps = result.get("timestamp") or []
+        closes = (result.get("indicators", {}).get("quote", [{}])[0] or {}).get("close") or []
+        series = []
+        for stamp, close in zip(stamps, closes):
+            if close is None:
+                continue
+            date = time.strftime("%Y-%m-%d", time.gmtime(stamp))
+            series.append({"date": date, "close": round(float(close), 2)})
+        if not series:
+            return None
+        price = meta.get("regularMarketPrice") or series[-1]["close"]
+        previous = meta.get("chartPreviousClose") or meta.get("previousClose")
+        if previous is None and len(series) > 1:
+            previous = series[-2]["close"]
+        day_high = meta.get("regularMarketDayHigh")
+        day_low = meta.get("regularMarketDayLow")
+        return {
+            "current": round(float(price), 2),
+            "previous_close": round(float(previous), 2) if previous is not None else None,
+            "day_high": round(float(day_high), 2) if day_high else None,
+            "day_low": round(float(day_low), 2) if day_low else None,
+            "series": series,
+        }
+    except Exception:
+        return None
+
+
+def _fetch_fx_history():
+    """Return {key: {"series": [{date, close}]}} for the three FX pairs."""
+    end = time.strftime("%Y-%m-%d", time.gmtime())
+    start = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 7 * 86400))
+    out = {}
+    for template, mapping in _FINANCE_HISTORY_FX:
+        try:
+            url = template.format(start=start, end=end)
+            response = requests.get(url, timeout=(3, 5))
+            response.raise_for_status()
+            rates = response.json().get("rates", {})
+            for key, rate_key in mapping.items():
+                series = []
+                for date in sorted(rates):
+                    value = (rates.get(date) or {}).get(rate_key)
+                    if value is not None:
+                        series.append({"date": date, "close": round(float(value), 4)})
+                if series:
+                    out[key] = {"series": series[-5:]}
+        except Exception:
+            continue
+    return out
+
+
+def get_finance_history():
+    """Per-asset history for the Markets view, cached 15 minutes.
+
+    Returns (history, last_updated, from_cache). Each entry carries
+    label, current, previous_close, change, change_pct, day_high and
+    day_low (Yahoo assets only — Frankfurter carries no intraday range)
+    and a series of up to five daily closes. The current price prefers
+    the stored Market Watch value (so the view agrees with the ticker)
+    and falls back to the history fetch's latest price when the store
+    is empty. A failed fetch serves the stale cache when one exists.
+    """
+    with _cache_lock:
+        cached = dict(_finance_history_cache.get("data") or {})
+        cached_at = float(_finance_history_cache.get("last_updated") or 0)
+    if cached and time.time() - cached_at < _FINANCE_HISTORY_TTL_SECONDS:
+        return cached, cached_at, True
+    stored, _ = _finance_snapshot()
+    history = {}
+    labels = {key: label for key, label, _ in _FINANCE_CHAT_ASSETS}
+    labels.update(_FINANCE_HISTORY_LABELS)
+    for key, symbol in _FINANCE_HISTORY_YAHOO_SYMBOLS.items():
+        entry = _fetch_yahoo_history(symbol)
+        if entry is not None:
+            history[key] = entry
+    for key, entry in _fetch_fx_history().items():
+        series = entry["series"]
+        history[key] = {
+            "current": series[-1]["close"],
+            "previous_close": series[-2]["close"] if len(series) > 1 else None,
+            "day_high": None,
+            "day_low": None,
+            "series": series,
+        }
+    if not history:
+        return cached, cached_at, bool(cached)
+    for key, entry in history.items():
+        if key in stored:
+            entry["current"] = stored[key]
+        previous = entry.get("previous_close")
+        if previous:
+            change = round(entry["current"] - previous, 4)
+            entry["change"] = change
+            entry["change_pct"] = round(change / previous * 100, 2)
+        else:
+            entry["change"] = None
+            entry["change_pct"] = None
+        entry["label"] = labels.get(key, key)
+    now = time.time()
+    with _cache_lock:
+        _finance_history_cache["data"] = history
+        _finance_history_cache["last_updated"] = now
+    return history, now, False
+
+
+def _finance_snapshot():
+    """FP080: (data dict, last_updated epoch) from the finance cache."""
+    with _cache_lock:
+        return dict(_finance_cache.get("data") or {}), float(_finance_cache.get("last_updated") or 0)
+
+
+def _finance_age_text(last_updated):
+    """FP080: how long ago the market data was fetched, in plain words."""
+    age = time.time() - last_updated
+    if age < 60:
+        return "just now"
+    if age < 3600:
+        return f"{int(age // 60)} minutes ago"
+    return f"{age / 3600:.0f} hours ago"
+
+
+def _format_finance_value(key, value):
+    """FP080: a market value formatted like the homepage shows it."""
+    if key in _FINANCE_FX_KEYS:
+        return f"{value:.4f}"
+    return f"${value:,.2f}"
+
+
+def finance_context_for_chat(question):
+    """FP080: Market Watch context for price questions in the chat hub.
+
+    Returns (block, keys): block is text to append to the chat system
+    prompt ("" when the question is not a price question about a tracked
+    asset), keys the matched finance cache keys. A price question needs
+    an asset trigger plus a price word, or a message of three words or
+    fewer naming the asset ("Gold?"). The finance store is the same data
+    the homepage shows; it is empty after a restart until someone taps
+    "Refresh markets", so a price question with no stored data tells the
+    user how to load it instead of guessing.
+    """
+    text = (question or "").lower()
+    if not text:
+        return "", []
+    price_asked = any(word in text for word in _FINANCE_CHAT_PRICE_WORDS) or len(text.split()) <= 3
+    if not price_asked:
+        return "", []
+    matched = []
+    for key, label, triggers in _FINANCE_CHAT_ASSETS:
+        if any(all(word in text for word in trigger) for trigger in triggers):
+            matched.append((key, label))
+    if not matched:
+        return "", []
+    data, last_updated = _finance_snapshot()
+    if not last_updated or not any(key in data for key, _ in matched):
+        return (
+            "The user asked about market prices, but this app's market data is not loaded yet "
+            "(it clears when the app restarts). Tell them to tap 'Refresh markets' on the "
+            "homepage, then ask again. Do not guess a price.",
+            [key for key, _ in matched],
+        )
+    age_text = _finance_age_text(last_updated)
+    fetched = datetime.fromtimestamp(last_updated, tz=timezone.utc).strftime("%H:%M UTC")
+    lines = [f"Live market data from this app (fetched {fetched}, {age_text}):"]
+    for key, label in matched:
+        value = data.get(key)
+        if value is None:
+            continue
+        lines.append(f"- {label}: {_format_finance_value(key, value)}")
+    lines.append("Give the figure with its fetch time. Do not invent a newer price.")
+    return "\n".join(lines), [key for key, _ in matched]
+
+
+# FP080.1: words that mean the question is more than just "what is the
+# price" — advice, explanations, comparisons, forecasts. A message with
+# any of these goes to the AI model instead of the direct answer.
+_FINANCE_DIRECT_BLOCK_WORDS = (
+    "should", "why", "compare", "better", "invest", "buy", "sell",
+    "think", "mean", "happen", "going", "will", "would", "could",
+    "up", "down", "rise", "fall", "drop", "trend", "forecast", "news",
+    "outlook", "how does", "how do", "how is", "how are", "how can",
+    "how to", "how come",
+)
+
+
+def finance_direct_answer(question):
+    """FP080.1: direct server answer for a pure price ask.
+
+    Returns (answer, keys): answer is None unless the question is a
+    short price ask about tracked assets with no broader question in
+    it ("Gold price right now", "Give me the live gold price"). With
+    stored data the answer gives the figures with their fetch time;
+    without data it tells the user to tap 'Refresh markets'. The
+    answer bypasses the AI provider entirely, so it can never fall
+    back to a 'no live access' refusal, and it costs nothing.
+    """
+    text = (question or "").lower()
+    if not text or len(text.split()) > 10:
+        return None, []
+    if any(word in text for word in _FINANCE_DIRECT_BLOCK_WORDS):
+        return None, []
+    _, keys = finance_context_for_chat(question)
+    if not keys:
+        return None, []
+    data, last_updated = _finance_snapshot()
+    labels = {key: label for key, label, _ in _FINANCE_CHAT_ASSETS}
+    if not last_updated or not any(key in data for key in keys):
+        return ("The market data isn't loaded yet — tap 'Refresh markets' on the homepage, then ask again.", keys)
+    age_text = _finance_age_text(last_updated)
+    fetched = datetime.fromtimestamp(last_updated, tz=timezone.utc).strftime("%H:%M UTC")
+    parts = [f"{labels[key]}: {_format_finance_value(key, data[key])}" for key in keys if key in data]
+    answer = ", ".join(parts) + f" (fetched {fetched}, {age_text})."
+    if time.time() - last_updated > 3600:
+        answer += " Tap 'Refresh markets' on the homepage for a newer price."
+    return answer, keys
+
+
+def _published_timestamp(value):
+    try:
+        text = str(value or "").strip()
+        if not text:
+            return 0
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return 0
+
+
+def fetch_guardian_articles(category):
+    articles = []
+    guardian_key = os.environ.get("GUARDIAN_API_KEY")
+    if not guardian_key:
+        return articles
+    section_map = {"World": "world", "Technology": "technology", "Culture": "culture", "Business": "business", "Science": "science", "UK": "uk-news", "Sport": "sport"}
+    section = section_map.get(category)
+    if not section:
+        return articles
+    try:
+        url = (
+            "https://content.guardianapis.com/search"
+            f"?section={section}&api-key={guardian_key}&show-fields=trailText,thumbnail"
+        )
+        response = requests.get(url, timeout=5)
+        if response.status_code == 200:
+            results = response.json().get("response", {}).get("results", [])
+            for item in results[:5]:
+                fields = item.get("fields", {})
+                articles.append(
+                    {
+                        "title": item.get("webTitle", "Guardian Article"),
+                        "description": clean_html(fields.get("trailText", "Guardian coverage update.")),
+                        "category": category,
+                        "source": "The Guardian",
+                        "published": item.get("webPublicationDate", "Recent")[:16],
+                        "published_ts": _published_timestamp(item.get("webPublicationDate")),
+                        "link": item.get("webUrl", "#"),
+                        "image_url": fields.get("thumbnail", ""),
+                        "feed_tier": "primary",
+                        "feed_url": "https://content.guardianapis.com/search",
+                    }
+                )
+    except Exception:
+        pass
+    return articles
+
+
+def fetch_newsdata_articles():
+    # Fetch optional NewsData.io articles; errors never break refreshes.
+    category_map = {
+        "world": "World",
+        "technology": "Technology",
+        "business": "Business",
+        "science": "Science",
+        "sports": "Sport",
+        "politics": "UK",
+        "domestic": "UK",
+    }
+    articles = []
+    try:
+        # FP071: the key lookup lives inside the try so a credential problem
+        # (missing helper, unreadable store) degrades to zero articles
+        # instead of killing the whole refresh.
+        api_key = provider_secrets.get_provider_key("newsdata")
+        if not api_key:
+            print("NEWSDATA: skipped (API key not configured)", flush=True)
+            return []
+        response = requests.get(
+            "https://newsdata.io/api/1/latest",
+            params={
+                "apikey": api_key,
+                "language": "en",
+                "country": "gb,us",
+                "category": "world,technology,business,science,sports",
+                "size": 10,
+            },
+            timeout=(3, 8),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict):
+            return []
+        results = payload.get("results", [])
+        if not isinstance(results, list):
+            print("NEWSDATA: invalid results format", flush=True)
+            return []
+
+        print(f"NEWSDATA: API returned {len(results)} raw articles", flush=True)
+
+        for item in results:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            link = str(item.get("link") or "").strip()
+            if not title or not link.startswith(("https://", "http://")):
+                continue
+
+            raw_categories = item.get("category") or []
+            if isinstance(raw_categories, str):
+                raw_categories = [raw_categories]
+            categories = [
+                value.strip().lower()
+                for value in raw_categories
+                if isinstance(value, str)
+            ]
+            category = next(
+                (category_map[value] for value in categories if value in category_map),
+                None,
+            )
+            if category is None:
+                print("NEWSDATA: skipped article with missing or unsupported category", flush=True)
+                continue
+
+            published_raw = str(item.get("pubDate") or "")
+            description = clean_html(item.get("description") or item.get("content") or "")
+            article = {
+                "title": title,
+                "description": description,
+                "category": category,
+                "source": str(item.get("source_name") or item.get("source_id") or "NewsData.io"),
+                "published": published_raw[:16] or "Recent",
+                "published_ts": _published_timestamp(published_raw),
+                "link": link,
+                "image_url": str(item.get("image_url") or ""),
+                "feed_tier": "supplemental",
+                "feed_url": "https://newsdata.io/api/1/latest",
+            }
+            rejection_reason = quality_rejection_reason(article)
+            if rejection_reason:
+                print(
+                    f"NEWSDATA: filtered article ({rejection_reason})",
+                    flush=True,
+                )
+                continue
+            articles.append(article)
+        print(f"NEWSDATA: accepted {len(articles)} articles", flush=True)
+    except Exception as exc:
+        print(f"NEWSDATA: optional provider unavailable ({type(exc).__name__})", flush=True)
+    return articles
+
+
+
+def article_provider_label(article):
+    """Return a provider label based on explicit article metadata."""
+    feed_url = str(article.get("feed_url") or "").lower()
+    feed_tier = str(article.get("feed_tier") or "").lower()
+    if "newsdata.io" in feed_url:
+        return "NewsData.io"
+    if "content.guardianapis.com" in feed_url:
+        return "The Guardian API"
+    if feed_tier in {"primary", "major", "specialist", "custom", "rss"}:
+        return "RSS"
+    return "Other"
+
+
+def article_subscription_access(article):
+    """Return safe publisher access metadata; never fetch article contents."""
+    return publisher_access_info(article.get("source", ""), article.get("link", ""))
+
+
+def article_freedium_access(article):
+    """Return Freedium unlock metadata for an article; link only, never fetched here."""
+    return freedium_access_info(article.get("link", ""))
+
+
+def puzzle_items():
+    return [
+        {
+            "title": "The New York Times - Wordle Daily Challenge",
+            "description": "Play today's official NYT Wordle puzzle and test your 5-letter word decoding skills.",
+            "category": "Puzzles",
+            "source": "The New York Times",
+            "published": "Daily",
+            "link": "https://www.nytimes.com/games/wordle/index.html",
+        },
+        {
+            "title": "The Guardian - Daily Crossword Hub",
+            "description": "Access quick, cryptic, and prize crosswords directly from major UK publishers.",
+            "category": "Puzzles",
+            "source": "The Guardian",
+            "published": "Daily",
+            "link": "https://www.theguardian.com/crosswords",
+        },
+        {
+            "title": "The Independent - Daily Crosswords & Sudoku",
+            "description": "Enjoy interactive daily crosswords and number puzzles from UK journalism.",
+            "category": "Puzzles",
+            "source": "The Independent",
+            "published": "Daily",
+            "link": "https://www.independent.co.uk/extras/puzzles",
+        },
+        {
+            "title": "The New York Times - Mini Crossword",
+            "description": "A quick and snappy crossword puzzle updated every morning.",
+            "category": "Puzzles",
+            "source": "The New York Times",
+            "published": "Daily",
+            "link": "https://www.nytimes.com/crosswords/game/mini",
+        },
+        {
+            "title": "The New York Times - Connections",
+            "description": "Group 16 words into 4 connected sets. A new puzzle every day.",
+            "category": "Puzzles",
+            "source": "The New York Times",
+            "published": "Daily",
+            "link": "https://www.nytimes.com/games/connections",
+        },
+        {
+            "title": "The New York Times - Strands",
+            "description": "Find the hidden theme words in a grid of letters. A new puzzle every day.",
+            "category": "Puzzles",
+            "source": "The New York Times",
+            "published": "Daily",
+            "link": "https://www.nytimes.com/games/strands",
+        },
+        {
+            "title": "Quordle - Daily Word Puzzle",
+            "description": "Solve 4 Wordles at once in 9 guesses. Daily puzzle plus unlimited practice.",
+            "category": "Puzzles",
+            "source": "Quordle",
+            "published": "Daily",
+            "link": "https://www.quordle.com",
+        },
+        {
+            "title": "Nerdle - Daily Numbers Game",
+            "description": "Wordle with numbers — guess the hidden calculation in 6 tries.",
+            "category": "Puzzles",
+            "source": "Nerdle",
+            "published": "Daily",
+            "link": "https://www.nerdlegame.com",
+        },
+        {
+            "title": "Sudoku.com - Daily Sudoku",
+            "description": "Daily Sudoku from easy to extreme, plus unlimited puzzles.",
+            "category": "Puzzles",
+            "source": "Sudoku.com",
+            "published": "Daily",
+            "link": "https://sudoku.com",
+        },
+        {
+            "title": "Lichess - Chess Puzzles",
+            "description": "Chess puzzles from real games, rated to your level. Free, no account needed.",
+            "category": "Puzzles",
+            "source": "Lichess",
+            "published": "Daily",
+            "link": "https://lichess.org/training",
+        },
+        {
+            "title": "Worldle - Guess the Country",
+            "description": "Guess the country from its outline, with distance and direction clues. A new country every day.",
+            "category": "Puzzles",
+            "source": "Worldle",
+            "published": "Daily",
+            "link": "https://worldle.teuteuf.fr",
+        },
+        {
+            "title": "Waffle - Daily Word Game",
+            "description": "Swap the letters to make six words in 15 moves or fewer. A new waffle every day.",
+            "category": "Puzzles",
+            "source": "Waffle",
+            "published": "Daily",
+            "link": "https://wafflegame.net",
+        },
+    ]
+
+
+def fetch_fresh_news():
+    """Fetch current multi-source news, logging each potentially slow stage."""
+    from news_freshness import fetch_multi_source_news
+
+    started = time.monotonic()
+    print("REFRESH STAGE: RSS collection started", flush=True)
+    all_articles = fetch_multi_source_news(load_custom_sources())
+    try:
+        from news_freshness import get_feed_diagnostics
+        diagnostics = get_feed_diagnostics()
+        with _publisher_feed_lock:
+            _publisher_feed_state.update({"checked_at": time.time(), "snapshot": diagnostics})
+    except Exception as exc:
+        print(f"REFRESH STAGE: feed diagnostics unavailable ({type(exc).__name__})", flush=True)
+    print(
+        f"REFRESH STAGE: RSS collection finished in {time.monotonic() - started:.1f}s; articles={len(all_articles)}",
+        flush=True,
+    )
+
+    for category in ("World", "Technology", "Android", "Culture", "Business", "Science", "UK", "Sport"):
+        category_started = time.monotonic()
+        print(f"REFRESH STAGE: Guardian {category} started", flush=True)
+        guardian_articles = fetch_guardian_articles(category)
+        all_articles.extend(guardian_articles)
+        print(
+            f"REFRESH STAGE: Guardian {category} finished in {time.monotonic() - category_started:.1f}s; articles={len(guardian_articles)}",
+            flush=True,
+        )
+
+    print("REFRESH STAGE: NewsData started", flush=True)
+    stage_started = time.monotonic()
+    newsdata_articles = fetch_newsdata_articles()
+    all_articles.extend(newsdata_articles)
+    print(
+        f"REFRESH STAGE: NewsData finished in {time.monotonic() - stage_started:.1f}s; articles={len(newsdata_articles)}",
+        flush=True,
+    )
+
+    puzzles = puzzle_items()
+    all_articles.extend(puzzles)
+    print(f"REFRESH STAGE: puzzles added; articles={len(puzzles)}", flush=True)
+
+    # Apply the same football classification to RSS and API/Guardian stories.
+    from news_freshness import classify_sport_focus
+
+    for article in all_articles:
+        if str(article.get("category") or "").strip().lower() == "sport":
+            article["sport_focus"] = classify_sport_focus(
+                article.get("title", ""),
+                article.get("description", ""),
+                article.get("sport_focus", ""),
+            )
+
+    # Keep the deterministic freshness ordering supplied by the feed layer.
+    # Guardian/API and puzzle items are appended afterwards and therefore do
+    # not displace current RSS reporting.
+    print(f"REFRESH STAGE: deduplication started; articles={len(all_articles)}", flush=True)
+    stage_started = time.monotonic()
+    news_articles = deduplicate_articles(all_articles)
+    print(
+        f"REFRESH STAGE: deduplication finished in {time.monotonic() - stage_started:.1f}s; articles={len(news_articles)}",
+        flush=True,
+    )
+    print("REFRESH STAGE: enrichment started", flush=True)
+    stage_started = time.monotonic()
+    enriched = enrich_articles(news_articles)
+    print(
+        f"REFRESH STAGE: enrichment finished in {time.monotonic() - stage_started:.1f}s; articles={len(enriched)}",
+        flush=True,
+    )
+    enriched.sort(key=lambda item: float(item.get("published_ts") or 0), reverse=True)
+    print(f"REFRESH STAGE: pipeline finished in {time.monotonic() - started:.1f}s", flush=True)
+    return enriched
+
+
+def _fetch_fresh_news_isolated(timeout_seconds: int = REFRESH_ISOLATED_TIMEOUT_SECONDS):
+    """Run collection in a killable child process with a hard wall-clock limit.
+
+    Python threads cannot safely be force-stopped. Isolating network collection
+    means a stuck provider cannot leave the web process's refresh flag locked
+    forever; subprocess.run kills the child when the timeout expires.
+
+    FP071: 240s. The full pipeline takes ~34s on a phone but ~85-100s on
+    Render's free tier (RSS collection alone is ~36s there), so the old 90s
+    limit cut healthy refreshes off.
+    """
+    runner_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "news_refresh_runner.py")
+    completed = subprocess.run(
+        [sys.executable, runner_path],
+        cwd=os.path.dirname(os.path.abspath(__file__)),
+        stdout=subprocess.PIPE,
+        text=True,
+        timeout=timeout_seconds,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(f"News refresh child exited with status {completed.returncode}")
+    try:
+        payload = json.loads(completed.stdout or "")
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("News refresh child returned invalid JSON") from exc
+    # Accept legacy list payloads for compatibility with older runner tests/deployments.
+    if isinstance(payload, list):
+        articles = payload
+        diagnostics = None
+    elif isinstance(payload, dict):
+        articles = payload.get("articles")
+        diagnostics = payload.get("feed_diagnostics")
+    else:
+        raise RuntimeError("News refresh child returned an invalid payload")
+    if not isinstance(articles, list) or any(not isinstance(item, dict) for item in articles):
+        raise RuntimeError("News refresh child returned an invalid article payload")
+    if isinstance(diagnostics, dict):
+        with _publisher_feed_lock:
+            _publisher_feed_state.update({"checked_at": time.time(), "snapshot": diagnostics})
+    return articles
+
+
+def refresh_news(fetcher=None):
+    """Validate feed structure and preserve a healthy cache on degraded refreshes."""
+    articles = (fetcher or fetch_fresh_news)()
+    report = assess_feed(articles)
+    with _news_lock:
+        cached = _news_cache.get("articles") or []
+        # Do not replace a useful cache with an empty or severely malformed feed.
+        minimum_acceptable = min(5, len(cached)) if cached else 0
+        if report["accepted_count"] < minimum_acceptable or (
+            not report["accepted_count"] and cached
+        ):
+            _feed_quality_state.update({"checked_at": time.time(), "snapshot": report})
+            print("NEWS REFRESH: feed quality below safety threshold; preserving existing cache", flush=True)
+            return []
+
+        _news_cache["articles"] = report["articles"]
+        _news_cache["last_updated"] = time.time()
+        _feed_quality_state.update({"checked_at": time.time(), "snapshot": report})
+    return report["articles"]
+
+
+def _cron_authorized() -> bool:
+    """Validate the shared cron token without exposing it in normal responses."""
+    expected = os.environ.get("KAIVOR_CRON_TOKEN", "").strip()
+    if not expected:
+        return False
+    supplied = request.headers.get("Authorization", "").strip()
+    if supplied.lower().startswith("bearer "):
+        supplied = supplied[7:].strip()
+    if not supplied:
+        supplied = request.args.get("token", "").strip()
+    return bool(supplied) and supplied == expected
+
+
+def _background_startup():
+    # Load local secrets/configuration at startup, but do not perform a
+    # competing news refresh. Cloud news refreshes are owned by cron-job.org.
+    try:
+        load_persisted_secrets()
+    except Exception:
+        pass
+    # Finance refresh is intentionally not started automatically here.
+    # Keep finance fetching available to the API without creating a
+    # competing long-lived network worker in the News service.
+
+
+def _startup():
+    # Do not block Gunicorn/Render startup on external RSS/API calls.
+    threading.Thread(target=_background_startup, daemon=True, name="kaivor-startup").start()
+
+
+@app.route("/manifest.webmanifest")
+def manifest():
+    return send_from_directory("static", "manifest.webmanifest")
+
+
+@app.route("/service-worker.js")
+def service_worker():
+    response = send_from_directory("static", "service-worker.js")
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Service-Worker-Allowed"] = "/"
+    return response
+
+
+@app.route("/icons/<path:filename>")
+def pwa_icon(filename):
+    return send_from_directory("static/icons", filename)
+
+
+@app.route("/api/publisher-feeds", methods=["GET"])
+def api_publisher_feeds():
+    """Return safe per-feed outcomes; never expose feed URLs or article content."""
+    with _publisher_feed_lock:
+        snapshot = dict(_publisher_feed_state.get("snapshot") or {})
+        checked_at = float(_publisher_feed_state.get("checked_at") or 0)
+    return jsonify({"success": True, "version": APP_VERSION,
+                    "checked_at": checked_at or None, "publisher_feeds": snapshot})
+
+
+@app.route("/api/news-quality", methods=["GET"])
+def api_news_quality():
+    """Return aggregate feed quality diagnostics without article content or secrets."""
+    with _news_lock:
+        snapshot = dict(_feed_quality_state.get("snapshot") or {})
+        checked_at = float(_feed_quality_state.get("checked_at") or 0)
+        cached = _news_cache.get("articles") or []
+    if not snapshot:
+        snapshot = feed_quality_snapshot(cached)
+    snapshot.pop("articles", None)
+    snapshot["checked_at"] = checked_at or None
+    snapshot["cache_count"] = len(cached)
+    return jsonify({"success": True, "version": APP_VERSION, "feed_quality": snapshot})
+
+
+@app.route("/api/health", methods=["GET"])
+def api_health():
+    with _news_lock:
+        news_last = float(_news_cache.get("last_updated") or 0)
+        news_count = len(_news_cache.get("articles") or [])
+    with _cache_lock:
+        finance_last = float(_finance_cache.get("last_updated") or 0)
+    now = time.time()
+    return jsonify({
+        "success": True,
+        "status": "ok",
+        "service": "kaivor-news",
+        "version": APP_VERSION,
+        "news_count": news_count,
+        "news_last_updated": news_last,
+        "news_age_seconds": round(now - news_last, 1) if news_last else None,
+        "finance_last_updated": finance_last,
+        "finance_age_seconds": round(now - finance_last, 1) if finance_last else None,
+        "cron_configured": bool(os.environ.get("KAIVOR_CRON_TOKEN", "").strip()),
+        "cron_refresh_running": bool(_cron_refresh_state["running"]),
+        "cron_refresh_started_at": _cron_refresh_state["started_at"],
+        "cron_refresh_running_age_seconds": (
+            round(now - _cron_refresh_state["started_at"], 1)
+            if _cron_refresh_state["running"] and _cron_refresh_state["started_at"]
+            else None
+        ),
+        "cron_refresh_last_completed": _cron_refresh_state["last_completed"],
+        "cron_refresh_last_successful": _cron_refresh_state["last_successful"],
+        "cron_refresh_last_duration_seconds": _cron_refresh_state["last_duration_seconds"],
+        "cron_refresh_last_count": _cron_refresh_state["last_count"],
+        "cron_refresh_last_error": _cron_refresh_state["last_error"],
+        "cron_refresh_last_attempt_count": _cron_refresh_state["last_attempt_count"],
+        "cron_refresh_consecutive_failures": _cron_refresh_state["consecutive_failures"],
+        "cron_refresh_retry_after": _cron_refresh_state["retry_after"],
+        "cron_refresh_retry_after_seconds": (
+            round(max(0.0, _cron_refresh_state["retry_after"] - now), 1)
+            if _cron_refresh_state["retry_after"] > now
+            else 0.0
+        ),
+        "time": datetime.now(timezone.utc).isoformat(),
+    })
+
+
+def _cron_refresh_worker() -> None:
+    """Run a refresh with one bounded retry and a cooldown after final failure."""
+    print("CRON WORKER: starting refresh", flush=True)
+    started = time.time()
+    last_exception = None
+    attempts = 0
+
+    try:
+        for attempt in range(1, REFRESH_MAX_ATTEMPTS + 1):
+            attempts = attempt
+            with _cron_refresh_lock:
+                _cron_refresh_state["last_attempt_count"] = attempts
+
+            try:
+                print(
+                    f"CRON WORKER: refresh attempt {attempt}/{REFRESH_MAX_ATTEMPTS}",
+                    flush=True,
+                )
+                articles = refresh_news(fetcher=_fetch_fresh_news_isolated)
+                completed = time.time()
+                elapsed = round(completed - started, 2)
+                print(
+                    f"CRON WORKER: refresh completed in {elapsed}s "
+                    f"with {len(articles)} articles on attempt {attempt}",
+                    flush=True,
+                )
+                with _cron_refresh_lock:
+                    _cron_refresh_state["last_completed"] = completed
+                    _cron_refresh_state["last_successful"] = completed
+                    _cron_refresh_state["last_duration_seconds"] = elapsed
+                    _cron_refresh_state["last_count"] = len(articles)
+                    _cron_refresh_state["last_error"] = ""
+                    _cron_refresh_state["last_attempt_count"] = attempts
+                    _cron_refresh_state["consecutive_failures"] = 0
+                    _cron_refresh_state["retry_after"] = 0.0
+                return
+            except Exception as exc:
+                last_exception = exc
+                print(
+                    f"CRON WORKER: attempt {attempt} failed "
+                    f"({type(exc).__name__})",
+                    flush=True,
+                )
+                if attempt < REFRESH_MAX_ATTEMPTS:
+                    print(
+                        f"CRON WORKER: retrying in "
+                        f"{REFRESH_RETRY_BACKOFF_SECONDS}s",
+                        flush=True,
+                    )
+                    time.sleep(REFRESH_RETRY_BACKOFF_SECONDS)
+
+        completed = time.time()
+        elapsed = round(completed - started, 2)
+        with _cron_refresh_lock:
+            _cron_refresh_state["last_completed"] = completed
+            _cron_refresh_state["last_duration_seconds"] = elapsed
+            _cron_refresh_state["last_count"] = 0
+            _cron_refresh_state["last_error"] = type(last_exception).__name__ if last_exception else "RefreshFailed"
+            _cron_refresh_state["last_attempt_count"] = attempts
+            _cron_refresh_state["consecutive_failures"] += 1
+            _cron_refresh_state["retry_after"] = completed + REFRESH_FAILURE_COOLDOWN_SECONDS
+        print(
+            f"CRON WORKER: refresh failed after {attempts} attempts; "
+            f"cooldown={REFRESH_FAILURE_COOLDOWN_SECONDS}s",
+            flush=True,
+        )
+    finally:
+        print("CRON WORKER: finished", flush=True)
+        with _cron_refresh_lock:
+            _cron_refresh_state["running"] = False
+
+def _start_background_refresh(thread_name):
+    """Start one background news refresh, if none is running.
+
+    Returns (payload, http_status). Shared by the cron endpoint and
+    the manual /api/refresh button (FP095): both start the same
+    worker, and a second caller while one runs gets already_running
+    instead of a duplicate refresh.
+    """
+    with _cron_refresh_lock:
+        now = time.time()
+        if _cron_refresh_state["running"]:
+            return {
+                "success": True,
+                "status": "already_running",
+                "message": "News refresh is already running.",
+            }, 202
+
+        retry_after = float(_cron_refresh_state.get("retry_after") or 0)
+        if retry_after > now:
+            return {
+                "success": False,
+                "status": "cooldown",
+                "message": "News refresh is temporarily cooling down after repeated failure.",
+                "retry_after": retry_after,
+                "retry_after_seconds": round(retry_after - now, 1),
+            }, 429
+
+        _cron_refresh_state["running"] = True
+        _cron_refresh_state["started_at"] = now
+        _cron_refresh_state["last_error"] = ""
+        _cron_refresh_state["last_attempt_count"] = 0
+
+    try:
+        threading.Thread(
+            target=_cron_refresh_worker,
+            daemon=True,
+            name=thread_name,
+        ).start()
+    except Exception as exc:
+        with _cron_refresh_lock:
+            _cron_refresh_state["running"] = False
+            _cron_refresh_state["last_error"] = type(exc).__name__
+
+        return {
+            "success": False,
+            "error": "Could not start refresh",
+        }, 500
+
+    return {
+        "success": True,
+        "status": "started",
+        "message": "News refresh started in background.",
+        "started_at": datetime.now(timezone.utc).isoformat(),
+    }, 202
+
+
+@app.route("/api/cron/refresh", methods=["GET", "POST"])
+def api_cron_refresh():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+
+    payload, status = _start_background_refresh("kaivor-cron-refresh")
+    return jsonify(payload), status
+
+
+def _ensure_news_refresh_started() -> bool:
+    """Start one background refresh when this process has no cached news."""
+    with _news_lock:
+        if _news_cache.get("articles"):
+            return False
+
+    with _cron_refresh_lock:
+        now = time.time()
+        if _cron_refresh_state["running"]:
+            return False
+        if float(_cron_refresh_state.get("retry_after") or 0) > now:
+            return False
+
+        _cron_refresh_state["running"] = True
+        _cron_refresh_state["started_at"] = now
+        _cron_refresh_state["last_error"] = ""
+        _cron_refresh_state["last_attempt_count"] = 0
+
+    try:
+        threading.Thread(
+            target=_cron_refresh_worker,
+            daemon=True,
+            name="kaivor-cold-start-refresh",
+        ).start()
+        print("NEWS RECOVERY: started background refresh for empty cache", flush=True)
+        return True
+    except Exception as exc:
+        with _cron_refresh_lock:
+            _cron_refresh_state["running"] = False
+            _cron_refresh_state["last_error"] = type(exc).__name__
+        print(f"NEWS RECOVERY: could not start refresh ({type(exc).__name__})", flush=True)
+        return False
+
+
+@app.route("/")
+def index():
+    _ensure_news_refresh_started()
+    with _cache_lock:
+        market_data = _finance_cache.get(
+            "data",
+            {
+                "gold": "2,650.00",
+                "bitcoin": "64,200.00",
+                "SP500": "5,750.00",
+                "Brent_Oil": "75.00",
+                "GBP_USD": "1.33",
+                "GBP_EUR": "1.19",
+                "EUR_USD": "1.08",
+            },
+        )
+    with _news_lock:
+        articles = list(_news_cache.get("articles", []))
+        news_last_updated = float(_news_cache.get("last_updated") or 0)
+    saved_ids = {item["id"] for item in load_saved_articles()}
+    return render_template("index.html", market=market_data, articles=articles, saved_ids=saved_ids, news_last_updated=news_last_updated, article_provider_label=article_provider_label, article_subscription_access=article_subscription_access, article_freedium_access=article_freedium_access)
+
+
+@app.route("/api/ticker", methods=["GET"])
+def api_ticker():
+    with _cache_lock:
+        data = dict(_finance_cache.get("data", {}))
+        last_updated = float(_finance_cache.get("last_updated") or 0)
+    with _finance_refresh_lock:
+        state = dict(_finance_refresh_state)
+    return jsonify({
+        "success": True,
+        "ticker": data,
+        "last_updated": last_updated,
+        "age_seconds": round(max(0, time.time() - last_updated), 1) if last_updated else None,
+        "refresh": state,
+    })
+
+
+@app.route("/api/finance/history", methods=["GET"])
+def api_finance_history():
+    """FP086: per-asset price history for the Markets view.
+
+    Public market data from Yahoo Finance and Frankfurter — a GET, so
+    it stays open like the ticker. success is false only when no
+    history could be fetched and no cached copy exists.
+    """
+    history, last_updated, from_cache = get_finance_history()
+    return jsonify({
+        "success": bool(history),
+        "history": history,
+        "last_updated": last_updated or None,
+        "cached": from_cache,
+    })
+
+
+@app.route("/api/stock_image", methods=["GET"])
+def api_stock_image():
+    """FP089: a stock photo for one headline, via Openverse.
+
+    Open GET like the finance history — a read-only lookup. The
+    headline arrives in ?q= and the article's category in
+    ?category= (FP089.2: the category gates relevance, so a Sport
+    story cannot end up with a photo that has nothing to do with
+    sport). Keywords are derived server-side and the result is
+    cached per query. An Openverse miss or failure is
+    success:false, never a 500 — the card just stays text-only.
+    """
+    headline = (request.args.get("q") or "").strip()
+    if not headline or len(headline) > 200:
+        return jsonify({"success": False,
+                        "error": "missing or invalid headline"}), 400
+    category = (request.args.get("category") or "").strip()
+    result = get_stock_image(headline, category)
+    if not result:
+        return jsonify({"success": False})
+    return jsonify({"success": True, "image_url": result["url"],
+                    "credit": result["credit"], "query": result["query"]})
+
+
+@app.route("/api/finance/refresh", methods=["POST"])
+def api_finance_refresh():
+    with _finance_refresh_lock:
+        if _finance_refresh_state["running"]:
+            return jsonify({"success": True, "status": "running", "message": "Market refresh is already running."}), 202
+        _finance_refresh_state["running"] = True
+        _finance_refresh_state["started_at"] = time.time()
+        _finance_refresh_state["last_error"] = ""
+        _finance_refresh_state["last_updated_keys"] = []
+    try:
+        threading.Thread(target=_finance_refresh_worker, daemon=True, name="kaivor-finance-refresh").start()
+    except Exception:
+        with _finance_refresh_lock:
+            _finance_refresh_state["running"] = False
+        return jsonify({"success": False, "status": "error", "message": "Could not start market refresh."}), 500
+    return jsonify({"success": True, "status": "started", "message": "Market refresh started."}), 202
+
+
+@app.route("/api/refresh", methods=["POST"])
+def api_refresh():
+    # FP095: this used to run refresh_news() inline — about 90s on
+    # Render, so a button tap hung until gunicorn nearly timed out.
+    # Now it starts the same background worker the cron endpoint
+    # uses and returns at once; the page polls /api/health until
+    # news_last_updated moves, then reloads.
+    payload, status = _start_background_refresh("kaivor-manual-refresh")
+    return jsonify(payload), status
+
+
+@app.route("/api/sources", methods=["GET"])
+def api_sources():
+    return jsonify({"success": True, "sources": build_rss_sources()})
+
+
+@app.route("/api/add_feed", methods=["POST"])
+def api_add_feed():
+    data = request.json or {}
+    name = str(data.get("name", "")).strip()
+    url_input = str(data.get("url", "")).strip()
+    if not name or not url_input:
+        return jsonify({"success": False, "error": "Both source name/category and URL/publication are required."}), 400
+
+    target_url = url_input
+    if not url_input.lower().startswith(("http://", "https://")):
+        found_url = find_rss_via_brave(url_input)
+        if found_url:
+            target_url = found_url
+    if not target_url.lower().startswith(("http://", "https://")):
+        return jsonify({"success": False, "error": "Could not resolve a valid HTTP/HTTPS feed URL."}), 400
+
+    custom = load_custom_sources()
+    custom.setdefault(name, [])
+    if target_url not in custom[name]:
+        custom[name].append(target_url)
+    save_custom_sources(custom)
+    refresh_news()
+    return jsonify({"success": True, "resolved_url": target_url})
+
+
+@app.route("/api/set_key", methods=["POST"])
+def api_set_key():
+    data = request.json or {}
+    key_type = str(data.get("type", "")).strip().lower()
+    api_key = str(data.get("api_key", "")).strip()
+    if key_type not in {"openrouter", "openai", "guardian", "brave", "newsdata"} or not api_key:
+        return jsonify({"success": False, "error": "Unsupported key type or empty API key."}), 400
+
+    if not save_secret(key_type, api_key):
+        return jsonify({"success": False}), 400
+    os.environ[
+        {
+            "openrouter": "OPENROUTER_API_KEY",
+            "openai": "OPENAI_API_KEY",
+            "guardian": "GUARDIAN_API_KEY",
+            "brave": "BRAVE_API_KEY",
+            "newsdata": "NEWSDATA_API_KEY",
+        }[key_type]
+    ] = api_key
+    refresh_news()
+    return jsonify({"success": True, "persisted": True})
+
+
+@app.route("/api/saved", methods=["GET"])
+def api_saved():
+    saved = load_saved_articles()
+    for article in saved:
+        article["provider"] = article_provider_label(article)
+    return jsonify({"success": True, "articles": saved, "count": len(saved)})
+
+
+@app.route("/api/save", methods=["POST"])
+def api_save():
+    data = request.json or {}
+    article = data.get("article")
+    if not isinstance(article, dict):
+        return jsonify({"success": False, "error": "Article payload is required."}), 400
+    saved = save_article(article)
+    return jsonify({"success": True, "article": saved, "saved": True})
+
+
+@app.route("/api/save/<article_id_value>", methods=["DELETE"])
+def api_remove_saved(article_id_value):
+    removed = remove_saved_article(article_id_value)
+    return jsonify({"success": removed, "saved": False})
+
+
+# FP102: receipt capture — scan a photo with AI vision, then save
+# the checked details as an expense. Scan/save/delete are PIN-gated
+# (in _GUARDED_MUTATION_ENDPOINTS); listing is an open read.
+@app.route("/api/receipts", methods=["GET"])
+def api_receipts():
+    receipts = load_receipts()
+    total = round(sum(item.get("total") or 0 for item in receipts), 2)
+    return jsonify({"success": True, "receipts": receipts, "count": len(receipts), "total": total})
+
+
+@app.route("/api/receipts/scan", methods=["POST"])
+def api_receipt_scan():
+    data = request.json or {}
+    image = data.get("image")
+    if not isinstance(image, str) or not image:
+        return jsonify({"success": False, "error": "A receipt photo is required."}), 400
+    api_key = os.environ.get("OPENROUTER_API_KEY")
+    try:
+        fields = read_receipt(image, api_key)
+    except ReceiptReadError as error:
+        return jsonify({"success": False, "error": str(error)}), 502
+    return jsonify({"success": True, "fields": fields})
+
+
+@app.route("/api/receipts", methods=["POST"])
+def api_receipt_save():
+    data = request.json or {}
+    receipt = data.get("receipt")
+    if not isinstance(receipt, dict):
+        return jsonify({"success": False, "error": "Receipt details are required."}), 400
+    if not isinstance(receipt.get("total"), (int, float)):
+        return jsonify({"success": False, "error": "A total amount is required."}), 400
+    saved = save_receipt(receipt)
+    return jsonify({"success": True, "receipt": saved})
+
+
+@app.route("/api/receipts/<receipt_id>", methods=["DELETE"])
+def api_receipt_remove(receipt_id):
+    removed = remove_receipt(receipt_id)
+    return jsonify({"success": removed})
+
+
+# FP100: RAMS drafting — the AI drafts from the task and the ticked
+# hazards; the user reviews and edits every line before saving.
+# Draft/save/update/delete are PIN-gated; listing and the hazard
+# library are open reads.
+@app.route("/api/rams/hazards", methods=["GET"])
+def api_rams_hazards():
+    return jsonify({"success": True, "hazards": HAZARDS})
+
+
+@app.route("/api/rams", methods=["GET"])
+def api_rams_list():
+    items = load_rams_list()
+    return jsonify({"success": True, "rams": items, "count": len(items)})
+
+
+@app.route("/api/rams/draft", methods=["POST"])
+def api_rams_draft():
+    data = request.json or {}
+    task = data.get("task")
+    if not isinstance(task, str) or not task.strip():
+        return jsonify({"success": False, "error": "Describe the task first."}), 400
+    hazard_ids = data.get("hazard_ids") if isinstance(data.get("hazard_ids"), list) else []
+    try:
+        draft = draft_rams(task.strip(), data.get("site"), hazard_ids, data.get("plant"), data.get("notes"))
+    except RamsDraftError as error:
+        return jsonify({"success": False, "error": str(error)}), 502
+    draft["task"] = task.strip()
+    draft["site"] = data.get("site") if isinstance(data.get("site"), str) else ""
+    draft["plant"] = data.get("plant") if isinstance(data.get("plant"), str) else ""
+    return jsonify({"success": True, "draft": draft})
+
+
+@app.route("/api/rams", methods=["POST"])
+def api_rams_save():
+    data = request.json or {}
+    rams = data.get("rams")
+    if not isinstance(rams, dict) or not isinstance(rams.get("task"), str) or not rams["task"].strip():
+        return jsonify({"success": False, "error": "A task description is required."}), 400
+    saved = save_rams(rams)
+    return jsonify({"success": True, "rams": saved})
+
+
+@app.route("/api/rams/<rams_id>", methods=["GET"])
+def api_rams_get(rams_id):
+    item = get_rams(rams_id)
+    if item is None:
+        return jsonify({"success": False, "error": "RAMS not found."}), 404
+    return jsonify({"success": True, "rams": item})
+
+
+@app.route("/api/rams/<rams_id>", methods=["PUT"])
+def api_rams_update(rams_id):
+    data = request.json or {}
+    rams = data.get("rams")
+    if not isinstance(rams, dict) or not isinstance(rams.get("task"), str) or not rams["task"].strip():
+        return jsonify({"success": False, "error": "A task description is required."}), 400
+    updated = update_rams(rams_id, rams)
+    if updated is None:
+        return jsonify({"success": False, "error": "RAMS not found."}), 404
+    return jsonify({"success": True, "rams": updated})
+
+
+@app.route("/api/rams/<rams_id>", methods=["DELETE"])
+def api_rams_remove(rams_id):
+    removed = remove_rams(rams_id)
+    return jsonify({"success": removed})
+
+
+@app.route("/api/relevance_profile", methods=["GET", "PUT"])
+def api_relevance_profile():
+    if request.method == "GET":
+        return jsonify({"success": True, "profile": load_profile()})
+
+    data = request.json or {}
+    profile = data.get("profile") if isinstance(data, dict) else None
+    if not isinstance(profile, dict):
+        return jsonify({"success": False, "error": "Profile object is required."}), 400
+    saved = save_profile(profile)
+    with _news_lock:
+        current = list(_news_cache.get("articles", []))
+    if current:
+        from story_intelligence import enrich_articles as _enrich_articles
+        refreshed = _enrich_articles(current)
+        with _news_lock:
+            _news_cache["articles"] = refreshed
+    return jsonify({"success": True, "profile": saved})
+
+
+@app.route("/api/story_timeline", methods=["POST"])
+def api_story_timeline():
+    data = request.json or {}
+    article = data.get("article") or {}
+    if not isinstance(article, dict) or not article.get("title"):
+        return jsonify({"success": False, "error": "Article context is required."}), 400
+
+    cluster_id = str(article.get("cluster_id") or "")
+    members = []
+    if cluster_id:
+        with _news_lock:
+            members = [
+                item for item in _news_cache.get("articles", [])
+                if item.get("cluster_id") == cluster_id
+            ][:12]
+
+    if not members:
+        members = [article]
+
+    timeline = build_story_timeline(members)
+    return jsonify(
+        {
+            "success": True,
+            "timeline": timeline,
+            "evidence_note": "Timeline is based only on reports currently held by Kaivor for this story.",
+        }
+    )
+
+
+@app.route("/api/story_intelligence", methods=["POST"])
+def api_story_intelligence():
+    data = request.json or {}
+    article = data.get("article") or {}
+    if not isinstance(article, dict) or not article.get("title"):
+        return jsonify({"success": False, "error": "Article context is required."}), 400
+
+    article = dict(article)
+    cluster_id = str(article.get("cluster_id") or "")
+    if cluster_id:
+        with _news_lock:
+            related = [
+                item for item in _news_cache.get("articles", [])
+                if item.get("cluster_id") == cluster_id and item.get("id") != article.get("id")
+            ][:8]
+        article["related_articles"] = related
+
+    source_count = int(article.get("source_count") or article.get("independent_source_count") or 1)
+    report_count = int(article.get("report_count") or max(1, int(article.get("related_count") or 0) + 1))
+    repeated_same_source = int(article.get("repeated_same_source_reports") or 0)
+    source_groups = article.get("story_sources") or []
+    members = [article] + [item for item in article.get("related_articles") or [] if item.get("id") != article.get("id")]
+    importance_model = build_importance_model(members, story_status=str(article.get("story_status") or ""))
+    importance = importance_model["importance"]
+    confidence_assessment = importance_model["confidence_assessment"]
+    relevance = calculate_personal_relevance(article, load_profile())
+    deterministic = (
+        f"WHAT WE KNOW\n{article.get('what_we_know_hint') or 'Kaivor has limited evidence for this report.'}\n\n"
+        f"WHY IT MATTERS\n{article.get('impact_hint') or article.get('why_matters_hint') or 'The significance depends on what is confirmed next.'}\n\n"
+        f"IMPORTANCE\n{importance['label']} ({importance['score']}/100)\n{' '.join(importance['reasons'])}\n\n"
+        f"CONFIDENCE\n{confidence_assessment['label']} ({confidence_assessment['score']}/100)\n{' '.join(confidence_assessment['reasons'])}\n\n"
+        f"PERSONAL RELEVANCE\n{relevance['label']} ({relevance['score']}/100)\n{' '.join(relevance['reasons'])}\n\n"
+        f"EVIDENCE STATUS\n{article.get('evidence_status') or 'Single-source'}\n"
+        f"{evidence_sentence({
+            'source_count': source_count,
+            'report_count': report_count,
+            'repeated_same_source_reports': repeated_same_source,
+            'story_sources': source_groups,
+        })}"
+        + "\n\n"
+        f"WHAT REMAINS UNCERTAIN\n{article.get('uncertainty_hint') or 'Further primary evidence or independent reporting could change the picture.'}"
+    )
+
+    context = [
+        f"Title: {article.get('title', '')}",
+        f"Source: {article.get('source', '')}",
+        f"Category: {article.get('category', '')}",
+        f"Published: {article.get('published', '')}",
+        f"Summary: {article.get('description', '')}",
+        f"Evidence status: {article.get('evidence_status', 'Single-source')}",
+        f"Independent source-group count: {source_count}",
+        f"Source groups: {', '.join(source_groups)}",
+        f"Related report count: {report_count}",
+        f"Repeated same-source reports: {repeated_same_source}",
+        f"Importance: {importance['label']} ({importance['score']}/100)",
+        f"Importance reasons: {' '.join(importance['reasons'])}",
+        f"Confidence: {confidence_assessment['label']} ({confidence_assessment['score']}/100)",
+        f"Confidence reasons: {' '.join(confidence_assessment['reasons'])}",
+        f"Personal relevance: {relevance['label']} ({relevance['score']}/100)",
+        f"Personal relevance reasons: {' '.join(relevance['reasons'])}",
+    ]
+    for item in article.get("related_articles") or []:
+        context.append(
+            f"Related report | source={item.get('source', '')} | title={item.get('title', '')} | summary={item.get('description', '')}"
+        )
+
+    system = (
+        "You are Kaivor's evidence-first news intelligence analyst. Use only the supplied article and related-report context. "
+        "Do not invent facts, motives, numbers, casualties, damage, locations, outcomes or causal links. "
+        "Return exactly seven short sections: WHAT WE KNOW, WHY IT MATTERS, IMPORTANCE, CONFIDENCE, EVIDENCE STATUS, WHAT REMAINS UNCERTAIN, SOURCES. "
+        "Use concrete story-specific details from the supplied text. Never use generic filler such as 'the significance should be assessed against wider context'. "
+        "Distinguish multiple reports from multiple independent sources. Same-source reports are not independent corroboration. "
+        "If evidence is thin, explicitly say that. Use the supplied deterministic importance and confidence assessments; do not invent scores or upgrade confidence. Keep the answer concise and factual.\n\n"
+        + "\n".join(context)
+    )
+
+    providers = []
+    if os.environ.get("OPENROUTER_API_KEY"):
+        providers.append(("openrouter", "https://openrouter.ai/api/v1/chat/completions", os.environ["OPENROUTER_API_KEY"], "deepseek/deepseek-chat"))
+    if os.environ.get("OPENAI_API_KEY"):
+        providers.append(("openai", "https://api.openai.com/v1/chat/completions", os.environ["OPENAI_API_KEY"], "gpt-4o-mini"))
+
+    for provider, url, key, model in providers:
+        try:
+            headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": "Produce the seven-section intelligence assessment now."},
+                ],
+                "temperature": 0.1,
+            }
+            response = requests.post(url, json=payload, headers=headers, timeout=15)
+            if response.status_code == 200:
+                content = response.json()["choices"][0]["message"]["content"].strip()
+                if len(content) > 80:
+                    return jsonify({"success": True, "analysis": content, "provider": provider, "evidence": {"source_count": source_count, "report_count": report_count}})
+        except Exception:
+            continue
+
+    return jsonify({"success": True, "fallback": True, "analysis": deterministic, "evidence": {"source_count": source_count, "report_count": report_count}})
+
+
+@app.route("/api/why_matters", methods=["POST"])
+def api_why_matters():
+    data = request.json or {}
+    article = data.get("article") or {}
+    if not isinstance(article, dict) or not article.get("title"):
+        return jsonify({"success": False, "error": "Article context is required."}), 400
+
+    category = str(article.get("category") or "News").strip()
+    title = str(article.get("title") or "").strip()
+    hint = str(article.get("why_matters_hint") or article.get("impact_hint") or "").strip()
+    if hint and not hint.lower().startswith("the immediate significance depends"):
+        return jsonify({"success": True, "why": hint, "source": "deterministic"})
+
+    templates = {
+        "World": "This matters because developments like this can affect people, governments and international stability. The wider significance depends on what is confirmed next.",
+        "UK": "This matters because it could affect people, public services or government decisions in the UK. The practical impact depends on what happens next.",
+        "Technology": "This matters because it could affect how technology is developed, used or regulated. Its longer-term importance depends on adoption and independent verification.",
+        "Business": "This matters because it could affect companies, consumers, employment or markets. The scale of the impact depends on what happens next.",
+        "Science": "This matters because it may add to our understanding of an important scientific or health issue. Its significance depends on the strength of the evidence and further research.",
+        "Sport": "This matters because it could affect results, qualification, selection, form or the wider competition picture.",
+    }
+    why = templates.get(category, "This matters because it represents a current development worth monitoring. Its wider significance depends on what is confirmed next.")
+    return jsonify({"success": True, "why": why, "source": "deterministic", "title": title})
+
+
+@app.route("/api/ai_brief", methods=["POST"])
+def api_ai_brief():
+    data = request.json or {}
+    article = data.get("article") if isinstance(data.get("article"), dict) else {}
+    article = dict(article)
+    article.setdefault("title", data.get("title", ""))
+    article.setdefault("description", data.get("description", ""))
+    if not str(article.get("title") or "").strip():
+        return jsonify({"success": False, "error": "Article title is required."}), 400
+
+    retrieval = {
+        "status": "not_attempted",
+        "attempted": False,
+        "character_count": 0,
+        "duration_ms": 0,
+        "fallback_used": False,
+        "quality_score": 0,
+        "via_freedium": False,
+        "content_source": "none",
+    }
+    source_type = str(article.get("source_type") or "article").strip().lower()
+    link = str(article.get("url") or article.get("link") or "").strip()
+    description = str(article.get("description") or "").strip()
+
+    if source_type == "pasted_text":
+        retrieval["status"] = "skipped_pasted_text"
+    elif not link:
+        retrieval["status"] = "skipped_no_url"
+    elif len(description) >= 1200:
+        retrieval["status"] = "skipped_description_long"
+    else:
+        retrieval["attempted"] = True
+        import time
+        started = time.monotonic()
+        try:
+            extraction = extract_article_text(link)
+            retrieval["status"] = str(extraction.get("status") or "unavailable")
+            retrieval["fallback_used"] = not bool(extraction.get("success"))
+            if extraction.get("success") and extraction.get("text"):
+                extracted_text = str(extraction["text"]).strip()
+                article["description"] = extracted_text
+                retrieval["character_count"] = len(extracted_text)
+                article["retrieval_status"] = "full_text"
+                article["retrieved_char_count"] = len(extracted_text)
+                try:
+                    quality_score = max(0, min(100, int(extraction.get("quality_score", 0))))
+                except (TypeError, ValueError):
+                    quality_score = 0
+                content_source = str(extraction.get("content_source") or "unknown")
+                if content_source not in {"semantic_container", "page_text_fallback", "freedium_mirror"}:
+                    content_source = "unknown"
+                retrieval.update({
+                    "status": "full_text",
+                    "character_count": len(extracted_text),
+                    "quality_score": quality_score,
+                    "content_source": content_source,
+                    "via_freedium": bool(extraction.get("via_freedium")),
+                })
+            else:
+                article["retrieval_status"] = retrieval["status"]
+                article["retrieval_message"] = (
+                    "Full article text was unavailable; the feed description was retained."
+                )
+        except Exception:
+            retrieval["status"] = "extraction_error"
+            retrieval["fallback_used"] = True
+            article["retrieval_status"] = retrieval["status"]
+            article["retrieval_message"] = (
+                "Full article text was unavailable; the feed description was retained."
+            )
+        finally:
+            retrieval["duration_ms"] = int((time.monotonic() - started) * 1000)
+
+    messages = build_ai_brief_messages(article)
+    providers = []
+    api_key = os.environ.get("OPENROUTER_API_KEY")
+    openai_key = os.environ.get("OPENAI_API_KEY")
+    if api_key:
+        providers.append((
+            "openrouter",
+            "https://openrouter.ai/api/v1/chat/completions",
+            api_key,
+            "deepseek/deepseek-chat",
+        ))
+    if openai_key:
+        providers.append((
+            "openai",
+            "https://api.openai.com/v1/chat/completions",
+            openai_key,
+            "gpt-4o-mini",
+        ))
+
+    rejected = []
+    for provider, endpoint, key, model in providers:
+        try:
+            response = requests.post(
+                endpoint,
+                json={
+                    "model": model,
+                    "messages": messages,
+                    "temperature": 0.1,
+                },
+                headers={
+                    "Authorization": f"Bearer {key}",
+                    "Content-Type": "application/json",
+                },
+                timeout=10,
+            )
+        except Exception:
+            rejected.append({
+                "provider": provider,
+                "reason": "provider_request_failed",
+            })
+            continue
+
+        if response.status_code != 200:
+            rejected.append({
+                "provider": provider,
+                "reason": "provider_http_error",
+            })
+            continue
+
+        try:
+            provider_payload = response.json()
+            choices = provider_payload.get("choices")
+            if not isinstance(choices, list) or not choices:
+                raise ValueError("missing_choices")
+            first_choice = choices[0]
+            if not isinstance(first_choice, dict):
+                raise ValueError("invalid_choice")
+            message = first_choice.get("message")
+            if not isinstance(message, dict):
+                raise ValueError("missing_message")
+            brief = message.get("content")
+            if not isinstance(brief, str) or not brief.strip():
+                raise ValueError("invalid_content")
+            brief = brief.strip()
+        except Exception:
+            rejected.append({
+                "provider": provider,
+                "reason": "malformed_provider_response",
+            })
+            continue
+
+        validation = validate_brief(brief, article)
+        if validation["valid"]:
+            return jsonify({
+                "success": True,
+                "brief": brief,
+                "provider": provider,
+                "retrieval": retrieval,
+                "brief_validation": validation,
+                "validation_diagnostics": {
+                    "rejected_provider_count": len(rejected),
+                    "rejected_providers": rejected,
+                },
+            })
+
+        rejected.append({
+            "provider": provider,
+            "reason": "brief_validation_failed",
+            "issues": validation["issues"],
+        })
+
+    diagnostics = {
+        "rejected_provider_count": len(rejected),
+        "rejected_providers": rejected,
+    }
+    try:
+        fallback_brief = build_ai_brief_fallback(article)
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Unable to generate a news brief.",
+            "fallback": True,
+            "provider": "deterministic",
+            "retrieval": retrieval,
+            "validation_diagnostics": diagnostics,
+        }), 502
+
+    fallback_validation = validate_brief(fallback_brief, article)
+    if not fallback_validation["valid"]:
+        return jsonify({
+            "success": False,
+            "error": "Unable to produce a brief that passed structural validation.",
+            "fallback": True,
+            "provider": "deterministic",
+            "retrieval": retrieval,
+            "brief_validation": fallback_validation,
+            "validation_diagnostics": diagnostics,
+        }), 502
+
+    return jsonify({
+        "success": True,
+        "brief": fallback_brief,
+        "fallback": True,
+        "provider": "deterministic",
+        "retrieval": retrieval,
+        "brief_validation": fallback_validation,
+        "validation_diagnostics": diagnostics,
+    })
+
+
+@app.route("/api/ask_ai", methods=["POST"])
+def api_ask_ai():
+    data = request.json or {}
+    question = str(data.get("question") or "What are the implications?").strip()
+    article_title = str(data.get("title") or "").strip()
+    article_desc = str(data.get("description") or "").strip()
+    providers = []
+    if os.environ.get("OPENROUTER_API_KEY"):
+        providers.append(("OpenRouter", "https://openrouter.ai/api/v1/chat/completions", os.environ["OPENROUTER_API_KEY"], "deepseek/deepseek-chat"))
+    if os.environ.get("OPENAI_API_KEY"):
+        providers.append(("OpenAI", "https://api.openai.com/v1/chat/completions", os.environ["OPENAI_API_KEY"], "gpt-4o-mini"))
+
+    if not providers:
+        return jsonify({"success": False, "error": "No AI provider is configured. Add an OpenRouter or OpenAI API key in Sources & API Settings."}), 503
+
+    errors = []
+    for provider, url, key, model in providers:
+        try:
+            headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": "You are Kaivor News. Answer the user's question about the supplied article concisely and professionally. Use only the supplied article context. Clearly distinguish facts from uncertainty. Do not invent facts."},
+                    {"role": "user", "content": f"Article title: {article_title}\nArticle summary: {article_desc}\n\nQuestion: {question}"},
+                ],
+                "temperature": 0.2,
+            }
+            response = requests.post(url, json=payload, headers=headers, timeout=15)
+            if response.status_code == 200:
+                content = response.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                if content:
+                    return jsonify({"success": True, "answer": content, "provider": provider})
+                errors.append(f"{provider}: empty response")
+            else:
+                try:
+                    detail = response.json().get("error", {}).get("message", "")
+                except Exception:
+                    detail = ""
+                errors.append(f"{provider}: HTTP {response.status_code}" + (f" — {detail[:180]}" if detail else ""))
+        except requests.RequestException as exc:
+            errors.append(f"{provider}: connection error ({type(exc).__name__})")
+        except Exception:
+            errors.append(f"{provider}: unexpected provider response")
+
+    return jsonify({
+        "success": False,
+        "error": "AI could not answer this question right now.",
+        "details": " | ".join(errors),
+    }), 503
+
+
+@app.route("/api/chat", methods=["POST"])
+def api_chat():
+    """General chat hub: multi-turn conversation with the configured AI provider.
+
+    FP077. The client sends the conversation history; the server validates
+    it, prepends the Kaivor system prompt and calls the same provider chain
+    as /api/ask_ai (OpenRouter first, then OpenAI). Behind the FP069 PIN
+    gate like every other AI route, so the key cannot be burned by
+    unauthenticated callers.
+
+    FP079: the client may also send "web": true. The server then searches
+    Brave with the latest user message, appends the results to the system
+    prompt and returns them as "sources" with "web_used": true.
+
+    FP079.2: the web instruction now tells the model the results ARE its
+    internet access, so it must not fall back to a "no live access"
+    refusal, and to point at the live sources by number when they do not
+    carry the exact figure.
+
+    FP080: price questions about a tracked asset (gold, bitcoin, S&P 500,
+    Brent oil, GBP/USD, GBP/EUR, EUR/USD) also get the app's own Market
+    Watch values in the system prompt, whether web search is on or off.
+
+    FP080.1: a pure price ask (short, no broader question in it) is
+    answered straight from the stored market data with no AI call at
+    all, so the reply can never fall back to a "no live access"
+    refusal. Web sources still attach when web search ran.
+    """
+    data = request.json or {}
+    raw_messages = data.get("messages")
+    if not isinstance(raw_messages, list) or not raw_messages:
+        return jsonify({"success": False, "error": "A list of chat messages is required."}), 400
+    if len(raw_messages) > 20:
+        return jsonify({"success": False, "error": "Chat history is limited to the last 20 messages."}), 400
+    messages = []
+    for item in raw_messages:
+        if not isinstance(item, dict):
+            return jsonify({"success": False, "error": "Each chat message must have a role and content."}), 400
+        role = str(item.get("role") or "").strip()
+        content = str(item.get("content") or "").strip()
+        if role not in {"user", "assistant"} or not content:
+            return jsonify({"success": False, "error": "Each chat message must have a role and content."}), 400
+        if len(content) > 4000:
+            return jsonify({"success": False, "error": "A chat message is limited to 4000 characters."}), 400
+        messages.append({"role": role, "content": content})
+
+    providers = []
+    if os.environ.get("OPENROUTER_API_KEY"):
+        providers.append(("OpenRouter", "https://openrouter.ai/api/v1/chat/completions", os.environ["OPENROUTER_API_KEY"], "deepseek/deepseek-chat"))
+    if os.environ.get("OPENAI_API_KEY"):
+        providers.append(("OpenAI", "https://api.openai.com/v1/chat/completions", os.environ["OPENAI_API_KEY"], "gpt-4o-mini"))
+
+    if not providers:
+        return jsonify({"success": False, "error": "No AI provider is configured. Add an OpenRouter or OpenAI API key in Sources & API Settings."}), 503
+
+    # FP079: optional web search. The latest user message is the query.
+    # FP079.1: one log line per chat request (flag + outcome, no content).
+    # FP080: Market Watch prices for price questions (the app's own data,
+    # so this applies whether web search is on or off).
+    last_user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+    web_results = []
+    web_used = False
+    if data.get("web"):
+        web_results, web_error = search_web_for_chat(last_user[:400])
+        if web_error == "no_key":
+            print("[chat] web_requested=True web_error=no_key", flush=True)
+            return jsonify({"success": False, "error": "Web search isn't set up yet. Add a Brave API key in Sources & API Settings."}), 503
+        if web_error == "failed":
+            print("[chat] web_requested=True web_error=failed", flush=True)
+            return jsonify({"success": False, "error": "Web search failed just now. Try again in a moment."}), 503
+        web_used = bool(web_results)
+    finance_block, finance_keys = finance_context_for_chat(last_user)
+    # FP080.1: a pure price ask is answered straight from the stored
+    # market data — no AI call, so no refusal is possible. Web sources
+    # still attach when web search ran.
+    direct_answer, direct_keys = finance_direct_answer(last_user)
+    print(f"[chat] web_requested={bool(data.get('web'))} web_used={web_used} sources={len(web_results)} finance={','.join(finance_keys) or 'none'} direct={','.join(direct_keys) or 'no'}", flush=True)
+    if direct_answer is not None:
+        sources = [{"title": r["title"], "url": r["url"]} for r in web_results] if web_used else []
+        return jsonify({"success": True, "reply": direct_answer, "provider": "Market Watch", "web_used": web_used, "sources": sources})
+
+    system_content = "You are Kaivor, a personal AI assistant. Answer plainly and concisely in plain English. Distinguish facts from uncertainty and do not invent facts. If you do not know something, say so."
+    if web_used:
+        lines = ["\n\nThese web search results ARE your internet access — never say you lack internet access, live data, or the ability to fetch current information. Use the results to answer, citing the sources you use by number, like [1]. If the results do not contain the exact figure asked for, say so plainly and point to the sources that show it live, by number, instead of refusing."]
+        for i, result in enumerate(web_results, 1):
+            lines.append(f"\n[{i}] {result['title']}\n{result['url']}\n{result['description']}")
+        system_content += "\n".join(lines)
+    if finance_block:
+        system_content += "\n\n" + finance_block
+    system_prompt = {
+        "role": "system",
+        "content": system_content,
+    }
+    errors = []
+    for provider, url, key, model in providers:
+        try:
+            headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+            payload = {
+                "model": model,
+                "messages": [system_prompt, *messages],
+                "temperature": 0.7,
+            }
+            response = requests.post(url, json=payload, headers=headers, timeout=30)
+            if response.status_code == 200:
+                content = response.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                if content:
+                    sources = [{"title": r["title"], "url": r["url"]} for r in web_results] if web_used else []
+                    return jsonify({"success": True, "reply": content, "provider": provider, "web_used": web_used, "sources": sources})
+                errors.append(f"{provider}: empty response")
+            else:
+                try:
+                    detail = response.json().get("error", {}).get("message", "")
+                except Exception:
+                    detail = ""
+                errors.append(f"{provider}: HTTP {response.status_code}" + (f" — {detail[:180]}" if detail else ""))
+        except requests.RequestException as exc:
+            errors.append(f"{provider}: connection error ({type(exc).__name__})")
+        except Exception:
+            errors.append(f"{provider}: unexpected provider response")
+
+    return jsonify({
+        "success": False,
+        "error": "AI could not reply right now.",
+        "details": " | ".join(errors),
+    }), 503
+
+
+_startup()
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000, debug=True)

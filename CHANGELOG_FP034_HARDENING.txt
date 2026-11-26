@@ -1,0 +1,8 @@
+FP034 Smart Project Scoping — artifact-detection hardening
+
+- Detect terminal `less` help text saved under a Python filename by content signature.
+- Report the artifact as CODE003 instead of a misleading Python syntax error.
+- Exclude recognized non-source artifacts from compile checks.
+- Preserve the artifact untouched; no deletion or source mutation.
+- Add regression coverage for the observed her_access.py failure.
+- Preserve FP033 report schema/API compatibility and FP034 scoped checks.
