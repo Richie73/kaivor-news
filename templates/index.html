@@ -569,6 +569,10 @@
             <div id="hub-warnings" class="hub-list"></div>
         </div>
         <div class="card">
+            <h3>🌅 Daily Brief</h3>
+            <div id="hub-daily-brief" class="hub-list">Loading your morning brief…</div>
+        </div>
+        <div class="card">
             <h3>Top stories</h3>
             <div id="hub-stories" class="hub-list">Loading stories…</div>
         </div>
@@ -3309,11 +3313,58 @@ function renderMorningHub() {
             : 'Stories are still loading — check back in a moment.';
     }
     loadMorningHubMarkets();
+    loadDailyBrief();
     loadMorningHubCalendar();
     loadMorningHubTasks();
     loadMorningHubShopping();
     loadMorningHubTravel();
     loadMorningHubWarnings();
+}
+
+// DAILY BRIEF: the 06:00 Gemini brief saved by kaivor-assistant in
+// Supabase, read through its /latest-brief endpoint (CORS allows
+// this origin). Rendered safely: HTML is escaped first, then only
+// headings, bold, links and line breaks are turned into markup.
+function renderBriefMarkdown(markdown) {
+    const lines = String(markdown || '').split('\n');
+    let html = '';
+    let inList = false;
+    const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
+    const inline = (text) => escapeHtml(text)
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) { closeList(); continue; }
+        const heading = line.match(/^(#{1,3})\s+(.*)$/);
+        if (heading) { closeList(); const level = heading[1].length; html += '<h' + (level + 2) + '>' + inline(heading[2]) + '</h' + (level + 2) + '>'; continue; }
+        if (line.startsWith('- ') || line.startsWith('* ')) {
+            if (!inList) { html += '<ul>'; inList = true; }
+            html += '<li>' + inline(line.slice(2)) + '</li>';
+            continue;
+        }
+        closeList();
+        html += '<p>' + inline(line) + '</p>';
+    }
+    closeList();
+    return html;
+}
+
+async function loadDailyBrief() {
+    const briefEl = document.getElementById('hub-daily-brief');
+    if (!briefEl) return;
+    try {
+        const response = await fetch('https://kaivor-assistant.onrender.com/latest-brief', {cache: 'no-store'});
+        const result = await response.json();
+        if (!result.success) { briefEl.textContent = result.error || 'Daily brief unavailable.'; return; }
+        const brief = result.brief;
+        if (!brief) { briefEl.textContent = 'No brief saved yet — the next one lands at 06:00.'; return; }
+        const when = brief.created_at ? new Date(brief.created_at).toLocaleString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+        briefEl.innerHTML = (when ? '<div class="published">' + escapeHtml(brief.title || 'Daily Brief') + ' · ' + escapeHtml(when) + '</div>' : '') +
+            renderBriefMarkdown(brief.content_markdown || '');
+    } catch (error) {
+        briefEl.textContent = 'Daily brief unavailable — check your connection and try again.';
+    }
 }
 
 async function loadMorningHubCalendar() {
