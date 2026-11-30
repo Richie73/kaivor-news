@@ -104,6 +104,8 @@ DEFAULT_FEEDS: dict[str, list[dict[str, str]]] = {
         {"name": "TechRadar", "url": "https://www.techradar.com/rss", "tier": "specialist"},
         {"name": "Trusted Reviews", "url": "https://www.trustedreviews.com/feed", "tier": "specialist"},
         {"name": "Expert Reviews", "url": "https://www.expertreviews.co.uk/feed", "tier": "specialist"},
+    ],
+    "Deals": [
         {"name": "HotUKDeals", "url": "https://www.hotukdeals.com/rss", "tier": "specialist"},
     ],
     "Culture": [
@@ -313,6 +315,17 @@ def build_feed_registry(custom_sources: dict[str, list[str]] | None = None) -> d
     return registry
 
 
+# UK-first: in the deal-led categories, drop US-priced stories so only
+# £ deals show. A story counts as US-priced if its title or summary
+# carries a dollar price ($299, $50) or names a US-only retailer or
+# a US deal roundup. Business/World/UK are untouched — dollar amounts
+# there are ordinary reporting, not deals.
+_US_DEAL_RE = re.compile(r"\$\s?\d|walmart|best buy|amazon\.com|guardian us|us cyber monday|us deals")
+
+def _is_us_priced_deal(text: str) -> bool:
+    return bool(_US_DEAL_RE.search(text))
+
+
 def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hours: int, items_per_feed: int, diagnostic: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     url = feed["url"]
     started = time.time()
@@ -361,6 +374,8 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
         title = _clean(entry.get("title") or "No Title")
         link = _clean(entry.get("link") or "#")
         combined_text = f"{title} {clean_html(raw_desc)}".lower()
+        if category in {"Technology", "Android", "Deals"} and _is_us_priced_deal(combined_text):
+            continue
         sport_focus = classify_sport_focus(
             title,
             clean_html(raw_desc),
