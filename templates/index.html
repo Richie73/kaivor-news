@@ -312,7 +312,11 @@
         #section-title { font-size:var(--text-lg); color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:var(--space-xs); }
         /* FP095: title and refresh button share one row. */
         #section-title-row { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-sm); }
-        #section-title-row #refresh-btn { flex-shrink:0; }
+        /* Two refresh pills share the title row and fit a phone screen:
+           short labels, pill shape, green accent — no overflow. */
+        #refresh-buttons { display:flex; gap:6px; flex-shrink:0; }
+        .refresh-btn { padding:6px 11px; font-size:var(--text-sm); font-weight:600; line-height:1.2; border-radius:var(--radius-pill); border:1px solid var(--green-border); background:var(--green-panel); color:var(--green-soft); white-space:nowrap; }
+        .refresh-btn:disabled { opacity:.6; }
         .intel-row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 10px; }
         .intel-badge { font-size:var(--text-xs); color:var(--green-soft); background:var(--green-panel); border:1px solid var(--green-border); border-radius:var(--radius-pill); padding:4px 7px; }
         .importance-badge,.confidence-badge { font-weight:600; }
@@ -624,15 +628,16 @@
         </div>
     </section>
 
-    <!-- FP095: manual news refresh. The button starts the same
-         background refresh the cron job runs; the page reloads
-         once the new stories land (see refreshNewsFromButton).
-         FP111: this is now the ONE refresh button — it follows
-         the view (news in the news views, markets in the Markets
-         view) via refreshCurrentView. -->
+    <!-- FP095: manual refresh. Two pill buttons sit in the title row
+         on the home (news) view and in the Morning Hub: one refreshes
+         the news, the other the markets. Both are always visible there
+         so neither hides behind the other (see updateRefreshButton). -->
     <div id="section-title-row">
         <h3 id="section-title">Top Stories</h3>
-        <button id="refresh-btn" type="button" class="install-app" onclick="refreshCurrentView(this)">↻ Refresh news</button>
+        <div id="refresh-buttons">
+            <button id="refresh-news-btn" type="button" class="refresh-btn" onclick="refreshNewsFromButton(this)">↻ News</button>
+            <button id="refresh-markets-btn" type="button" class="refresh-btn" onclick="refreshMarketsFromView()">↻ Markets</button>
+        </div>
     </div>
     <div id="status" class="status">Stories are deduplicated and saved locally on this device.</div>
 
@@ -1193,40 +1198,26 @@ function restoreNewsContainer() {
 }
 
 // FP111 UNIFIED REFRESH: BEGIN
-// One refresh button in the title row, following the view. It used to
-// be three buttons that overlapped: the news button showed in every
-// view (even Chat), the market panel had its own "Refresh markets"
-// button, and the Markets view had a third "Refresh" button — so the
-// Markets view showed all three at once. Now the single button
-// refreshes the news in the news views, the markets in the Markets
-// view, and hides in Weather, the Hub and the container views
-// (Saved, Chat, Settings, Receipts, RAMS, Memories, Tasks), where refreshing makes
-// no sense. Settings stays in the header — it is global.
+// Two refresh pills in the title row — News and Markets side by side.
+// They show on the home (news) view, in the Markets view and in the
+// Morning Hub, where both make sense (the Hub shows top stories and
+// a markets card). They hide in Weather and the container views
+// (Saved, Chat, Settings, Receipts, RAMS, Memories, Tasks), where
+// refreshing makes no sense. Settings stays in the header — it is global.
 function updateRefreshButton() {
-    const button = document.getElementById('refresh-btn');
-    if (!button) return;
-    const markets = document.getElementById('markets-section');
+    const buttons = document.getElementById('refresh-buttons');
+    if (!buttons) return;
     const weather = document.getElementById('weather-section');
-    const hub = document.getElementById('morning-hub-section');
-    if (markets && markets.style.display === 'block') {
-        button.textContent = '↻ Refresh markets';
-        button.style.display = '';
-    } else if (newsViewReplaced
-        || (weather && weather.style.display === 'block')
-        || (hub && hub.style.display === 'block')) {
-        button.style.display = 'none';
+    if (newsViewReplaced
+        || (weather && weather.style.display === 'block')) {
+        buttons.style.display = 'none';
     } else {
-        button.textContent = '↻ Refresh news';
-        button.style.display = '';
+        buttons.style.display = '';
     }
-}
-function refreshCurrentView(button) {
-    const markets = document.getElementById('markets-section');
-    if (markets && markets.style.display === 'block') {
-        refreshMarketsFromView();
-    } else {
-        refreshNewsFromButton(button);
-    }
+    const newsBtn = document.getElementById('refresh-news-btn');
+    if (newsBtn && !newsBtn.disabled) newsBtn.textContent = '↻ News';
+    const marketsBtn = document.getElementById('refresh-markets-btn');
+    if (marketsBtn && !marketsBtn.disabled) marketsBtn.textContent = '↻ Markets';
 }
 // FP111 UNIFIED REFRESH: END
 
@@ -2118,7 +2109,7 @@ async function updateFinanceTicker() {
 async function refreshMarkets() {
     if (marketRefreshInFlight) return;
     marketRefreshInFlight = true;
-    const button = document.getElementById('refresh-btn');
+    const button = document.getElementById('refresh-markets-btn');
     if (button) { button.disabled = true; button.textContent = '↻ Refreshing…'; }
     setMarketStatus('Requesting latest market data…');
     try {
