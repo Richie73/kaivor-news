@@ -597,6 +597,14 @@
             <div id="hub-daily-brief" class="hub-list">Loading your morning brief…</div>
         </div>
         <div class="card">
+            <h3>📖 Reading highlights</h3>
+            <div id="hub-highlights" class="hub-list">Loading highlights…</div>
+            <div style="display:flex; gap:var(--space-xs); margin-top:var(--space-sm);">
+                <button type="button" onclick="syncMorningHubHighlights(this)">↻ Sync highlights</button>
+            </div>
+            <div id="highlights-status" class="status"></div>
+        </div>
+        <div class="card">
             <h3>🎵 New Music Friday</h3>
             <div class="hub-list">New releases from your saved artists, updated every Friday.</div>
             <iframe title="New Music Friday playlist" src="https://open.spotify.com/embed/playlist/2RFjdD1BAYfurqtOjwVw5k?utm_source=generator" width="100%" height="352" style="border-radius:12px; border:0; margin-top:var(--space-sm);" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
@@ -644,6 +652,33 @@
                 <button type="button" onclick="toggleShoppingAdd(true)">＋ Add item</button>
             </div>
             <div id="shopping-status" class="status"></div>
+        </div>
+        <div class="card">
+            <h3>📦 Parcels</h3>
+            <div id="hub-parcels" class="hub-list">Loading parcels…</div>
+            <div id="parcels-add" style="display:none">
+                <input id="parcels-add-name" type="text" placeholder="What's in it? (e.g. Galaxy S26 Ultra)" maxlength="200" style="width:100%; margin-top:var(--space-sm);">
+                <div style="display:flex; gap:var(--space-xs); margin-top:var(--space-xs);">
+                    <select id="parcels-add-carrier" style="flex:1; min-width:0;">
+                        <option>DPD</option>
+                        <option>Royal Mail</option>
+                        <option>Evri</option>
+                        <option>Amazon</option>
+                        <option>DHL</option>
+                        <option>Yodel</option>
+                        <option>Other</option>
+                    </select>
+                    <input id="parcels-add-number" type="text" placeholder="Tracking number" maxlength="100" style="flex:2; min-width:0;">
+                </div>
+                <div style="display:flex; gap:var(--space-xs); margin-top:var(--space-sm);">
+                    <button type="button" onclick="saveParcel(this)">Save parcel</button>
+                    <button type="button" onclick="toggleParcelsAdd(false)">Cancel</button>
+                </div>
+            </div>
+            <div style="display:flex; gap:var(--space-xs); margin-top:var(--space-sm);">
+                <button type="button" onclick="toggleParcelsAdd(true)">＋ Add parcel</button>
+            </div>
+            <div id="parcels-status" class="status"></div>
         </div>
         <div class="card">
             <h3>🚗 Travel</h3>
@@ -3344,9 +3379,11 @@ function renderMorningHub() {
     loadMorningHubMarkets();
     loadMorningHubFootball();
     loadDailyBrief();
+    loadMorningHubHighlights();
     loadMorningHubCalendar();
     loadMorningHubTasks();
     loadMorningHubShopping();
+    loadMorningHubParcels();
     loadMorningHubTravel();
     loadMorningHubWarnings();
 }
@@ -3394,6 +3431,49 @@ async function loadDailyBrief() {
             renderBriefMarkdown(brief.content_markdown || '');
     } catch (error) {
         briefEl.textContent = 'Daily brief unavailable — check your connection and try again.';
+    }
+}
+
+// READING HIGHLIGHTS IN THE HUB: the newest Readwise highlights,
+// same /api/reading/highlights feed as the Reading tab. Private, so
+// it needs the unlocked session like the calendar card.
+async function loadMorningHubHighlights() {
+    const el = document.getElementById('hub-highlights');
+    if (!el) return;
+    try {
+        const response = await fetch('/api/reading/highlights', {cache: 'no-store'});
+        const result = await response.json();
+        if (response.status === 401 || response.status === 503) { el.textContent = 'Unlock Reading to see your highlights.'; return; }
+        if (!result.success) { el.textContent = result.error || 'Highlights unavailable.'; return; }
+        const highlights = (result.highlights || []).slice(0, 3);
+        if (!highlights.length) { el.textContent = 'No highlights synced yet — tap ↻ Sync highlights.'; return; }
+        el.innerHTML = highlights.map(h => {
+            const text = String(h.text || '').trim();
+            const shown = text.length > 220 ? text.slice(0, 220) + '…' : text;
+            const source = [h.title, h.author].filter(Boolean).join(' — ');
+            return '<div class="hub-story">“' + escapeHtml(shown) + '”' +
+                (source ? '<br><span style="color:var(--muted);">— ' + escapeHtml(source) + '</span>' : '') + '</div>';
+        }).join('');
+    } catch (error) {
+        el.textContent = 'Highlights unavailable — check your connection and try again.';
+    }
+}
+
+async function syncMorningHubHighlights(button) {
+    const status = document.getElementById('highlights-status');
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Syncing highlights…';
+    try {
+        const response = await fetch('/api/reading/highlights/sync', {method: 'POST'});
+        const result = await response.json();
+        if (response.status === 401) { if (status) status.textContent = 'Unlock Reading to sync highlights.'; return; }
+        if (!result.success) throw new Error(result.error || 'Could not sync highlights.');
+        if (status) status.textContent = 'Synced ' + result.count + ' highlight' + (result.count === 1 ? '' : 's') + '.';
+        loadMorningHubHighlights();
+    } catch (error) {
+        if (status) status.textContent = 'Could not sync highlights — try again.';
+    } finally {
+        if (button) button.disabled = false;
     }
 }
 
@@ -3608,6 +3688,92 @@ async function deleteShoppingItem(id, button) {
     } catch (error) {
         if (button) button.disabled = false;
         if (status) status.textContent = 'Could not delete that item.';
+    }
+}
+
+// PARCELS: everything in the post, one tap to the carrier's tracking
+// page. Live status can't be read server-side (carriers render
+// tracking in JavaScript), so the card links out; the status line is
+// a free-text note.
+function parcelRowHtml(parcel) {
+    const name = parcel.track_url
+        ? '<a class="shopping-link" href="' + escapeAttr(parcel.track_url) + '" target="_blank" rel="noopener">' + escapeHtml(parcel.name) + '</a>'
+        : escapeHtml(parcel.name);
+    const carrier = parcel.carrier ? ' <span style="color:var(--muted);">' + escapeHtml(parcel.carrier) + '</span>' : '';
+    const number = parcel.tracking_number ? ' <span style="color:var(--muted);">' + escapeHtml(parcel.tracking_number) + '</span>' : '';
+    const track = parcel.track_url ? '<a class="shopping-link" href="' + escapeAttr(parcel.track_url) + '" target="_blank" rel="noopener">Track →</a>' : '';
+    const del = '<button type="button" class="shopping-delete" onclick="deleteParcel(' + parcel.id + ', this)">Delete</button>';
+    const detail = parcel.status ? escapeHtml(parcel.status) + ' ' + del : del;
+    return '<div class="hub-market"><span>' + name + carrier + number + '</span><strong>' + track + '</strong></div>' +
+        '<div class="hub-story">' + detail + '</div>';
+}
+
+async function loadMorningHubParcels() {
+    const el = document.getElementById('hub-parcels');
+    if (!el) return;
+    try {
+        const response = await fetch('/api/parcels', {cache: 'no-store'});
+        const result = await response.json();
+        if (!result.success) { el.textContent = result.error || 'Parcels unavailable.'; return; }
+        const parcels = result.parcels || [];
+        el.innerHTML = parcels.length
+            ? parcels.map(parcel => parcelRowHtml(parcel)).join('')
+            : 'No parcels tracked yet — tap ＋ Add parcel.';
+    } catch (error) {
+        el.textContent = 'Parcels unavailable — check your connection and try again.';
+    }
+}
+
+function toggleParcelsAdd(show) {
+    const form = document.getElementById('parcels-add');
+    if (form) form.style.display = show ? 'block' : 'none';
+    const status = document.getElementById('parcels-status');
+    if (status && !show) status.textContent = '';
+}
+
+async function saveParcel(button) {
+    const status = document.getElementById('parcels-status');
+    const name = document.getElementById('parcels-add-name').value.trim();
+    if (!name) { if (status) status.textContent = 'Give the parcel a name.'; return; }
+    const body = {
+        name: name,
+        carrier: document.getElementById('parcels-add-carrier').value,
+        tracking_number: document.getElementById('parcels-add-number').value.trim(),
+    };
+    if (button) button.disabled = true;
+    try {
+        const response = await fetch('/api/parcels', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body),
+        });
+        const result = await response.json();
+        if (response.status === 401) { if (status) status.textContent = 'Unlock Reading to add a parcel.'; return; }
+        if (!result.success) throw new Error(result.error || 'Could not save the parcel.');
+        document.getElementById('parcels-add-name').value = '';
+        document.getElementById('parcels-add-number').value = '';
+        toggleParcelsAdd(false);
+        loadMorningHubParcels();
+    } catch (error) {
+        if (status) status.textContent = 'Could not save the parcel — try again.';
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+async function deleteParcel(parcelId, button) {
+    if (!window.confirm('Delete this parcel?')) return;
+    const status = document.getElementById('parcels-status');
+    if (button) button.disabled = true;
+    try {
+        const response = await fetch('/api/parcels/' + parcelId, {method: 'DELETE'});
+        const result = await response.json();
+        if (response.status === 401) { if (status) status.textContent = 'Unlock Reading to delete a parcel.'; return; }
+        if (!result.success) throw new Error(result.error || 'Could not delete the parcel.');
+        loadMorningHubParcels();
+    } catch (error) {
+        if (button) button.disabled = false;
+        if (status) status.textContent = 'Could not delete that parcel.';
     }
 }
 

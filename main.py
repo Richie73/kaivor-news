@@ -57,6 +57,7 @@ from weather_warnings import get_warnings
 from football_scores import get_scores
 from price_check import check_price
 from shopping_store import ShoppingNotSetupError, shopping_store_or_none
+from parcels_store import parcels_store_or_none
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
 from core.ai.request import AIRequest
@@ -101,6 +102,9 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_finance_refresh",
     "api_memories_add",
     "api_memories_remove",
+    "api_parcels_add",
+    "api_parcels_remove",
+    "api_parcels_update",
     "api_refresh",
     "api_rams_draft",
     "api_rams_remove",
@@ -2265,22 +2269,51 @@ def api_shopping_remove(item_id):
     return jsonify({"success": True})
 
 
-@app.route("/api/shopping/check", methods=["POST"])
-def api_shopping_check():
+def _notify_price_drop(item, new_price):
+    """Send an ntfy alert when a watchlist item hits its target price.
+
+    Best-effort: a failed ping must never fail the price check.
+    The topic comes from NTFY_TOPIC; without it, alerts are skipped.
+    """
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    if not topic:
+        return
+    try:
+        import requests
+        target = item.get("target_price")
+        requests.post(
+            f"https://ntfy.sh/{topic}",
+            content=(
+                f"{item.get('name')} is now £{new_price:.2f}"
+                + (f" (target £{target:.2f})" if target is not None else "")
+                + f" at {item.get('store') or 'its shop'}."
+            ),
+            headers={"Title": "🎯 Price drop — Kaivor watchlist"},
+            timeout=10,
+        )
+    except Exception as exc:
+        print(f"[shopping] ntfy price-drop ping failed: {exc}", flush=True)
+
+
+def _run_shopping_check():
     """Re-check prices for checkable, unbought items (max 10/run).
 
     Only items flagged checkable are fetched, and a price is only
     updated when the page yields a usable GBP price — a failed
-    check leaves the stored price alone and reports why.
+    check leaves the stored price alone and reports why. Returns
+    (payload, http_status); payload includes "hits" — items whose
+    price has newly dropped to or below their target price, each
+    of which also gets an ntfy alert.
     """
     store = shopping_store_or_none()
     if store is None:
-        return jsonify({"success": False, "error": "Shopping is not configured on this server."}), 503
+        return {"success": False, "error": "Shopping is not configured on this server."}, 503
     try:
         items = store.list_items()
     except ShoppingNotSetupError as exc:
-        return jsonify({"success": False, "error": str(exc), "setup_needed": True}), 503
+        return {"success": False, "error": str(exc), "setup_needed": True}, 503
     results = []
+    hits = []
     checked = 0
     updated = 0
     for item in items:
@@ -2305,8 +2338,115 @@ def api_shopping_check():
             fields["price"] = new_price
             updated += 1
         store.update_item(item["id"], **fields)
+        target = item.get("target_price")
+        if (
+            target is not None
+            and new_price <= target
+            and (item.get("price") is None or item.get("price") > target)
+        ):
+            hits.append({"id": item["id"], "name": item["name"], "price": new_price, "target_price": target})
+            _notify_price_drop(item, new_price)
         results.append({"id": item["id"], "name": item["name"], "status": "ok", "price": new_price})
-    return jsonify({"success": True, "results": results, "checked": checked, "updated": updated})
+    return {"success": True, "results": results, "checked": checked, "updated": updated, "hits": hits}, 200
+
+
+@app.route("/api/shopping/check", methods=["POST"])
+def api_shopping_check():
+    payload, status = _run_shopping_check()
+    return jsonify(payload), status
+
+
+# Price-drop alerts: a cron-callable check so target hits are caught
+# without Richie having to tap "Check prices". Authorised by the shared
+# KAIVOR_CRON_TOKEN (like /api/cron/refresh), not the Reading PIN.
+@app.route("/api/cron/shopping-check", methods=["GET", "POST"])
+def api_cron_shopping_check():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    payload, status = _run_shopping_check()
+    return jsonify(payload), status
+
+
+# Parcels: one place for everything in the post. The table is created
+# by the store on first use. Reads are open; adds, updates and deletes
+# go through the central PIN gate (see _GUARDED_MUTATION_ENDPOINTS).
+@app.route("/api/parcels", methods=["GET"])
+def api_parcels():
+    store = parcels_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Parcels are not configured on this server."}), 503
+    try:
+        return jsonify({"success": True, "parcels": store.list_parcels()})
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+
+
+@app.route("/api/parcels", methods=["POST"])
+def api_parcels_add():
+    store = parcels_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Parcels are not configured on this server."}), 503
+    data = request.json or {}
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return jsonify({"success": False, "error": "A name is required."}), 400
+    if len(name) > 200:
+        return jsonify({"success": False, "error": "A name is limited to 200 characters."}), 400
+    carrier = str(data.get("carrier") or "Other").strip()[:50]
+    tracking_number = str(data.get("tracking_number") or "").strip()[:100]
+    try:
+        parcel_id = store.add_parcel(
+            name,
+            carrier=carrier,
+            tracking_number=tracking_number,
+            status=str(data.get("status") or "").strip()[:200],
+        )
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+    return jsonify({"success": True, "id": parcel_id})
+
+
+@app.route("/api/parcels/<int:parcel_id>", methods=["PUT"])
+def api_parcels_update(parcel_id):
+    store = parcels_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Parcels are not configured on this server."}), 503
+    data = request.json or {}
+    fields = {}
+    if "name" in data:
+        name = str(data.get("name") or "").strip()
+        if not name:
+            return jsonify({"success": False, "error": "A name is required."}), 400
+        if len(name) > 200:
+            return jsonify({"success": False, "error": "A name is limited to 200 characters."}), 400
+        fields["name"] = name
+    if "carrier" in data:
+        fields["carrier"] = str(data.get("carrier") or "Other").strip()[:50]
+    if "tracking_number" in data:
+        fields["tracking_number"] = str(data.get("tracking_number") or "").strip()[:100]
+    if "status" in data:
+        fields["status"] = str(data.get("status") or "").strip()[:200]
+    try:
+        updated = store.update_parcel(parcel_id, **fields)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+    if updated is None:
+        return jsonify({"success": False, "error": "No parcel with that id."}), 404
+    return jsonify({"success": True, "parcel": updated})
+
+
+@app.route("/api/parcels/<int:parcel_id>", methods=["DELETE"])
+def api_parcels_remove(parcel_id):
+    store = parcels_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Parcels are not configured on this server."}), 503
+    try:
+        removed = store.delete_parcel(parcel_id)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+    if not removed:
+        return jsonify({"success": False, "error": "No parcel with that id."}), 404
+    return jsonify({"success": True})
 
 
 # FP106: Met Office Weather Warnings for Puddington. Public data,
