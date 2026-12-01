@@ -17,12 +17,44 @@ a warning for Cumbria must not alert him just because it shares
 the North West region. The collection covers the next 7 days, so
 future warnings are shown too, with their valid from/to times.
 Results are cached for 15 minutes, like travel.
+
+FP134: the NSWWS feed has started refusing requests, which left
+the warnings card dark (it hides on error). The Met Office also
+publishes a public North West warnings RSS feed that needs no key,
+so fetch_warnings now falls back to it whenever the NSWWS chain
+is not configured or errors. RSS items are region-level, so they
+are kept only when their listed areas include somewhere local
+(Cheshire, Wirral, Merseyside…) or no areas are listed at all.
 """
 
+import re
 import time
 import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import requests
+
+LONDON = ZoneInfo("Europe/London")
+
+NW_RSS_URL = "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/NW"
+
+# Areas close enough to Puddington to matter. Matched on word
+# boundaries, so "Chester" never matches "Manchester".
+_LOCAL_AREAS = (
+    "cheshire", "wirral", "merseyside", "liverpool", "chester",
+    "warrington", "halton", "knowsley", "sefton", "st helens",
+)
+
+_RSS_TYPES = (
+    "rain", "wind", "snow", "ice", "fog", "thunderstorm",
+    "lightning", "extreme heat", "heat",
+)
+
+_RSS_VALID_RE = re.compile(
+    r"valid from (\d{4}) \w{3} (\d{2}) (\w{3}) to (\d{4}) \w{3} (\d{2}) (\w{3})",
+    re.IGNORECASE,
+)
 
 PUDDINGTON_LAT = 53.25332
 PUDDINGTON_LON = -3.00877
@@ -138,10 +170,101 @@ def _headers(api_key):
     return {"x-api-key": api_key, "apikey": api_key}
 
 
-def fetch_warnings(feed_url, api_key):
-    """Full chain: feed -> related link -> GeoJSON -> Puddington filter."""
-    if not feed_url or not api_key:
-        return {"status": "not_configured"}
+def _rss_covers_local(description):
+    """True when an RSS item's listed areas include somewhere local."""
+    text = (description or "").lower()
+    if ":" not in text:
+        return True  # no area list: show it rather than hide a warning
+    areas_part = text.split(":", 1)[1].split("valid from")[0]
+    if not areas_part.strip():
+        return True
+    return any(
+        re.search(r"\b" + re.escape(area) + r"\b", areas_part)
+        for area in _LOCAL_AREAS
+    )
+
+
+def _parse_rss_valid(description):
+    """(valid_from, valid_to) ISO strings from 'valid from … to …'."""
+    match = _RSS_VALID_RE.search(description or "")
+    if not match:
+        return None, None
+    year = datetime.now(LONDON).year
+    parsed = []
+    for hhmm, day, mon in (
+        (match.group(1), match.group(2), match.group(3)),
+        (match.group(4), match.group(5), match.group(6)),
+    ):
+        try:
+            parsed.append(
+                datetime.strptime(f"{hhmm} {day} {mon} {year}", "%H%M %d %b %Y").replace(
+                    tzinfo=LONDON
+                )
+            )
+        except ValueError:
+            return None, None
+    valid_from, valid_to = parsed
+    if valid_from < datetime.now(LONDON) - timedelta(days=60):
+        valid_from = valid_from.replace(year=year + 1)
+        valid_to = valid_to.replace(year=year + 1)
+    return valid_from.isoformat(), valid_to.isoformat()
+
+
+def _parse_rss_areas(description):
+    """Area names from the '…: Cumbria, Lancashire valid from…' part."""
+    text = description or ""
+    if ":" not in text:
+        return []
+    areas_part = text.split(":", 1)[1].split("valid from")[0]
+    return [a.strip() for a in areas_part.split(",") if a.strip()]
+
+
+def fetch_rss_warnings():
+    """North West warnings RSS (no key), local-area filtered (FP134)."""
+    try:
+        response = requests.get(NW_RSS_URL, timeout=15)
+    except requests.RequestException:
+        return {"status": "error", "error": "Could not reach the warnings feed."}
+    if response.status_code != 200:
+        return {"status": "error", "error": "The warnings feed refused the request."}
+    try:
+        root = ET.fromstring(response.text)
+    except ET.ParseError:
+        return {"status": "error", "error": "The warnings feed was not valid XML."}
+    warnings = []
+    for item in root.iter("item"):
+        title = (item.findtext("title") or "").strip()
+        description = (item.findtext("description") or "").strip()
+        if not _rss_covers_local(description):
+            continue
+        level = "YELLOW"
+        level_match = re.match(r"(red|amber|yellow)\b", title, re.IGNORECASE)
+        if level_match:
+            level = level_match.group(1).upper()
+        valid_from, valid_to = _parse_rss_valid(description)
+        warnings.append(
+            {
+                "level": level,
+                "types": [t for t in _RSS_TYPES if t in title.lower()],
+                "headline": description or title,
+                "valid_from": valid_from,
+                "valid_to": valid_to,
+                "impact": None,
+                "likelihood": None,
+                "what_to_expect": [],
+                "further_details": "",
+                "areas": _parse_rss_areas(description),
+                "warning_id": (item.findtext("guid") or "").strip() or None,
+            }
+        )
+    warnings.sort(
+        key=lambda w: (LEVEL_ORDER.get(w["level"], 9), w["valid_from"] or "")
+    )
+    return {"status": "ok", "warnings": warnings}
+
+
+def _fetch_nswws(feed_url, api_key):
+    """NSWWS chain: feed -> related link -> GeoJSON -> Puddington filter."""
     try:
         feed_response = requests.get(feed_url, headers=_headers(api_key), timeout=15)
     except requests.RequestException:
@@ -167,6 +290,15 @@ def fetch_warnings(feed_url, api_key):
     return {"status": "ok", "warnings": parse_warnings(collection)}
 
 
+def fetch_warnings(feed_url, api_key):
+    """NSWWS first (polygon-accurate); North West RSS fallback (FP134)."""
+    if feed_url and api_key:
+        result = _fetch_nswws(feed_url, api_key)
+        if result.get("status") == "ok":
+            return result
+    return fetch_rss_warnings()
+
+
 def get_warnings(feed_url, api_key):
     """Cached fetch (15 min). Errors are cached too, like travel."""
     now = time.time()
@@ -176,3 +308,4 @@ def get_warnings(feed_url, api_key):
     _WARNINGS_CACHE["data"] = result
     _WARNINGS_CACHE["fetched_at"] = now
     return result
+
