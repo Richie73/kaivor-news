@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from typing import Any
 
 import requests
@@ -98,6 +99,26 @@ def parse_scoreboard(payload: dict[str, Any], league: str) -> list[dict[str, Any
     return matches
 
 
+# A finished match older than a week is stale — ESPN's England
+# scoreboards still return old finals (e.g. Euro 2024), which would
+# clutter the Hub with results from months ago. Live and upcoming
+# games are never filtered.
+_STALE_RESULT_DAYS = 7
+
+
+def _is_stale_result(match: dict[str, Any]) -> bool:
+    if match.get("state") != "post":
+        return False
+    raw = match.get("date") or ""
+    try:
+        played = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if played.tzinfo is None:
+        played = played.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - played).days > _STALE_RESULT_DAYS
+
+
 def _sort_key(match: dict[str, Any]) -> tuple[int, str]:
     # Live games first, then scheduled by kickoff, then finished.
     group = {"in": 0, "pre": 1, "post": 2}.get(match.get("state"), 1)
@@ -147,6 +168,8 @@ def fetch_all_scores() -> dict[str, Any]:
             "england": [],
             "live_count": 0,
         }
+    premier_league = [m for m in premier_league if not _is_stale_result(m)]
+    england = [m for m in england if not _is_stale_result(m)]
     premier_league.sort(key=_sort_key)
     england.sort(key=_sort_key)
     all_matches = premier_league + england
