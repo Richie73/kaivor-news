@@ -611,6 +611,10 @@
             <div id="hub-markets" class="hub-list">Loading prices…</div>
         </div>
         <div class="card">
+            <h3>⚽ Football</h3>
+            <div id="hub-football" class="hub-list">Loading scores…</div>
+        </div>
+        <div class="card">
             <h3>📅 Today</h3>
             <div id="hub-calendar" class="hub-list">Loading calendar…</div>
         </div>
@@ -3338,6 +3342,7 @@ function renderMorningHub() {
             : 'Stories are still loading — check back in a moment.';
     }
     loadMorningHubMarkets();
+    loadMorningHubFootball();
     loadDailyBrief();
     loadMorningHubCalendar();
     loadMorningHubTasks();
@@ -3879,6 +3884,22 @@ function hideFootballScores() {
     if (footballScoresTimer) { clearInterval(footballScoresTimer); footballScoresTimer = null; }
     const strip = document.getElementById('football-scores');
     if (strip) strip.style.display = 'none';
+}
+// FOOTBALL IN THE HUB: same /api/football/scores feed as the Sport view
+// strip, shown as a Hub card. No polling here — the Hub loads once.
+async function loadMorningHubFootball() {
+    const el = document.getElementById('hub-football');
+    if (!el) return;
+    try {
+        const response = await fetch('/api/football/scores', {cache: 'no-store'});
+        const result = await response.json();
+        if (!result.success) { el.textContent = 'Scores unavailable — check your connection and try again.'; return; }
+        const html = footballScoresSectionHtml('⚽ Premier League', result.premier_league || '')
+            + footballScoresSectionHtml('🦁 England', result.england || '');
+        el.innerHTML = html || 'No Premier League or England games today.';
+    } catch (error) {
+        el.textContent = 'Scores unavailable — check your connection and try again.';
+    }
 }
 function updateFootballScores(category) {
     const strip = document.getElementById('football-scores');
