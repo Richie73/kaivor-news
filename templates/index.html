@@ -317,6 +317,10 @@
         #refresh-buttons { display:flex; gap:6px; flex-shrink:0; }
         .refresh-btn { padding:6px 11px; font-size:var(--text-sm); font-weight:600; line-height:1.2; border-radius:var(--radius-pill); border:1px solid var(--green-border); background:var(--green-panel); color:var(--green-soft); white-space:nowrap; }
         .refresh-btn:disabled { opacity:.6; }
+        /* Media category: your accounts as a row of brand icons. */
+        .media-icons { display:flex; flex-wrap:wrap; gap:10px; margin-top:var(--space-sm); }
+        .media-icon { display:flex; align-items:center; justify-content:center; width:48px; height:48px; border-radius:14px; border:1px solid var(--border); background:var(--surface-2); }
+        .media-icon img { width:28px; height:28px; }
         .intel-row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 10px; }
         .intel-badge { font-size:var(--text-xs); color:var(--green-soft); background:var(--green-panel); border:1px solid var(--green-border); border-radius:var(--radius-pill); padding:4px 7px; }
         .importance-badge,.confidence-badge { font-weight:600; }
@@ -704,13 +708,13 @@
         <div class="hub-list">New releases from your saved artists, updated every Friday.</div>
         <iframe title="New Music Friday playlist" src="https://open.spotify.com/embed/playlist/2RFjdD1BAYfurqtOjwVw5k?utm_source=generator" width="100%" height="352" style="border-radius:12px; border:0; margin-top:var(--space-sm);" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
         <h3 style="margin-top:var(--space-md);">Your accounts</h3>
-        <div class="hub-list">
-            <a class="hub-story" href="https://open.spotify.com/" target="_blank" rel="noopener">Spotify →</a>
-            <a class="hub-story" href="intent://www.youtube.com/#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=https%3A%2F%2Fwww.youtube.com%2F;end">YouTube →</a>
-            <a class="hub-story" href="intent://music.youtube.com/#Intent;scheme=https;package=com.google.android.apps.youtube.music;S.browser_fallback_url=https%3A%2F%2Fmusic.youtube.com%2F;end">YouTube Music →</a>
-            <a class="hub-story" href="https://music.amazon.co.uk/" target="_blank" rel="noopener">Amazon Music →</a>
-            <a class="hub-story" href="https://www.audible.co.uk/" target="_blank" rel="noopener">Audible →</a>
-            <a class="hub-story" href="https://read.amazon.co.uk/" target="_blank" rel="noopener">Kindle library →</a>
+        <div class="media-icons">
+            <a class="media-icon" href="https://open.spotify.com/" target="_blank" rel="noopener" title="Spotify" aria-label="Spotify"><img src="https://cdn.simpleicons.org/spotify/1DB954" alt="" loading="lazy"></a>
+            <a class="media-icon" href="intent://www.youtube.com/#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=https%3A%2F%2Fwww.youtube.com%2F;end" title="YouTube" aria-label="YouTube"><img src="https://cdn.simpleicons.org/youtube/FF0000" alt="" loading="lazy"></a>
+            <a class="media-icon" href="intent://music.youtube.com/#Intent;scheme=https;package=com.google.android.apps.youtube.music;S.browser_fallback_url=https%3A%2F%2Fmusic.youtube.com%2F;end" title="YouTube Music" aria-label="YouTube Music"><img src="https://cdn.simpleicons.org/youtubemusic/FF0000" alt="" loading="lazy"></a>
+            <a class="media-icon" href="https://music.amazon.co.uk/" target="_blank" rel="noopener" title="Amazon Music" aria-label="Amazon Music"><img src="https://www.google.com/s2/favicons?domain=music.amazon.co.uk&sz=64" alt="" loading="lazy"></a>
+            <a class="media-icon" href="https://www.audible.co.uk/" target="_blank" rel="noopener" title="Audible" aria-label="Audible"><img src="https://cdn.simpleicons.org/audible/FFA724" alt="" loading="lazy"></a>
+            <a class="media-icon" href="https://read.amazon.co.uk/" target="_blank" rel="noopener" title="Kindle library" aria-label="Kindle library"><img src="https://www.google.com/s2/favicons?domain=read.amazon.co.uk&sz=64" alt="" loading="lazy"></a>
         </div>
     </div>
     {% if not articles %}
