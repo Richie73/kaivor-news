@@ -560,6 +560,20 @@
     <!-- FP101: the morning hub — greeting, weather now, top
          stories and a market snapshot. Filled in by JS when the
          hub opens; the section is hidden until then. -->
+    <!-- FP095: manual refresh. Two pill buttons sit in the title row
+         on the home (news) view and in the Morning Hub: one refreshes
+         the news, the other the markets. Both are always visible there
+         so neither hides behind the other (see updateRefreshButton).
+         The row sits above the Hub section so the buttons are at the
+         top of the Hub, not buried below its cards. -->
+    <div id="section-title-row">
+        <h3 id="section-title">Top Stories</h3>
+        <div id="refresh-buttons">
+            <button id="refresh-news-btn" type="button" class="refresh-btn" onclick="refreshNewsFromButton(this)">↻ News</button>
+            <button id="refresh-markets-btn" type="button" class="refresh-btn" onclick="refreshMarketsFromView()">↻ Markets</button>
+        </div>
+    </div>
+
     <section id="morning-hub-section" aria-label="Morning hub" style="display:none">
         <div class="card">
             <div id="hub-greeting" class="hub-greeting"></div>
@@ -628,17 +642,6 @@
         </div>
     </section>
 
-    <!-- FP095: manual refresh. Two pill buttons sit in the title row
-         on the home (news) view and in the Morning Hub: one refreshes
-         the news, the other the markets. Both are always visible there
-         so neither hides behind the other (see updateRefreshButton). -->
-    <div id="section-title-row">
-        <h3 id="section-title">Top Stories</h3>
-        <div id="refresh-buttons">
-            <button id="refresh-news-btn" type="button" class="refresh-btn" onclick="refreshNewsFromButton(this)">↻ News</button>
-            <button id="refresh-markets-btn" type="button" class="refresh-btn" onclick="refreshMarketsFromView()">↻ Markets</button>
-        </div>
-    </div>
     <div id="status" class="status">Stories are deduplicated and saved locally on this device.</div>
 
     <!-- FP110: live football scores. Shown only in the Sport view; see
