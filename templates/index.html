@@ -488,6 +488,7 @@
         <div class="chip" data-nav="news" onclick="filterCategory('Technology',this)">Technology</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Android',this)">Android</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Deals',this)">Deals</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Media',this)">Media</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Culture',this)">Culture</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Business',this)">Business</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Science',this)">Science</div>
@@ -693,6 +694,25 @@
             <div class="ai-drawer" data-drawer="reader"></div>
         </div>
     {% endfor %}
+    <!-- Media category: not a news feed — your music, audiobooks and
+         reading, in one place. The Spotify card is the New Music Friday
+         playlist (also in the Morning Hub); the links open your own
+         accounts, signed in as you. -->
+    <div class="card" data-category="Media">
+        <div class="card-source"><span class="source-tag">Media</span><div class="source-name">Your music, audiobooks &amp; reading</div></div>
+        <h3>🎵 New Music Friday</h3>
+        <div class="hub-list">New releases from your saved artists, updated every Friday.</div>
+        <iframe title="New Music Friday playlist" src="https://open.spotify.com/embed/playlist/2RFjdD1BAYfurqtOjwVw5k?utm_source=generator" width="100%" height="352" style="border-radius:12px; border:0; margin-top:var(--space-sm);" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+        <h3 style="margin-top:var(--space-md);">Your accounts</h3>
+        <div class="hub-list">
+            <a class="hub-story" href="https://open.spotify.com/" target="_blank" rel="noopener">Spotify →</a>
+            <a class="hub-story" href="https://www.youtube.com/" target="_blank" rel="noopener">YouTube →</a>
+            <a class="hub-story" href="https://music.youtube.com/" target="_blank" rel="noopener">YouTube Music →</a>
+            <a class="hub-story" href="https://music.amazon.co.uk/" target="_blank" rel="noopener">Amazon Music →</a>
+            <a class="hub-story" href="https://www.audible.co.uk/" target="_blank" rel="noopener">Audible →</a>
+            <a class="hub-story" href="https://read.amazon.co.uk/" target="_blank" rel="noopener">Kindle library →</a>
+        </div>
+    </div>
     {% if not articles %}
         <div class="card skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line skeleton-line-short"></div><div class="skeleton skeleton-image"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line skeleton-line-long"></div></div>
         <div class="card skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line skeleton-line-short"></div><div class="skeleton skeleton-image"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line skeleton-line-long"></div></div>

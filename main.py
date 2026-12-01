@@ -2145,16 +2145,17 @@ def api_tasks_remove(task_id):
 
 
 # FP125: shopping watchlist in the Hub. Postgres-backed like tasks
-# (public.shopping_items, migration 004); the first read of an
-# empty table seeds Richie's live watchlist. Listing is an open
+# (public.shopping_items, migration 004). Listing is an open
 # read; add/update/delete/check are in _GUARDED_MUTATION_ENDPOINTS.
+# Deleted items stay deleted: the old seed-on-empty behaviour is
+# gone — it re-inserted the original watchlist whenever the table
+# emptied, so a deleted item could come back.
 @app.route("/api/shopping", methods=["GET"])
 def api_shopping():
     store = shopping_store_or_none()
     if store is None:
         return jsonify({"success": False, "error": "Shopping is not configured on this server."}), 503
     try:
-        store.ensure_seed()
         store.repair_seed_urls()
         return jsonify({"success": True, "items": store.list_items()})
     except ShoppingNotSetupError as exc:

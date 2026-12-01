@@ -107,6 +107,9 @@ DEFAULT_FEEDS: dict[str, list[dict[str, str]]] = {
     ],
     "Deals": [
         {"name": "HotUKDeals", "url": "https://www.hotukdeals.com/rss", "tier": "specialist"},
+        {"name": "HotUKDeals Kindle", "url": "https://www.hotukdeals.com/rss/tag/kindle", "tier": "specialist"},
+        {"name": "HotUKDeals Audible", "url": "https://www.hotukdeals.com/rss/tag/audible", "tier": "specialist"},
+        {"name": "Freebooksy", "url": "https://www.freebooksy.com/feed/", "tier": "specialist"},
     ],
     "Culture": [
         {"name": "BBC Culture", "url": "https://www.bbc.com/culture/feed.rss", "tier": "primary"},
@@ -380,7 +383,9 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
         title = _clean(entry.get("title") or "No Title")
         link = _clean(entry.get("link") or "#")
         combined_text = f"{title} {clean_html(raw_desc)}".lower()
-        if category in {"Technology", "Android", "Deals"} and _is_us_priced_deal(combined_text):
+        # Freebooksy lists free books; a crossed-out $ list price in
+        # its description is not a US deal, so it skips the $ filter.
+        if category in {"Technology", "Android", "Deals"} and feed.get("name") != "Freebooksy" and _is_us_priced_deal(combined_text):
             continue
         sport_focus = classify_sport_focus(
             title,
