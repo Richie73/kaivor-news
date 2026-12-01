@@ -230,6 +230,12 @@ def _http_image_url(value: Any) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         return ""
+    # HotUKDeals only ever sends 150px thumbnails, which go blurry when
+    # the app stretches them across the full card width (16:9 cover).
+    # Its image server honours larger sizes in the same URL pattern
+    # (verified: 768x768 returns a real 768px image), so ask for that.
+    if "images.hotukdeals.com" in parsed.netloc and "/re/150x150/qt/55/" in url:
+        url = url.replace("/re/150x150/qt/55/", "/re/768x768/qt/80/")
     return url
 
 
