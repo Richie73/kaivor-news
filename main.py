@@ -55,6 +55,7 @@ from receipt_reader import ReceiptReadError, read_receipt
 from hub_services import get_calendar, get_travel
 from weather_warnings import get_warnings
 from football_scores import get_scores
+from gigs import get_gigs
 from price_check import check_price
 from shopping_store import ShoppingNotSetupError, shopping_store_or_none
 from parcels_store import parcels_store_or_none
@@ -2467,6 +2468,15 @@ def api_weather_warnings():
 @app.route("/api/football/scores", methods=["GET"])
 def api_football_scores():
     result = get_scores()
+    return jsonify({"success": result.get("status") == "ok", **result})
+
+
+# FP136: gig alerts for saved artists (Skiddle). Public listings, so
+# the route is an open read like football. The key is a dashboard
+# secret; without it the route reports not_configured.
+@app.route("/api/gigs", methods=["GET"])
+def api_gigs():
+    result = get_gigs(os.environ.get("KAIVOR_SKIDDLE_API_KEY"))
     return jsonify({"success": result.get("status") == "ok", **result})
 
 

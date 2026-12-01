@@ -615,6 +615,10 @@
             <div class="hub-list" style="margin-top:var(--space-sm);"><a class="hub-story" href="https://open.spotify.com/playlist/2RFjdD1BAYfurqtOjwVw5k" target="_blank" rel="noopener">Open in Spotify →</a></div>
         </div>
         <div class="card">
+            <h3>🎸 Gigs near you</h3>
+            <div id="hub-gigs" class="hub-list">Loading gigs…</div>
+        </div>
+        <div class="card">
             <h3>Top stories</h3>
             <div id="hub-stories" class="hub-list">Loading stories…</div>
         </div>
@@ -3382,6 +3386,7 @@ function renderMorningHub() {
     }
     loadMorningHubMarkets();
     loadMorningHubFootball();
+    loadMorningHubGigs();
     loadDailyBrief();
     loadMorningHubHighlights();
     loadMorningHubMemories();
@@ -3503,6 +3508,30 @@ async function loadMorningHubMemories() {
         }).join('');
     } catch (error) {
         el.textContent = 'Memories unavailable — check your connection and try again.';
+    }
+}
+
+async function loadMorningHubGigs() {
+    const el = document.getElementById('hub-gigs');
+    if (!el) return;
+    try {
+        const response = await fetch('/api/gigs', {cache: 'no-store'});
+        const result = await response.json();
+        if (result.status === 'not_configured') { el.textContent = 'Gig alerts aren\'t set up yet — the Skiddle key is on its way.'; return; }
+        if (!result.success) { el.textContent = result.error || 'Gig listings unavailable.'; return; }
+        const gigs = (result.gigs || []).slice(0, 5);
+        if (!gigs.length) { el.textContent = 'No gigs from your saved artists coming up near you.'; return; }
+        el.innerHTML = gigs.map(gig => {
+            const place = [gig.venue, gig.town].filter(Boolean).join(', ');
+            const date = gig.date ? new Date(gig.date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}) : '';
+            const line = '<strong>' + escapeHtml(gig.artist || '') + '</strong> — ' + escapeHtml(gig.event || '') +
+                '<br><span style="color:var(--muted);">' + escapeHtml([place, date].filter(Boolean).join(' · ')) + '</span>';
+            return gig.link
+                ? '<a class="hub-story" href="' + escapeAttr(gig.link) + '" target="_blank" rel="noopener">' + line + '</a>'
+                : '<div class="hub-story">' + line + '</div>';
+        }).join('');
+    } catch (error) {
+        el.textContent = 'Gig listings unavailable — check your connection and try again.';
     }
 }
 
