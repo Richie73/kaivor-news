@@ -366,6 +366,10 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
         return []
 
     feed_title = _clean(parsed.feed.get("title")) or feed.get("name") or source_name_from_url(url, category)
+    # Deals stay valid longer than news: a Kindle deal from 10 days
+    # ago is usually still live, so Deals keeps items for 14 days
+    # while every other category keeps the standard 72 hours.
+    effective_max_age = 336 if category == "Deals" else max_age_hours
     items: list[dict[str, Any]] = []
     for entry in list(parsed.entries):
         published_dt = entry_datetime(entry)
@@ -374,7 +378,7 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
             if age_hours < -6:
                 # Ignore obviously broken future-dated feed items.
                 continue
-            if age_hours > max_age_hours:
+            if age_hours > effective_max_age:
                 continue
         elif not entry.get("title"):
             continue
