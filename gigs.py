@@ -33,6 +33,23 @@ GIGS_ERROR_TTL = 300  # 5 minutes for errors / not configured
 
 SKIDDLE_SEARCH_URL = "https://www.skiddle.com/api/v1/events/search/"
 
+# Arena-level acts, checked by name as well as by the geo search:
+# the geo search returns only the nearest 100 events, so a big
+# show 40 miles away can fall outside it. A keyword search per
+# headliner (same geo bounds) closes that gap.
+HEADLINERS = (
+    "Ghost",
+    "Iron Maiden",
+    "Rammstein",
+    "Muse",
+    "Billy Joel",
+    "Placebo",
+    "The Rolling Stones",
+    "Bruce Dickinson",
+    "Trivium",
+    "The Pretty Reckless",
+)
+
 _GIGS_CACHE = {"data": None, "fetched_at": 0}
 _ARTISTS_CACHE = None
 
@@ -117,6 +134,26 @@ def _parse_gig(event, matched_artist):
     }
 
 
+def _search_skiddle(api_key, params):
+    """One Skiddle search call; returns a list of events (or [])."""
+    try:
+        response = requests.get(SKIDDLE_SEARCH_URL, params=params, timeout=20)
+    except requests.RequestException:
+        return None
+    if response.status_code in (401, 403):
+        return "bad_key"
+    if response.status_code != 200:
+        return None
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    if isinstance(payload, dict) and payload.get("error"):
+        return None
+    results = payload.get("results") if isinstance(payload, dict) else None
+    return results if isinstance(results, list) else None
+
+
 def fetch_gigs(api_key):
     """Live-music events near Puddington, filtered to saved artists."""
     if not api_key:
@@ -125,7 +162,7 @@ def fetch_gigs(api_key):
     if not wanted:
         return {"status": "error", "error": "No saved artists to match gigs against."}
     today = datetime.now(LONDON).date()
-    params = {
+    base_params = {
         "api_key": api_key,
         "latitude": PUDDINGTON_LAT,
         "longitude": PUDDINGTON_LON,
@@ -137,31 +174,29 @@ def fetch_gigs(api_key):
         "maxDate": (today + timedelta(days=GIGS_DAYS_AHEAD)).isoformat(),
         "limit": 100,
     }
-    try:
-        response = requests.get(SKIDDLE_SEARCH_URL, params=params, timeout=20)
-    except requests.RequestException:
-        return {"status": "error", "error": "Could not reach Skiddle."}
-    if response.status_code in (401, 403):
+    events = _search_skiddle(api_key, base_params)
+    if events == "bad_key":
         return {"status": "error", "error": "Skiddle refused the API key."}
-    if response.status_code != 200:
-        return {
-            "status": "error",
-            "error": f"Skiddle refused the request (HTTP {response.status_code}).",
-        }
-    try:
-        payload = response.json()
-    except ValueError:
-        return {"status": "error", "error": "Skiddle did not return valid JSON."}
-    if isinstance(payload, dict) and payload.get("error"):
-        return {"status": "error", "error": str(payload["error"])[:200]}
-    results = payload.get("results") if isinstance(payload, dict) else None
-    if not isinstance(results, list):
-        return {"status": "error", "error": "Skiddle returned an unexpected shape."}
+    if events is None:
+        return {"status": "error", "error": "Could not reach Skiddle."}
+    by_id = {}
+    for event in events:
+        if isinstance(event, dict) and event.get("id") is not None:
+            by_id[event["id"]] = event
+    for headliner in HEADLINERS:
+        keyword_params = dict(base_params)
+        keyword_params["keyword"] = headliner
+        found = _search_skiddle(api_key, keyword_params)
+        if found == "bad_key":
+            return {"status": "error", "error": "Skiddle refused the API key."}
+        if not found:
+            continue
+        for event in found:
+            if isinstance(event, dict) and event.get("id") is not None:
+                by_id.setdefault(event["id"], event)
     gigs = []
     seen = set()
-    for event in results:
-        if not isinstance(event, dict):
-            continue
+    for event in by_id.values():
         matched = None
         for name in _event_artist_names(event):
             if _normalize_name(name) in wanted:
