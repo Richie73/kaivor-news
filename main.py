@@ -79,7 +79,12 @@ app.secret_key = os.environ.get("KAIVOR_SESSION_SECRET") or os.urandom(32)
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.environ.get("KAIVOR_COOKIE_SECURE", "false").lower() in {"1", "true", "yes"}
-app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
+# The Reading PIN unlock lasts 180 days (it used to be 12 hours, so
+# Richie was asked for the PIN almost every day). Flask refreshes
+# the cookie on each visit, so it stays unlocked as long as the app
+# is used; the PIN is still required after 180 days without a visit
+# or after a logout.
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=180)
 from reading_web import reading_bp
 app.register_blueprint(reading_bp)
 from app_security import check_mutation_access
