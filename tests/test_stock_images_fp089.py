@@ -122,10 +122,14 @@ def test_candidate_queries_wales_headline():
     )
     # The single word is the longest word ("ecstatic") — a junk
     # last resort, but the relevance gate rejects its results, and
-    # the proper-noun query hits first in practice.
+    # the proper-noun query hits first in practice. FP133 adds the
+    # two-word fallback ("ecstatic Zealand") between them — junk
+    # too, but it returns nothing on Openverse, so the chain just
+    # moves on to the single word.
     assert stock_images._candidate_queries(words) == [
         "We've waited Wales fans ecstatic",
         "Wales New Zealand",
+        "ecstatic Zealand",
         "ecstatic",
     ]
 
@@ -153,6 +157,7 @@ def test_candidate_queries_prefer_acronym():
     assert stock_images._candidate_queries(words) == [
         "Fanttik's electric screwdriver",
         "Fanttik's",
+        "screwdriver Fanttik's",
         "screwdriver",
     ]
 
@@ -165,6 +170,7 @@ def test_candidate_queries_no_proper_nouns():
     )
     assert stock_images._candidate_queries(words) == [
         "rain expected across country",
+        "expected country",
         "expected",
     ]
 
@@ -211,14 +217,15 @@ def test_get_stock_image_all_fail_then_cached():
         assert stock_images.get_stock_image(
             "Zxqwv jklmnop qrstuv wxyzab cdefgh"
         ) is None
-        # Full query + the lone capitalised word + the longest word
-        # (FP089.3: the single-word fallback is the longest word,
-        # not the longest proper noun, so it is tried too).
-        assert fetch.call_count == 3
+        # Full query + the lone capitalised word + the two-word
+        # fallback (FP133) + the longest word (FP089.3: the
+        # single-word fallback is the longest word, not the longest
+        # proper noun, so it is tried too).
+        assert fetch.call_count == 4
         assert stock_images.get_stock_image(
             "Zxqwv jklmnop qrstuv wxyzab cdefgh"
         ) is None
-        assert fetch.call_count == 3
+        assert fetch.call_count == 4
 
 
 # --- fetch + cache --------------------------------------------------
@@ -356,14 +363,16 @@ def test_score_rejects_bulldog_picks_bingo_card():
 def test_score_rejects_jet_for_texas_headline():
     # The other screenshot mismatch: one keyword ("texas") and no
     # sport word is not enough for a Sport story — no photo beats
-    # a fighter jet on a college football story.
+    # a fighter jet on a college football story. Four Openverse
+    # calls: the full query, the proper nouns, the two-word
+    # fallback (FP133) and the single word.
     payload = {"result_count": 1, "results": [JET_ITEM]}
     with patch.object(stock_images.requests, "get",
                       return_value=FakeResponse(200, payload)) as get:
         assert stock_images.get_stock_image(
             "CFP top 12 projection: Flawed Texas finding a way",
             "Sport") is None
-        assert get.call_count == 3
+        assert get.call_count == 4
 
 
 def test_score_picks_a_passing_result_deterministically():

@@ -158,6 +158,20 @@ _CATEGORY_WORDS = {
         "employment", "worker", "factory", "shop", "store",
         "retail", "oil", "gas", "energy",
     },
+    # FP133: Deals joins the gated set — a one-word pass put a macro
+    # eye close-up on a cozy mystery book (1 Dec 2026). Free-book
+    # and product-deal stories need the same two-signal bar as the
+    # other gated categories: a headline keyword plus a book, deal
+    # or shopping word.
+    "Deals": {
+        "book", "books", "ebook", "ebooks", "novel", "novels",
+        "author", "reading", "library", "kindle", "audible",
+        "audiobook", "audiobooks",
+        "free", "deal", "deals", "discount", "discounts", "sale",
+        "sales", "price", "prices", "shop", "shopping", "store",
+        "offer", "offers", "bargain", "bargains", "voucher",
+        "vouchers", "coupon", "coupons", "gift", "gifts", "cheap",
+    },
 }
 
 # Words that corroborate an "ai" tag. "ai" on its own proves
@@ -266,10 +280,14 @@ def _candidate_queries(words):
     nothing for a news headline (verified live 15 Nov 2026: "We've
     waited years here Wales" -> 0 results, "Wales New Zealand" ->
     240). Try the full set first (best match when it works), then
-    the proper nouns, then the single most distinctive word: an
-    all-caps acronym (NHL, NFL) if there is one, else the longest
-    word (FP089.3 — an acronym is the most distinctive word in a
-    headline, and the longest word beats a niche brand name:
+    the proper nouns, then the two longest distinctive words
+    (FP133 — a two-word query returns a far more topical pool than
+    the single word: "Mystery" alone returned a macro eye close-up
+    for a cozy mystery book, while "Mystery Cozy" returns book
+    events and fireplace reading), then the single most distinctive
+    word: an all-caps acronym (NHL, NFL) if there is one, else the
+    longest word (FP089.3 — an acronym is the most distinctive word
+    in a headline, and the longest word beats a niche brand name:
     "screwdriver" beats "Fanttik").
     """
     if not words:
@@ -285,6 +303,20 @@ def _candidate_queries(words):
     if proper:
         joined = " ".join(proper)
         if joined.lower() != candidates[0].lower():
+            candidates.append(joined)
+    # Two-word fallback (FP133): the two longest distinctive words
+    # that prove something. Words in _SCORING_ONLY_EXCLUDE
+    # ("series", "cfb", "cpo") add no specificity, so they are left
+    # out. Skipped when it would only repeat an earlier query with
+    # the words in a different order ("showdowns NHL" is the same
+    # search as "NHL showdowns").
+    eligible = [w for w in dict.fromkeys(words)
+                if w.lower() not in _SCORING_ONLY_EXCLUDE]
+    if len(eligible) >= 2:
+        pair = sorted(eligible, key=len, reverse=True)[:2]
+        joined = " ".join(pair)
+        earlier_sets = [set(c.lower().split()) for c in candidates]
+        if set(joined.lower().split()) not in earlier_sets:
             candidates.append(joined)
     acronyms = [w for w in words if w.isupper() and len(w) >= 2]
     if acronyms:
