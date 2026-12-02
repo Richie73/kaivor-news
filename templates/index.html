@@ -689,6 +689,14 @@
             <div id="parcels-status" class="status"></div>
         </div>
         <div class="card">
+            <h3>📋 RAMS</h3>
+            <div id="hub-rams" class="hub-list">Loading RAMS…</div>
+        </div>
+        <div class="card">
+            <h3>🧾 Receipts</h3>
+            <div id="hub-receipts" class="hub-list">Loading receipts…</div>
+        </div>
+        <div class="card">
             <h3>🚗 Travel</h3>
             <div id="hub-travel" class="hub-list">Loading travel…</div>
         </div>
@@ -3419,6 +3427,8 @@ function renderMorningHub() {
     loadMorningHubTasks();
     loadMorningHubShopping();
     loadMorningHubParcels();
+    loadMorningHubRams();
+    loadMorningHubReceipts();
     loadMorningHubTravel();
     loadMorningHubWarnings();
 }
@@ -3804,6 +3814,44 @@ async function loadMorningHubParcels() {
             : 'No parcels tracked yet — tap ＋ Add parcel.';
     } catch (error) {
         el.textContent = 'Parcels unavailable — check your connection and try again.';
+    }
+}
+
+// RAMS + RECEIPTS HUB: the newest saved RAMS drafts and scanned
+// receipts on the Hub, reusing the open /api/rams and /api/receipts
+// reads. Both stores are local JSON files, so on the fresh Cloud Run
+// start they are empty until new ones are saved.
+async function loadMorningHubRams() {
+    const el = document.getElementById('hub-rams');
+    if (!el) return;
+    try {
+        const response = await fetch('/api/rams', {cache: 'no-store'});
+        const result = await response.json();
+        if (!result.success) { el.textContent = result.error || 'RAMS unavailable.'; return; }
+        const items = (result.rams || []).slice(0, 3);
+        el.innerHTML = items.length
+            ? items.map(r => '<div class="hub-market"><span>' + escapeHtml(r.task || 'Untitled RAMS') + (r.site ? ' · ' + escapeHtml(r.site) : '') + (r.date ? ' · ' + escapeHtml(r.date) : '') + '</span></div>').join('') + '<div class="hub-market"><a href="#" onclick="showRams(); return false;">Open RAMS →</a></div>'
+            : 'No RAMS saved yet — tap Draft a RAMS in Saved.';
+    } catch (error) {
+        el.textContent = 'RAMS unavailable — check your connection and try again.';
+    }
+}
+
+async function loadMorningHubReceipts() {
+    const el = document.getElementById('hub-receipts');
+    if (!el) return;
+    try {
+        const response = await fetch('/api/receipts', {cache: 'no-store'});
+        const result = await response.json();
+        if (!result.success) { el.textContent = result.error || 'Receipts unavailable.'; return; }
+        const receipts = result.receipts || [];
+        const items = receipts.slice(0, 3);
+        const total = '<div class="hub-market"><span>' + receipts.length + ' receipt' + (receipts.length === 1 ? '' : 's') + ' · Total £' + Number(result.total || 0).toFixed(2) + '</span></div>';
+        el.innerHTML = items.length
+            ? items.map(r => '<div class="hub-market"><span>' + escapeHtml(r.merchant || 'Unknown shop') + (r.date ? ' · ' + escapeHtml(r.date) : '') + '</span><strong>£' + Number(r.total || 0).toFixed(2) + '</strong></div>').join('') + total + '<div class="hub-market"><a href="#" onclick="showReceipts(); return false;">Open receipts →</a></div>'
+            : 'No receipts saved yet — tap Scan a receipt in Saved.';
+    } catch (error) {
+        el.textContent = 'Receipts unavailable — check your connection and try again.';
     }
 }
 
