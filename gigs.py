@@ -204,6 +204,10 @@ def fetch_gigs(api_key):
                 break
         if not matched:
             continue
+        # Tribute acts list the original artist as the performer, so
+        # "Billy Joel Tribute Show" would otherwise pass as Billy Joel.
+        if "tribute" in (event.get("eventname") or "").lower():
+            continue
         gig = _parse_gig(event, matched)
         key = (gig["artist"].lower(), gig["event"].lower(), gig["date"])
         if key in seen:
