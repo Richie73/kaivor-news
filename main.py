@@ -60,6 +60,7 @@ from parcel_tracking import get_live_status
 from price_check import check_price
 from shopping_store import ShoppingNotSetupError, shopping_store_or_none
 from parcels_store import parcels_store_or_none
+from todoist_sync_store import todoist_store_or_none
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
 from core.ai.request import AIRequest
@@ -2483,6 +2484,87 @@ def api_parcels_remove(parcel_id):
     if not removed:
         return jsonify({"success": False, "error": "No parcel with that id."}), 404
     return jsonify({"success": True})
+
+
+# Parcel live-status sync: Muse calls 17TRACK through its own
+# connection (the app holds no 17TRACK key) and posts the latest
+# scan here. Authorised by the shared KAIVOR_CRON_TOKEN, like the
+# other /api/cron routes. Matches parcels by tracking number
+# (spaces ignored) and writes the scan into the parcel's status,
+# which the Hub parcels card already shows. Without a matching
+# parcel the update is skipped, never created.
+@app.route("/api/cron/parcels-sync", methods=["POST"])
+def api_cron_parcels_sync():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = parcels_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Parcels are not configured on this server."}), 503
+    data = request.json or {}
+    updates = data.get("updates") or []
+    if not isinstance(updates, list):
+        return jsonify({"success": False, "error": "updates must be a list."}), 400
+    try:
+        parcels = store.list_parcels()
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+    by_number = {
+        "".join(str(p.get("tracking_number") or "").split()): p
+        for p in parcels
+    }
+    updated = 0
+    for update in updates:
+        if not isinstance(update, dict):
+            continue
+        number = "".join(str(update.get("tracking_number") or "").split())
+        status = str(update.get("status") or "").strip()[:200]
+        if not number or not status:
+            continue
+        parcel = by_number.get(number)
+        if parcel is None:
+            continue
+        try:
+            store.update_parcel(parcel["id"], status=status)
+            updated += 1
+        except Exception:
+            continue
+    return jsonify({"success": True, "updated": updated})
+
+
+# Todoist sync: Muse reads Richie's Todoist through its own
+# Todoist connection (no personal API token needed) and posts the
+# today + overdue tasks here on a schedule. Authorised by the
+# shared KAIVOR_CRON_TOKEN. The Hub card reads them back from
+# GET /api/todoist/tasks. The posted list replaces the stored one,
+# so tasks completed or deleted in Todoist disappear on the next sync.
+@app.route("/api/cron/todoist-sync", methods=["POST"])
+def api_cron_todoist_sync():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = todoist_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Todoist sync is not configured on this server."}), 503
+    data = request.json or {}
+    tasks = data.get("tasks")
+    if tasks is None or not isinstance(tasks, list):
+        return jsonify({"success": False, "error": "tasks must be a list."}), 400
+    try:
+        count = store.replace_all(tasks)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Todoist sync unavailable: {exc}"}), 503
+    return jsonify({"success": True, "count": count})
+
+
+@app.route("/api/todoist/tasks", methods=["GET"])
+def api_todoist_tasks():
+    store = todoist_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Todoist sync is not configured on this server."}), 503
+    try:
+        tasks = store.list_tasks()
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Todoist tasks unavailable: {exc}"}), 503
+    return jsonify({"success": True, "tasks": tasks})
 
 
 # FP106: Met Office Weather Warnings for Puddington. Public data,
