@@ -68,12 +68,63 @@ FOOTBALL_TERMS = (
     "borussia dortmund", "atletico madrid",
 )
 
-def classify_sport_focus(title: Any, description: Any = "", feed_focus: Any = "") -> str:
-    """Return football only for explicitly football-focused feeds or matching stories."""
+def classify_sport_focus(title: Any, description: Any = "", feed_focus: Any = "", category: Any = "") -> str:
+    """Return football only for explicitly football-focused feeds or matching stories.
+
+    'american' for Sport stories about US leagues — the NFL, NBA, MLB,
+    NHL or US college sport — even when they say "football" (American
+    football contains the word football). Only Sport items can be
+    'american'; a World or Business story that mentions the NBA keeps
+    its ordinary classification.
+    """
     if str(feed_focus or "").strip().lower() == "football":
         return "football"
     combined = f"{title or ''} {description or ''}".lower()
+    if str(category or "").strip().lower() == "sport" and any(term in combined for term in AMERICAN_SPORT_TERMS):
+        return "american"
     return "football" if any(term in combined for term in FOOTBALL_TERMS) else "other"
+
+
+# American-league terms for classify_sport_focus, above.
+AMERICAN_SPORT_TERMS = (
+    "nfl", "national football league", "american football",
+    "super bowl", "college football", "cfp", "ncaa",
+    "nba", "national basketball association", "wnba",
+    "mlb", "major league baseball", "world series",
+    "nhl", "national hockey league", "stanley cup",
+    "march madness", "nascar", "indycar",
+    "concacaf", "uswnt", "usmnt",
+)
+
+
+# Australian-domestic stories: the Guardian world feed carries
+# Guardian Australia heavily, and Australian stories are freshest
+# in the UK morning (their news day runs while the UK sleeps), so
+# they pile up at the top of every tab. A story counts as
+# Australian-domestic when it names Australia or an Australian
+# place/team/airline and nothing in it touches the UK, Europe or a
+# genuinely global event — so "England beat Australia in the Ashes"
+# is kept and a Sydney council story is dropped.
+_AUSTRALIAN_RE = re.compile(
+    r"\b(australia|australian|sydney|melbourne|brisbane|perth|adelaide|"
+    r"canberra|queensland|new south wales|tasmania|afl|wallabies|"
+    r"kangaroos|qantas)\b",
+    re.IGNORECASE,
+)
+_AUSTRALIAN_EXEMPT_RE = re.compile(
+    r"\b(england|english|uk|britain|british|london|wales|welsh|"
+    r"scotland|scottish|ireland|irish|europe|european|eu|ashes|"
+    r"world cup|olympic|commonwealth games)\b",
+    re.IGNORECASE,
+)
+
+
+def is_australian_domestic(title: Any, description: Any = "") -> bool:
+    """True when a story is only about Australia (see above)."""
+    text = f"{title or ''} {description or ''}"
+    if not _AUSTRALIAN_RE.search(text):
+        return False
+    return not _AUSTRALIAN_EXEMPT_RE.search(text)
 
 # Curated defaults: several independent publishers per category without
 # deliberately filling the feed with low-quality aggregators.
@@ -391,10 +442,13 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
         # its description is not a US deal, so it skips the $ filter.
         if category in {"Technology", "Android", "Deals"} and feed.get("name") != "Freebooksy" and _is_us_priced_deal(combined_text):
             continue
+        if is_australian_domestic(title, clean_html(raw_desc)):
+            continue
         sport_focus = classify_sport_focus(
             title,
             clean_html(raw_desc),
             feed.get("sport_focus", ""),
+            category,
         )
 
         items.append({

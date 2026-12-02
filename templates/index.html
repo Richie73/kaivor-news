@@ -702,7 +702,7 @@
 
     <div id="articles-container">
     {% for article in articles %}
-        <div class="card" data-category="{{ article.category }}" data-subscription-publisher="{{ article_subscription_access(article).publisher }}" data-article-id="{{ article.id }}" data-cluster-id="{{ article.cluster_id }}" data-source-count="{{ article.source_count }}" data-report-count="{{ article.report_count }}" data-repeat-count="{{ article.repeated_same_source_reports }}" data-story-sources="{{ article.story_sources | join('|') }}" data-importance-score="{{ article.importance_score|default(0) }}" data-importance-label="{{ article.importance_label|default('Medium') }}" data-confidence-score="{{ article.confidence_score|default(0) }}" data-confidence-label="{{ article.confidence_label|default('Low') }}" data-relevance-score="{{ article.relevance_score|default(0) }}" data-relevance-label="{{ article.relevance_label|default('Low') }}" data-sport-focus="{{ article.sport_focus|default('other') }}" data-published-ts="{{ article.published_ts|default(0) }}">
+        <div class="card" data-category="{{ article.category }}" data-source="{{ article.source|default('') }}" data-subscription-publisher="{{ article_subscription_access(article).publisher }}" data-article-id="{{ article.id }}" data-cluster-id="{{ article.cluster_id }}" data-source-count="{{ article.source_count }}" data-report-count="{{ article.report_count }}" data-repeat-count="{{ article.repeated_same_source_reports }}" data-story-sources="{{ article.story_sources | join('|') }}" data-importance-score="{{ article.importance_score|default(0) }}" data-importance-label="{{ article.importance_label|default('Medium') }}" data-confidence-score="{{ article.confidence_score|default(0) }}" data-confidence-label="{{ article.confidence_label|default('Low') }}" data-relevance-score="{{ article.relevance_score|default(0) }}" data-relevance-label="{{ article.relevance_label|default('Low') }}" data-sport-focus="{{ article.sport_focus|default('other') }}" data-published-ts="{{ article.published_ts|default(0) }}">
             <div class="card-source"><span class="source-tag">{{ article.category }}</span>
             <span class="intel-badge provider-badge">{{ article_provider_label(article) }}</span>
             <div class="source-name">{{ article.source }}</div></div>
@@ -988,6 +988,20 @@ function animateCategoryTitle(title, direction) {
     );
 }
 
+// TOP STORIES: the 'All' view is the front page, not a dump of every
+// tab. Deals have their own tab, and American sport stays in Sport:
+// anything from ESPN, or a Sport story the server classified as
+// 'american' (NFL, NBA, MLB, NHL, US college sport).
+function cardInTopStories(card) {
+    const category = (card.dataset.category || '').toLowerCase();
+    if (category === 'deals') return false;
+    if (category === 'sport') {
+        if ((card.dataset.source || '').toLowerCase() === 'espn') return false;
+        if ((card.dataset.sportFocus || '').toLowerCase() === 'american') return false;
+    }
+    return true;
+}
+
 function filterCategory(category, element) {
     hideWeatherView();
     hideMarketsView();
@@ -1015,7 +1029,7 @@ function filterCategory(category, element) {
         cards.forEach(card => container.appendChild(card));
     }
     cards.forEach(card => {
-        const match = category === 'All' || card.dataset.category.toLowerCase() === category.toLowerCase();
+        const match = category === 'All' ? cardInTopStories(card) : card.dataset.category.toLowerCase() === category.toLowerCase();
         card.style.display = match ? 'block' : 'none';
     });
     document.getElementById('status').textContent = category.toLowerCase() === 'sport'
@@ -1049,7 +1063,7 @@ function applyNewsPagination() {
     if (!container || !block) return;
     const matching = Array.from(container.querySelectorAll('.card')).filter(card => {
         if (card.classList.contains('skeleton-card')) return false;
-        return newsCurrentCategory === 'All' || (card.dataset.category || '').toLowerCase() === newsCurrentCategory.toLowerCase();
+        return newsCurrentCategory === 'All' ? cardInTopStories(card) : (card.dataset.category || '').toLowerCase() === newsCurrentCategory.toLowerCase();
     });
     const state = newsVisibleSlice(matching.length, newsVisibleCount);
     matching.forEach((card, index) => { card.style.display = index < state.shown ? 'block' : 'none'; });
@@ -1380,7 +1394,7 @@ async function showSaved(element) {
             return;
         }
         container.innerHTML = data.articles.map(article => `
-            <div class="card" data-category="${escapeHtml(article.category)}" data-article-id="${escapeHtml(article.id)}" data-cluster-id="${escapeHtml(article.cluster_id || '')}" data-source-count="${Number(article.source_count || 1)}" data-report-count="${Number(article.report_count || 1)}" data-repeat-count="${Number(article.repeated_same_source_reports || 0)}" data-story-sources="${escapeAttr((article.story_sources || []).join('|'))}" data-importance-score="${Number(article.importance_score || 0)}" data-importance-label="${escapeAttr(article.importance_label || 'Medium')}" data-confidence-score="${Number(article.confidence_score || 0)}" data-confidence-label="${escapeAttr(article.confidence_label || 'Low')}" data-relevance-score="${Number(article.relevance_score || 0)}" data-relevance-label="${escapeAttr(article.relevance_label || 'Low')}" data-sport-focus="${escapeAttr(article.sport_focus || 'other')}" data-published-ts="${Number(article.published_ts || 0)}">
+            <div class="card" data-category="${escapeHtml(article.category)}" data-source="${escapeAttr(article.source || '')}" data-article-id="${escapeHtml(article.id)}" data-cluster-id="${escapeHtml(article.cluster_id || '')}" data-source-count="${Number(article.source_count || 1)}" data-report-count="${Number(article.report_count || 1)}" data-repeat-count="${Number(article.repeated_same_source_reports || 0)}" data-story-sources="${escapeAttr((article.story_sources || []).join('|'))}" data-importance-score="${Number(article.importance_score || 0)}" data-importance-label="${escapeAttr(article.importance_label || 'Medium')}" data-confidence-score="${Number(article.confidence_score || 0)}" data-confidence-label="${escapeAttr(article.confidence_label || 'Low')}" data-relevance-score="${Number(article.relevance_score || 0)}" data-relevance-label="${escapeAttr(article.relevance_label || 'Low')}" data-sport-focus="${escapeAttr(article.sport_focus || 'other')}" data-published-ts="${Number(article.published_ts || 0)}">
                 <div class="card-source"><span class="source-tag">${escapeHtml(article.category)}</span>
                 <span class="intel-badge provider-badge">${escapeHtml(article.provider || "Other")}</span>
                 <div class="source-name">${escapeHtml(article.source)}</div></div>
@@ -3350,14 +3364,21 @@ function morningTopStories() {
     let cards = [];
     if (!newsViewReplaced) {
         const root = document.getElementById('articles-container');
-        if (root) cards = root.querySelectorAll('.card[data-article-id] h3 a');
+        if (root) cards = root.querySelectorAll('.card[data-article-id]');
     }
     if (cards.length === 0 && cachedNewsHtml) {
         const temp = document.createElement('div');
         temp.innerHTML = cachedNewsHtml;
-        cards = temp.querySelectorAll('.card[data-article-id] h3 a');
+        cards = temp.querySelectorAll('.card[data-article-id]');
     }
-    return Array.from(cards || []).slice(0, 5).map(link => ({title: link.textContent.trim(), href: link.href}));
+    return Array.from(cards || [])
+        .filter(card => cardInTopStories(card))
+        .slice(0, 5)
+        .map(card => {
+            const link = card.querySelector('h3 a');
+            return link ? {title: link.textContent.trim(), href: link.href} : null;
+        })
+        .filter(Boolean);
 }
 
 function renderMorningHub() {
@@ -4643,3 +4664,4 @@ document.addEventListener('DOMContentLoaded',()=>{
 <div id="rams-print-doc"></div>
 </body>
 </html>
+

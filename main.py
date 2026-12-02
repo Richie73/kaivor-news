@@ -1090,6 +1090,18 @@ def fetch_fresh_news():
         flush=True,
     )
 
+    # Australian-domestic filter: RSS items were already filtered in
+    # _fetch_feed, but Guardian API and NewsData items were not, so
+    # run the same check over everything collected so far.
+    from news_freshness import is_australian_domestic
+
+    before_au = len(all_articles)
+    all_articles = [
+        article for article in all_articles
+        if not is_australian_domestic(article.get("title", ""), article.get("description", ""))
+    ]
+    print(f"REFRESH STAGE: Australian-domestic filter removed {before_au - len(all_articles)} articles", flush=True)
+
     puzzles = puzzle_items()
     all_articles.extend(puzzles)
     print(f"REFRESH STAGE: puzzles added; articles={len(puzzles)}", flush=True)
@@ -1103,6 +1115,7 @@ def fetch_fresh_news():
                 article.get("title", ""),
                 article.get("description", ""),
                 article.get("sport_focus", ""),
+                "Sport",
             )
 
     # Keep the deterministic freshness ordering supplied by the feed layer.
@@ -3066,3 +3079,4 @@ _startup()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
+

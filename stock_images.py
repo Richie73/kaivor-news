@@ -106,8 +106,27 @@ _QUERY_EXCLUDE = _SCORING_EXCLUDE - {"new"}
 # FP089.2: topical words per news category. For a gated category a
 # photo must match at least one of these words, or match two or more
 # headline keywords — one keyword alone is not enough (a lion in
-# Egypt is not the Detroit Lions). World, UK and Culture are too
-# broad to gate, so they need one keyword match only.
+# Egypt is not the Detroit Lions). Culture is too broad to gate, so
+# it needs one keyword match only. World and UK were ungated too
+# until 2 Dec 2026, when a Spain politics story got a bikini beach
+# photo (its tags contain "spain") and a Putin story got a car roof
+# (its tags contain "putin") — one keyword is not enough there
+# either, so both join the gated set.
+_GENERAL_NEWS_WORDS = {
+    "politics", "political", "election", "president", "prime",
+    "minister", "government", "parliament", "congress", "senate",
+    "war", "military", "army", "soldier", "troops", "conflict",
+    "protest", "protesters", "crowd", "summit", "treaty",
+    "diplomacy", "diplomat", "embassy", "trade", "tariff",
+    "sanctions", "border", "immigration", "migrant", "court",
+    "trial", "judge", "police", "prison", "hospital", "school",
+    "university", "church", "mosque", "city", "capital", "flag",
+    "map", "street", "building", "bridge", "port", "harbour",
+    "ship", "tanker", "plane", "airport", "train", "station",
+    "market", "factory", "farm", "field", "drought", "flood",
+    "fire", "earthquake", "storm", "snow", "rain", "economy",
+    "economic", "energy", "oil", "gas",
+}
 # FP089.3: words that are common in unrelated photo tags are pruned
 # ("digital" is on half of Flickr, "cloud" is on sky photos, "game"
 # is on video games and board games, "cup"/"belt"/"ring" are on
@@ -172,6 +191,11 @@ _CATEGORY_WORDS = {
         "offer", "offers", "bargain", "bargains", "voucher",
         "vouchers", "coupon", "coupons", "gift", "gifts", "cheap",
     },
+    # FP134b: World and UK join the gated set — a one-word pass put
+    # a bikini beach photo on a Spain politics story ("spain") and
+    # a car roof on a Putin story ("putin") on 2 Dec 2026.
+    "World": _GENERAL_NEWS_WORDS,
+    "UK": _GENERAL_NEWS_WORDS,
 }
 
 # Words that corroborate an "ai" tag. "ai" on its own proves
@@ -455,15 +479,15 @@ def _words_pass(words, keywords, category):
 
 def _image_passes(item, keywords, category):
     """Does this photo belong with its headline? For a gated
-    category (Sport, Technology, Android, Science, Business)
-    it passes when it matches on at least two INDEPENDENT
+    category (Sport, Technology, Android, Science, Business, Deals,
+    World, UK) it passes when it matches on at least two INDEPENDENT
     signals: at least one headline keyword, and at least two
     distinct words across the keyword and category hits (a
     photo tagged "football" for a Lions story matches on
     "lions" + "football"). One word doing all the work is
     never enough — a photo tagged only "nfl" for a story that
-    says "NFL" fails unless another word matches too. Ungated
-    categories (World, UK, Culture) need one keyword match. A
+    says "NFL" fails unless another word matches too. The one
+    ungated category (Culture) needs one keyword match. A
     photo that passes nothing is worse than no photo at all.
     """
     return _words_pass(_item_words(item), keywords, category)

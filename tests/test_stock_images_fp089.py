@@ -416,6 +416,9 @@ def test_score_word_boundaries():
 
 
 def test_score_ungated_category_needs_one_keyword():
+    # Culture is the one ungated category left (World and UK joined
+    # the gated set in FP134b after a Spain politics story got a
+    # bikini beach photo on "spain" alone).
     item = {"url": "https://images.example.com/rain.jpg",
             "title": "Rain over the hills", "creator": "",
             "license": "cc0", "license_version": "",
@@ -424,7 +427,7 @@ def test_score_ungated_category_needs_one_keyword():
     with patch.object(stock_images.requests, "get",
                       return_value=FakeResponse(200, payload)):
         result = stock_images.get_stock_image(
-            "Rain expected across the country tomorrow", "World")
+            "Rain expected across the country tomorrow", "Culture")
     assert result["url"] == "https://images.example.com/rain.jpg"
 
 
