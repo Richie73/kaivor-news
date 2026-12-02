@@ -1061,11 +1061,15 @@ function applyNewsPagination() {
     const container = document.getElementById('articles-container');
     const block = document.getElementById('news-load-more');
     if (!container || !block) return;
-    const matching = Array.from(container.querySelectorAll('.card')).filter(card => {
-        if (card.classList.contains('skeleton-card')) return false;
-        return newsCurrentCategory === 'All' ? cardInTopStories(card) : (card.dataset.category || '').toLowerCase() === newsCurrentCategory.toLowerCase();
-    });
+    // Every non-skeleton card gets an explicit display: matching cards
+    // take the first page, the rest are hidden. (Before this fix only
+    // matching cards were touched, so a Deals or ESPN card kept its
+    // default visible display on the first load and Top Stories showed
+    // them even though the count said they were excluded.)
+    const all = Array.from(container.querySelectorAll('.card')).filter(card => !card.classList.contains('skeleton-card'));
+    const matching = all.filter(card => newsCurrentCategory === 'All' ? cardInTopStories(card) : (card.dataset.category || '').toLowerCase() === newsCurrentCategory.toLowerCase());
     const state = newsVisibleSlice(matching.length, newsVisibleCount);
+    all.forEach(card => { card.style.display = 'none'; });
     matching.forEach((card, index) => { card.style.display = index < state.shown ? 'block' : 'none'; });
     if (state.remaining > 0) {
         block.style.display = 'block';

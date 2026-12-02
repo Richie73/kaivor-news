@@ -94,6 +94,7 @@ AMERICAN_SPORT_TERMS = (
     "nhl", "national hockey league", "stanley cup",
     "march madness", "nascar", "indycar",
     "concacaf", "uswnt", "usmnt",
+    "mls", "major league soccer",
 )
 
 
@@ -108,7 +109,7 @@ AMERICAN_SPORT_TERMS = (
 _AUSTRALIAN_RE = re.compile(
     r"\b(australia|australian|sydney|melbourne|brisbane|perth|adelaide|"
     r"canberra|queensland|new south wales|tasmania|afl|wallabies|"
-    r"kangaroos|qantas)\b",
+    r"kangaroos|qantas|nsw|qld|tas|nt)\b",
     re.IGNORECASE,
 )
 _AUSTRALIAN_EXEMPT_RE = re.compile(
