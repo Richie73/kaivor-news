@@ -56,6 +56,7 @@ from hub_services import get_calendar, get_travel
 from weather_warnings import get_warnings
 from football_scores import get_scores
 from gigs import get_gigs
+from parcel_tracking import get_live_status
 from price_check import check_price
 from shopping_store import ShoppingNotSetupError, shopping_store_or_none
 from parcels_store import parcels_store_or_none
@@ -2393,6 +2394,27 @@ def api_parcels():
         return jsonify({"success": True, "parcels": store.list_parcels()})
     except Exception as exc:
         return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+
+
+# Live parcel status: the parcels list enriched with 17TRACK scans.
+# Open read like /api/parcels; without KAIVOR_17TRACK_API_KEY the
+# parcels come back with live_status null and the Hub shows the
+# manual status instead.
+@app.route("/api/parcels/live", methods=["GET"])
+def api_parcels_live():
+    store = parcels_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Parcels are not configured on this server."}), 503
+    try:
+        parcels = store.list_parcels()
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+    api_key = os.environ.get("KAIVOR_17TRACK_API_KEY") or ""
+    for parcel in parcels:
+        live = get_live_status(api_key, parcel.get("tracking_number") or "")
+        parcel["live_status"] = live["detail"] if live else None
+        parcel["live_updated"] = live["event_time"] if live else None
+    return jsonify({"success": True, "parcels": parcels, "live_configured": bool(api_key)})
 
 
 @app.route("/api/parcels", methods=["POST"])

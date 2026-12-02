@@ -3796,7 +3796,8 @@ function parcelRowHtml(parcel) {
     const number = parcel.tracking_number ? ' <span style="color:var(--muted);">' + escapeHtml(parcel.tracking_number) + '</span>' : '';
     const track = parcel.track_url ? '<a class="shopping-link" href="' + escapeAttr(parcel.track_url) + '" target="_blank" rel="noopener">Track →</a>' : '';
     const del = '<button type="button" class="shopping-delete" onclick="deleteParcel(' + parcel.id + ', this)">Delete</button>';
-    const detail = parcel.status ? escapeHtml(parcel.status) + ' ' + del : del;
+    const status = parcel.live_status || parcel.status;
+    const detail = status ? escapeHtml(status) + ' ' + del : del;
     return '<div class="hub-market"><span>' + name + carrier + number + '</span><strong>' + track + '</strong></div>' +
         '<div class="hub-story">' + detail + '</div>';
 }
@@ -3805,7 +3806,7 @@ async function loadMorningHubParcels() {
     const el = document.getElementById('hub-parcels');
     if (!el) return;
     try {
-        const response = await fetch('/api/parcels', {cache: 'no-store'});
+        const response = await fetch('/api/parcels/live', {cache: 'no-store'});
         const result = await response.json();
         if (!result.success) { el.textContent = result.error || 'Parcels unavailable.'; return; }
         const parcels = result.parcels || [];
