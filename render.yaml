@@ -47,10 +47,6 @@ services:
       # dashboard secret (sync: false). Never pasted in chat.
       - key: KAIVOR_MACRODROID_TASK_WEBHOOK_URL
         sync: false
-      # FP105: Readwise highlights — the access token from
-      # readwise.io/access_token, a dashboard secret (sync: false).
-      - key: KAIVOR_READWISE_TOKEN
-        sync: false
       # FP106: Met Office Weather Warnings — the Atom feed URL and
       # API key from the NSWWS signup (v1.0 contact form or v1.1
       # DataHub), both dashboard secrets (sync: false).

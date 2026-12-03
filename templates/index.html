@@ -597,14 +597,6 @@
             <div id="hub-daily-brief" class="hub-list">Loading your morning brief…</div>
         </div>
         <div class="card">
-            <h3>📖 Reading highlights</h3>
-            <div id="hub-highlights" class="hub-list">Loading highlights…</div>
-            <div style="display:flex; gap:var(--space-xs); margin-top:var(--space-sm);">
-                <button type="button" onclick="syncMorningHubHighlights(this)">↻ Sync highlights</button>
-            </div>
-            <div id="highlights-status" class="status"></div>
-        </div>
-        <div class="card">
             <h3>🧠 Memories</h3>
             <div id="hub-memories" class="hub-list">Loading memories…</div>
         </div>
@@ -3425,7 +3417,6 @@ function renderMorningHub() {
     loadMorningHubFootball();
     loadMorningHubGigs();
     loadDailyBrief();
-    loadMorningHubHighlights();
     loadMorningHubMemories();
     loadMorningHubCalendar();
     loadMorningHubTasks();
@@ -3481,49 +3472,6 @@ async function loadDailyBrief() {
             renderBriefMarkdown(brief.content_markdown || '');
     } catch (error) {
         briefEl.textContent = 'Daily brief unavailable — check your connection and try again.';
-    }
-}
-
-// READING HIGHLIGHTS IN THE HUB: the newest Readwise highlights,
-// same /api/reading/highlights feed as the Reading tab. Private, so
-// it needs the unlocked session like the calendar card.
-async function loadMorningHubHighlights() {
-    const el = document.getElementById('hub-highlights');
-    if (!el) return;
-    try {
-        const response = await fetch('/api/reading/highlights', {cache: 'no-store'});
-        const result = await response.json();
-        if (response.status === 401 || response.status === 503) { el.textContent = 'Unlock Reading to see your highlights.'; return; }
-        if (!result.success) { el.textContent = result.error || 'Highlights unavailable.'; return; }
-        const highlights = (result.highlights || []).slice(0, 3);
-        if (!highlights.length) { el.textContent = 'No highlights synced yet — tap ↻ Sync highlights.'; return; }
-        el.innerHTML = highlights.map(h => {
-            const text = String(h.text || '').trim();
-            const shown = text.length > 220 ? text.slice(0, 220) + '…' : text;
-            const source = [h.title, h.author].filter(Boolean).join(' — ');
-            return '<div class="hub-story">“' + escapeHtml(shown) + '”' +
-                (source ? '<br><span style="color:var(--muted);">— ' + escapeHtml(source) + '</span>' : '') + '</div>';
-        }).join('');
-    } catch (error) {
-        el.textContent = 'Highlights unavailable — check your connection and try again.';
-    }
-}
-
-async function syncMorningHubHighlights(button) {
-    const status = document.getElementById('highlights-status');
-    if (button) button.disabled = true;
-    if (status) status.textContent = 'Syncing highlights…';
-    try {
-        const response = await fetch('/api/reading/highlights/sync', {method: 'POST'});
-        const result = await response.json();
-        if (response.status === 401) { if (status) status.textContent = 'Unlock Reading to sync highlights.'; return; }
-        if (!result.success) throw new Error(result.error || 'Could not sync highlights.');
-        if (status) status.textContent = 'Synced ' + result.count + ' highlight' + (result.count === 1 ? '' : 's') + '.';
-        loadMorningHubHighlights();
-    } catch (error) {
-        if (status) status.textContent = 'Could not sync highlights — try again.';
-    } finally {
-        if (button) button.disabled = false;
     }
 }
 
