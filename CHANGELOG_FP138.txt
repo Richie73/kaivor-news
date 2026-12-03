@@ -1,0 +1,36 @@
+FP138 — In-app reader: tap an article, read it clean inside Kaivor
+====================================================================
+
+What it does
+------------
+Tapping a news article title now opens a clean, full-screen reader
+inside Kaivor instead of the publisher's ad-filled page in Chrome.
+The reader shows the article title, source and date, the feed's main
+image, and the clean extracted text — no adverts, sidebars, pop-ups
+or cookie banners. "Open in Chrome" stays available at the top and
+bottom of the reader as the fallback.
+
+- Reuses the FP129 /api/read_text extraction (server-side, no
+  JavaScript, boilerplate filtered, Freedium fallback for FT), so
+  there is no AI cost per read and the Reading PIN gate still
+  applies: a locked session sees an "Unlock Reading" hint in the
+  reader and can still use "Open in Chrome".
+- The reader is the default tap action on article titles in the news
+  list, the Saved view, and the Morning Hub Top Stories. Articles
+  with an app deep link (app_link) still open in their app, and the
+  reader shows an "Open in app" fallback for those.
+- The "Read full text" button on each card now opens the same
+  reader overlay (it used to fill an inline drawer inside the card).
+  The inline reader drawer is removed.
+- Close with the ✕ button, the Close button, tapping outside the
+  sheet, or Escape. The page behind does not scroll while reading.
+
+Files
+-----
+- templates/index.html (reader overlay + CSS + JS, title links,
+  Hub story links, "Read full text" rewired, reader drawer removed)
+
+No backend change: main.py and /api/read_text are untouched.
+
+Tests: JS passes node --check; Jinja template parses clean.
+Existing FP129 reader tests cover the /api/read_text endpoint.

@@ -358,6 +358,21 @@
          .ask-modal textarea { width:100%; min-height:92px; box-sizing:border-box; resize:vertical; background:var(--surface-2); color:var(--text-bright); border:1px solid var(--border-input); border-radius:var(--radius-sm); padding:var(--space-md); font:inherit; }
          .ask-modal-actions { display:flex; gap:var(--space-sm); justify-content:flex-end; margin-top:var(--space-md); }
          .btn-secondary { background:var(--surface-2); color:var(--text-3); border-color:var(--border-input); }
+        /* FP138: in-app reader — full-screen clean article view. */
+        .reader-overlay { position:fixed; inset:0; background:rgba(0,0,0,.78); display:none; z-index:2000; }
+        .reader-overlay.open { display:block; }
+        .reader-sheet { position:absolute; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--bg); max-width:720px; margin:0 auto; padding:16px 18px calc(30px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; }
+        .reader-top { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; background:var(--bg); padding:4px 0 10px; border-bottom:1px solid var(--line); }
+        .reader-close { flex:0 0 auto; width:36px; height:36px; border-radius:50%; border:1px solid var(--border-input); background:var(--surface-2); color:var(--text-bright); font-size:18px; line-height:1; cursor:pointer; }
+        .reader-source { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-3); font-size:var(--text-sm); }
+        .reader-top .btn-link { flex:0 0 auto; }
+        .reader-title { margin:16px 0 6px; font-size:var(--text-2xl); line-height:1.35; }
+        .reader-meta { color:var(--text-3); font-size:var(--text-sm); margin-bottom:12px; }
+        .reader-image { width:100%; border-radius:var(--radius-md); margin:4px 0 16px; display:block; }
+        .reader-text { font-size:17px; line-height:1.75; color:var(--text-bright); }
+        .reader-text p { margin:0 0 1em; }
+        .reader-note { color:var(--text-3); font-size:var(--text-md); }
+        .reader-bottom { display:flex; gap:14px; align-items:center; justify-content:space-between; border-top:1px solid var(--line); margin-top:22px; padding-top:16px; }
         .timeline-event { padding:10px 0; border-top:1px solid var(--green-border); }
         .timeline-event:first-child { border-top:none; padding-top:0; }
         .timeline-meta { font-size:var(--text-sm); color:#8a9a8a; margin-bottom:var(--space-xs); }
@@ -711,7 +726,7 @@
             <span class="intel-badge provider-badge">{{ article_provider_label(article) }}</span>
             <div class="source-name">{{ article.source }}</div></div>
             {% if article.image_url %}<img class="card-image" src="{{ article.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">{% elif article.category != 'Puzzles' %}<div class="card-image card-image-placeholder skeleton" data-stock-headline="{{ article.title }}"></div>{% endif %}
-            <h3><a href="{{ article.app_link or article.link }}" target="_blank" rel="noopener">{{ article.title }}</a></h3>
+            {% if article.app_link %}<h3><a href="{{ article.app_link }}" target="_blank" rel="noopener">{{ article.title }}</a></h3>{% else %}<h3><a href="{{ article.link }}" onclick="openReaderFromCard(this.closest('.card')); return false;">{{ article.title }}</a></h3>{% endif %}
             <div class="published">{{ article.published | display_date }}</div>
             <div class="intel-row">
                 <span class="intel-badge">{{ article.evidence_status }}</span>
@@ -746,7 +761,6 @@
             <div class="ai-drawer" data-drawer="brief"></div>
             <div class="ai-drawer" data-drawer="timeline"></div>
             <div class="ai-drawer" data-drawer="ask"></div>
-            <div class="ai-drawer" data-drawer="reader"></div>
         </div>
     {% endfor %}
     <!-- Media category: not a news feed — your music, audiobooks and
@@ -792,6 +806,27 @@
         <div class="ask-modal-actions">
             <button class="btn-secondary" onclick="closeAskModal()">Cancel</button>
             <button onclick="submitAskAi()">Ask AI</button>
+        </div>
+    </div>
+</div>
+
+<!-- FP138: in-app reader overlay. Tapping an article title opens the
+     clean extracted text here instead of the publisher's ad-filled page.
+     "Open in Chrome" stays as the fallback, top and bottom. -->
+<div id="reader-overlay" class="reader-overlay" onclick="if(event.target===this)closeReader()">
+    <div class="reader-sheet" role="dialog" aria-modal="true" aria-label="Article reader">
+        <div class="reader-top">
+            <button class="reader-close" type="button" onclick="closeReader()" aria-label="Close reader">✕</button>
+            <span id="reader-source" class="reader-source"></span>
+            <a id="reader-chrome-link" class="btn-link" href="#" target="_blank" rel="noopener">Open in Chrome ↗</a>
+        </div>
+        <h2 id="reader-title" class="reader-title"></h2>
+        <div id="reader-meta" class="reader-meta"></div>
+        <img id="reader-image" class="reader-image" alt="" referrerpolicy="no-referrer" style="display:none">
+        <div id="reader-body" class="reader-text"></div>
+        <div class="reader-bottom">
+            <a id="reader-chrome-link-bottom" class="btn-link" href="#" target="_blank" rel="noopener">Open in Chrome ↗</a>
+            <button class="btn-secondary" type="button" onclick="closeReader()">Close</button>
         </div>
     </div>
 </div>
@@ -1407,7 +1442,7 @@ async function showSaved(element) {
                 <span class="intel-badge provider-badge">${escapeHtml(article.provider || "Other")}</span>
                 <div class="source-name">${escapeHtml(article.source)}</div></div>
                 ${article.image_url ? `<img class="card-image" src="${escapeAttr(article.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">${article.image_illustrative ? `<div class="stock-credit">Illustrative photo${article.image_credit ? ' · ' + escapeHtml(article.image_credit) : ''}</div>` : ''}` : article.category === 'Puzzles' ? '' : `<div class="card-image card-image-placeholder skeleton" data-stock-headline="${escapeAttr(article.title)}"></div>`}
-                <h3><a href="${escapeAttr(article.app_link || article.link)}" target="_blank" rel="noopener">${escapeHtml(article.title)}</a></h3>
+                ${article.app_link ? `<h3><a href="${escapeAttr(article.app_link)}" target="_blank" rel="noopener">${escapeHtml(article.title)}</a></h3>` : `<h3><a href="${escapeAttr(article.link)}" onclick="openReaderFromCard(this.closest('.card')); return false;">${escapeHtml(article.title)}</a></h3>`}
                 <div class="published" data-published="${escapeHtml(article.published)}">${escapeHtml(formatDisplayDate(article.published))}</div>
                 <div class="intel-row">
                     <span class="intel-badge">${escapeHtml(article.evidence_status || article.confidence || 'Single-source')}</span>
@@ -1438,7 +1473,7 @@ async function showSaved(element) {
                     <button onclick="openAskModal(this)">Ask AI</button>
                     <button class="btn-save saved" onclick="toggleSave(this)">Saved ✓</button>
                 </div>
-                <div class="ai-drawer" data-drawer="brief"></div><div class="ai-drawer" data-drawer="timeline"></div><div class="ai-drawer" data-drawer="ask"></div><div class="ai-drawer" data-drawer="reader"></div>
+                <div class="ai-drawer" data-drawer="brief"></div><div class="ai-drawer" data-drawer="timeline"></div><div class="ai-drawer" data-drawer="ask"></div>
             </div>`).join('');
         formatArticleDates(container);
         observeStockPlaceholders(container);
@@ -2466,17 +2501,60 @@ function readerParagraphs(text){
     for(let i=0;i<sentences.length;i+=3){groups.push(sentences.slice(i,i+3).join(' ').trim());}
     return groups.filter(Boolean);
 }
-function showReaderText(target,label,text){
-    const paras=readerParagraphs(text);
-    target.style.display='block';
-    target.innerHTML='<div class="ai-card-head"><div class="ai-card-icon">✦</div><div><div class="ai-card-title">'+escapeHtml(label)+'</div><div class="ai-card-subtitle">Kaivor Intelligence</div></div></div><div class="reader-text">'+paras.map(p=>'<p>'+escapeHtml(p)+'</p>').join('')+'</div>';
+/* FP138: in-app reader. Tapping an article title (or "Read full text")
+   opens the clean extracted text in a full-screen overlay instead of
+   the publisher's ad-filled page. Same /api/read_text extraction as
+   FP129, so no AI cost and the Reading PIN gate still applies — a
+   locked session gets the unlock hint and the Chrome fallback. */
+function openReaderFromCard(card){ openReader(articleFromCard(card)); }
+function openReaderFromLink(anchor){
+    openReader({title: anchor.textContent.trim(), link: anchor.href, source: '', published: '', image_url: ''});
 }
-async function triggerReadText(button){
-    const card=button.closest('.card'); const target=getDrawer(card,'reader'); const article=articleFromCard(card);
-    showAiText(target,'⏳ Fetching full article...','');
-    try{const res=await fetch('/api/read_text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:article.link})});const data=await res.json();
-        if(data.success){showReaderText(target,'Full article:',data.text);}else{showAiText(target,'⚠️ Full text unavailable.',data.error||'');}
-    }catch(e){showAiText(target,'⚠️ Error fetching the article.','');}
+function openReader(article){
+    const overlay=document.getElementById('reader-overlay');
+    const body=document.getElementById('reader-body');
+    const chromeTop=document.getElementById('reader-chrome-link');
+    const chromeBottom=document.getElementById('reader-chrome-link-bottom');
+    const isWeb=/^https?:\/\//i.test(article.link||'');
+    document.getElementById('reader-title').textContent=article.title||'Article';
+    document.getElementById('reader-source').textContent=article.source||'';
+    document.getElementById('reader-meta').textContent=article.published||'';
+    chromeTop.href=article.link; chromeBottom.href=article.link;
+    chromeTop.textContent=isWeb?'Open in Chrome ↗':'Open in app ↗';
+    chromeBottom.textContent=chromeTop.textContent;
+    const img=document.getElementById('reader-image');
+    if(article.image_url){img.src=article.image_url; img.style.display='block'; img.onerror=function(){this.style.display='none';};}
+    else{img.style.display='none'; img.removeAttribute('src');}
+    overlay.classList.add('open');
+    document.body.style.overflow='hidden';
+    if(!isWeb){
+        body.innerHTML='<p class="reader-note">This story opens in its own app — tap “Open in app” above to read it there.</p>';
+        return;
+    }
+    body.innerHTML='<p class="reader-note">Loading the clean version…</p>';
+    fetch('/api/read_text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:article.link})})
+        .then(function(res){return res.json().then(function(data){return {status:res.status,data:data};});})
+        .then(function(pair){
+            const data=pair.data||{};
+            if(pair.status===401){
+                body.innerHTML='<p class="reader-note">Unlock Reading to read the clean version here — or open the original with “Open in Chrome” above.</p>';
+            }else if(data.success&&data.text){
+                body.innerHTML=readerParagraphs(data.text).map(function(p){return '<p>'+escapeHtml(p)+'</p>';}).join('');
+            }else{
+                body.innerHTML='<p class="reader-note">Kaivor could not pull a clean copy of this article. You can still read it on the publisher’s site with “Open in Chrome” above.</p>';
+            }
+        })
+        .catch(function(){
+            body.innerHTML='<p class="reader-note">Could not fetch the article — check your connection and try again, or open it in Chrome.</p>';
+        });
+}
+function closeReader(){
+    document.getElementById('reader-overlay').classList.remove('open');
+    document.body.style.overflow='';
+}
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeReader(); });
+function triggerReadText(button){
+    openReaderFromCard(button.closest('.card'));
 }
 
 function openAskModal(button){
@@ -3410,7 +3488,7 @@ function renderMorningHub() {
     if (storiesEl) {
         const stories = morningTopStories();
         storiesEl.innerHTML = stories.length
-            ? stories.map(story => '<a class="hub-story" href="' + escapeAttr(story.href) + '" target="_blank" rel="noopener">' + escapeHtml(story.title) + '</a>').join('')
+            ? stories.map(story => '<a class="hub-story" href="' + escapeAttr(story.href) + '" onclick="openReaderFromLink(this); return false;">' + escapeHtml(story.title) + '</a>').join('')
             : 'Stories are still loading — check back in a moment.';
     }
     loadMorningHubMarkets();
