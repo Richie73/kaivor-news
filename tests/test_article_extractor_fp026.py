@@ -69,3 +69,19 @@ def test_rejects_oversized_url():
     result = article_extractor.extract_article_text("https://example.com/" + "a" * 2100)
     assert result["success"] is False
     assert result["status"] == "invalid_url"
+
+
+def test_body_class_with_boilerplate_term_does_not_hide_article():
+    # FP138: TechRadar's <body class="... sticky-navigation ..."> contains
+    # the boilerplate term "navigation". The document structure itself must
+    # never be skipped, or the whole page is hidden from the extractor.
+    html = (
+        "<html><body class=\"limit-width news-page sticky-navigation\">"
+        "<main><article><h1>Phone launch</h1><p>" + ("The new phone is here. " * 30)
+        + "</p></article></main></body></html>"
+    )
+    with patch.object(article_extractor, "_validate_public_url", return_value=(True, "")), \
+         patch.object(article_extractor.requests, "get", return_value=_response(html)):
+        result = article_extractor.extract_article_text("https://example.com/story")
+    assert result["success"] is True
+    assert "Phone launch" in result["text"]

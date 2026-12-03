@@ -29,8 +29,21 @@ Files
 -----
 - templates/index.html (reader overlay + CSS + JS, title links,
   Hub story links, "Read full text" rewired, reader drawer removed)
+- article_extractor.py — two fixes the reader needed to handle real
+  publisher pages:
+  * MAX_BYTES raised 1.5MB -> 5MB (TechRadar pages are ~2MB of HTML,
+    mostly scripts/ads; the extracted text is still capped at 30k chars).
+  * <html>/<body> are never skipped by a boilerplate class marker:
+    TechRadar's <body class="... sticky-navigation ..."> contains the
+    term "navigation", which used to hide the whole page from the
+    extractor (extraction_failed, quality 0).
+- tests/test_article_extractor_fp026.py (regression test: a body class
+  containing a boilerplate term must not hide the article)
+- tests/test_full_text_reader_fp129.py (updated for the overlay)
 
 No backend change: main.py and /api/read_text are untouched.
 
-Tests: JS passes node --check; Jinja template parses clean.
-Existing FP129 reader tests cover the /api/read_text endpoint.
+Tests: 17 reader/extractor tests pass; full suite 29 failed / 1114
+passed — the 29 failures are pre-existing on the base commit (same
+29 fail with these changes stashed). JS passes node --check; Jinja
+template parses clean.

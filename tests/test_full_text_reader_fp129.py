@@ -2,10 +2,14 @@
 
 The Verge's paywall is client-side: the full text sits in the page
 HTML and Kaivor's extractor (no JavaScript) reads it fine, so a
-"Read full text" button on each card shows the article in a drawer
+"Read full text" button on each card shows the article in the app
 instead of sending Richie to the browser paywall. The route reuses
 extract_article_text (same as the AI brief, including the Freedium
 fallback) and is PIN-gated like the brief. No AI call is made.
+
+FP138: the drawer was replaced by a full-screen reader overlay —
+tapping an article title opens the clean text in the overlay, and
+"Read full text" opens the same overlay.
 """
 import re
 import shutil
@@ -100,18 +104,22 @@ def test_read_button_in_both_renders():
     assert html.count('<button onclick="triggerReadText(this)">Read full text</button>') == 2
 
 
-def test_reader_drawer_in_both_renders():
+def test_reader_overlay_present_and_drawer_gone():
+    # FP138: the inline reader drawer was replaced by a full-screen overlay.
     html = template_text()
-    assert html.count('<div class="ai-drawer" data-drawer="reader"></div>') == 2
+    assert 'id="reader-overlay"' in html
+    assert html.count('data-drawer="reader"') == 0
 
 
 def test_trigger_read_text_posts_to_endpoint():
+    # FP138: "Read full text" opens the overlay, which fetches /api/read_text.
     html = template_text()
-    assert "async function triggerReadText(button){" in html
-    assert "getDrawer(card,'reader')" in html
+    assert "function triggerReadText(button){" in html
+    assert "openReaderFromCard(button.closest('.card'));" in html
+    assert "function openReader(article){" in html
     assert "fetch('/api/read_text',{method:'POST'" in html
-    assert "showReaderText(target,'Full article:',data.text);" in html
-    assert "function showReaderText(target,label,text){" in html
+    assert "function openReaderFromCard(card){" in html
+    assert "onclick=\"openReaderFromCard(this.closest('.card')); return false;\"" in html
 
 
 def test_reader_css():

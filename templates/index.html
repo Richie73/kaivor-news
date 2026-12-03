@@ -363,13 +363,13 @@
         .reader-overlay.open { display:block; }
         .reader-sheet { position:absolute; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--bg); max-width:720px; margin:0 auto; padding:16px 18px calc(30px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; }
         .reader-top { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; background:var(--bg); padding:4px 0 10px; border-bottom:1px solid var(--line); }
-        .reader-close { flex:0 0 auto; width:36px; height:36px; border-radius:50%; border:1px solid var(--border-input); background:var(--surface-2); color:var(--text-bright); font-size:18px; line-height:1; cursor:pointer; }
+        .reader-close { flex:0 0 auto; width:36px; height:36px; border-radius:50%; border:1px solid var(--border-input); background:var(--surface-2); color:var(--text-bright); font-size:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
         .reader-source { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-3); font-size:var(--text-sm); }
         .reader-top .btn-link { flex:0 0 auto; }
-        .reader-title { margin:16px 0 6px; font-size:var(--text-2xl); line-height:1.35; }
-        .reader-meta { color:var(--text-3); font-size:var(--text-sm); margin-bottom:12px; }
+        .reader-title { margin:var(--space-lg) 0 var(--space-xs); font-size:var(--text-2xl); line-height:var(--leading-snug); }
+        .reader-meta { color:var(--text-3); font-size:var(--text-sm); margin-bottom:var(--space-md); }
         .reader-image { width:100%; border-radius:var(--radius-md); margin:4px 0 16px; display:block; }
-        .reader-text { font-size:17px; line-height:1.75; color:var(--text-bright); }
+        .reader-text { font-size:var(--text-xl); line-height:var(--leading-relaxed); color:var(--text-bright); }
         .reader-text p { margin:0 0 1em; }
         .reader-note { color:var(--text-3); font-size:var(--text-md); }
         .reader-bottom { display:flex; gap:14px; align-items:center; justify-content:space-between; border-top:1px solid var(--line); margin-top:22px; padding-top:16px; }

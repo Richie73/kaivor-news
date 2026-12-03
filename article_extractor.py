@@ -17,7 +17,9 @@ import requests
 
 from publisher_access import freedium_url_for
 
-MAX_BYTES = 1_500_000
+MAX_BYTES = 5_000_000  # FP138: raised from 1.5MB — heavy publisher pages
+# (TechRadar is ~2MB of HTML, mostly scripts/ads) must still parse so the
+# in-app reader can show them; the extracted text is capped at 30k chars.
 MAX_REDIRECTS = 4
 TIMEOUT = (3.05, 7)
 USER_AGENT = "KaivorNews/FP028 (+article text retrieval; no browser execution)"
@@ -104,7 +106,10 @@ class _TextExtractor(HTMLParser):
         attrs = dict(attrs)
         marker = " ".join(str(attrs.get(k) or "") for k in ("id", "class", "role", "itemprop", "data-testid")).casefold()
         inherited_skip = bool(self.stack and self.stack[-1]["skip"])
-        marker_skip = any(term in marker for term in BOILERPLATE_MARKERS)
+        # FP138: never skip the document structure itself — a body class
+        # like "sticky-navigation" (TechRadar) contains a boilerplate term
+        # ("navigation") and would otherwise hide the whole page.
+        marker_skip = tag not in {"html", "body"} and any(term in marker for term in BOILERPLATE_MARKERS)
         skip = inherited_skip or tag in SKIP_TAGS or marker_skip
         candidate = None
         if not skip and (tag in {"article", "main"} or any(term in marker for term in ARTICLE_MARKERS) or attrs.get("itemprop") == "articleBody"):
