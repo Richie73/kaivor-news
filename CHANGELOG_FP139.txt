@@ -1,0 +1,82 @@
+FP139 — Prompt library in the chat section
+================================================
+
+What it does
+------------
+The Chat tab now has a "📋 Prompts" button beside the message box.
+Tapping it opens a full-screen picker (same overlay pattern as the
+FP138 reader) with a searchable, filterable library of prompts.
+Tapping a prompt drops its text into the chat box ready to send —
+nothing is sent automatically. The picker also has a "Save your own
+prompt" form, so the library grows into Richie's personal collection,
+and saved prompts can be deleted from the picker with the ✕ on their
+row.
+
+The library has 140 prompts from three sources, all approved by
+Richie on 6 Dec 2026:
+- prompts.chat (91) — the curated core of the public prompts.chat
+  library (formerly Awesome ChatGPT Prompts), public-domain CC0.
+  Only the owner's curated text prompts are included: developer
+  prompts, image/video prompts and anything over the 4000-char chat
+  limit are left out. The repo has grown to 3,259 rows, so the
+  "about 200" in the original ask is now 91 after that curation.
+- Mine (34) — Richie's own prompts, mined from his Gemini takeout
+  (1,974 entries) and ChatGPT takeout (579 conversations): his
+  step-by-step working style, the daily-briefing and investment
+  research asks from the founding Kaivor design, RAMS drafting and
+  validation prompts, phone-contract deal finders, and the
+  money/creative/home prompts he actually reused. Wording is his,
+  trimmed; email addresses and phone numbers removed; specific
+  products generalised with [placeholders].
+- Gemini guide (15) — hand-picked ready-to-send examples from
+  Google's official Gemini prompt design guide (ai.google.dev),
+  the most relevant ones for Kaivor since its chat runs on Gemini.
+
+Storage and API (all in kaivor-news, where the chat actually lives —
+the chat UI and /api/chat are in this repo; kaivor-assistant is a
+backend-only brief service with no chat UI, so no endpoints were
+added there):
+- prompts_store.py (new) — PostgresPromptsStore on the same
+  KAIVOR_READING_DATABASE_URL as Todoist/parcels. The store creates
+  public.prompts itself with CREATE TABLE IF NOT EXISTS on first
+  use and enables RLS on it (no policies: the postgres user
+  bypasses RLS, the anon key is locked out — the same posture as
+  the other tables since 2026-12-01).
+- GET /api/prompts — open read like /api/todoist/tasks; ?q=
+  searches title/prompt/category, ?source= and ?category= filter,
+  ?limit= caps at 500. Returns prompts plus the sources and
+  categories present.
+- POST /api/prompts — saves one of Richie's own prompts
+  (source='custom'); PIN-gated via _GUARDED_MUTATION_ENDPOINTS
+  (api_prompts_add), same Reading PIN as the chat itself.
+- DELETE /api/prompts/<id> — removes a saved custom prompt only;
+  curated rows can never be deleted this way (api_prompts_remove,
+  also PIN-gated).
+- POST /api/cron/prompts-seed — authorised by the shared
+  KAIVOR_CRON_TOKEN like the Todoist sync; upserts the seed list
+  by id, so re-seeding never wipes a custom prompt.
+- prompts_seed.json (new) — the 140-prompt seed, committed so the
+  library is rebuildable if the table is ever wiped.
+
+Files
+-----
+- templates/index.html (Prompts button in the chat form, picker
+  overlay + CSS, picker JS: load/search/filter/tap-to-insert,
+  save-your-own, delete custom; Escape closes the picker)
+- main.py (prompts_store import, api_prompts_add /
+  api_prompts_remove in _GUARDED_MUTATION_ENDPOINTS, four routes)
+- prompts_store.py (new)
+- prompts_seed.json (new)
+- tests/test_prompts_fp139.py (new)
+
+Tests: 7 new tests pass (seed shape/counts per source, prompt
+length and identifier checks, store helpers, not-configured paths,
+upsert-never-deletes property). JS passes node --check (after
+neutralising the one pre-existing Jinja expression, as on the base
+commit); Jinja template parses clean. The store's SQL was
+parse-checked locally; live database behaviour was verified after
+deploy (this VM cannot reach Supabase Postgres directly — its DNS
+resolves the pooler host to a proxy address). Live verification:
+GET /api/prompts returned all 140 prompts after the seed POST, and
+the chat page loads with the Prompts button. A live end-to-end tap
+test still needs Richie's Reading PIN, as with FP138.

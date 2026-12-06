@@ -59,6 +59,7 @@ from price_check import check_price
 from shopping_store import ShoppingNotSetupError, shopping_store_or_none
 from parcels_store import parcels_store_or_none
 from todoist_sync_store import todoist_store_or_none
+from prompts_store import prompts_store_or_none
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
 from core.ai.request import AIRequest
@@ -105,6 +106,8 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_parcels_add",
     "api_parcels_remove",
     "api_parcels_update",
+    "api_prompts_add",
+    "api_prompts_remove",
     "api_refresh",
     "api_rams_draft",
     "api_rams_remove",
@@ -2519,6 +2522,89 @@ def api_todoist_tasks():
     except Exception as exc:
         return jsonify({"success": False, "error": f"Todoist tasks unavailable: {exc}"}), 503
     return jsonify({"success": True, "tasks": tasks})
+
+
+# FP139: prompt library for the chat section. The library is the
+# curated prompts.chat set, Richie's own prompts mined from his
+# Gemini/ChatGPT history, the official Gemini prompting-guide
+# examples, and any custom prompts he saves from the chat picker.
+# The store is public.prompts in the same Supabase database as
+# Todoist/parcels, created by the store itself on first use.
+# GET is an open read like /api/todoist/tasks; saving and deleting
+# are PIN-gated mutations (see _GUARDED_MUTATION_ENDPOINTS); the
+# seed POST is authorised by the shared KAIVOR_CRON_TOKEN, like the
+# Todoist sync, and upserts by id so re-seeding never wipes a
+# custom prompt Richie saved.
+@app.route("/api/prompts", methods=["GET"])
+def api_prompts():
+    store = prompts_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Prompt library is not configured on this server."}), 503
+    try:
+        prompts = store.list_prompts(
+            search=request.args.get("q", ""),
+            source=request.args.get("source", ""),
+            category=request.args.get("category", ""),
+            limit=request.args.get("limit", 200),
+        )
+        return jsonify({
+            "success": True,
+            "prompts": prompts,
+            "count": len(prompts),
+            "sources": store.list_sources(),
+            "categories": store.list_categories(),
+        })
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Prompt library unavailable: {exc}"}), 503
+
+
+@app.route("/api/prompts", methods=["POST"])
+def api_prompts_add():
+    store = prompts_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Prompt library is not configured on this server."}), 503
+    data = request.json or {}
+    try:
+        saved = store.add_custom(
+            data.get("title", ""), data.get("prompt", ""), data.get("category", "")
+        )
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Could not save prompt: {exc}"}), 503
+    return jsonify({"success": True, "prompt": saved})
+
+
+@app.route("/api/prompts/<prompt_id>", methods=["DELETE"])
+def api_prompts_remove(prompt_id):
+    store = prompts_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Prompt library is not configured on this server."}), 503
+    try:
+        deleted = store.delete_custom(prompt_id)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Could not delete prompt: {exc}"}), 503
+    if not deleted:
+        return jsonify({"success": False, "error": "That prompt cannot be deleted (only your saved prompts can be removed)."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/cron/prompts-seed", methods=["POST"])
+def api_cron_prompts_seed():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = prompts_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Prompt library is not configured on this server."}), 503
+    data = request.json or {}
+    prompts = data.get("prompts")
+    if prompts is None or not isinstance(prompts, list):
+        return jsonify({"success": False, "error": "prompts must be a list."}), 400
+    try:
+        count = store.upsert_many(prompts)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Prompt seed unavailable: {exc}"}), 503
+    return jsonify({"success": True, "count": count})
 
 
 # FP106: Met Office Weather Warnings for Puddington. Public data,

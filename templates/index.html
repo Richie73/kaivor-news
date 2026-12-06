@@ -156,6 +156,27 @@
         .chat-sources { margin-top:var(--space-sm); font-size:var(--text-base); color:var(--muted); }
         .chat-sources ol { margin:4px 0 0; padding-left:18px; }
         .chat-sources a { color:var(--brand); }
+        /* FP139: prompt library picker — button in the chat form and
+           a full-screen overlay reusing the reader-overlay pattern. */
+        .chat-prompts-btn { padding:10px 12px; white-space:nowrap; }
+        .prompts-overlay { position:fixed; inset:0; background:rgba(0,0,0,.78); display:none; z-index:2000; }
+        .prompts-overlay.open { display:block; }
+        .prompts-sheet { position:absolute; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--bg); max-width:720px; margin:0 auto; padding:16px 18px calc(30px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; }
+        .prompts-top { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; background:var(--bg); padding:4px 0 10px; border-bottom:1px solid var(--line); }
+        .prompts-top h2 { flex:1 1 auto; margin:0; font-size:var(--text-xl); }
+        .prompts-search { width:100%; padding:10px 12px; margin:12px 0 8px; background:var(--surface-2); border:1px solid var(--border-strong); color:var(--text-bright); border-radius:var(--radius-sm); box-sizing:border-box; font-size:var(--text-lg); }
+        .prompts-filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+        .prompts-chip { padding:6px 12px; border:1px solid var(--border-strong); border-radius:var(--radius-pill); background:var(--surface-2); color:var(--text-2); font-size:var(--text-md); cursor:pointer; }
+        .prompts-chip.active { background:var(--btn-bg); border-color:var(--btn-border); color:var(--text-bright); }
+        .prompts-cat { width:100%; padding:8px 12px; margin-bottom:12px; background:var(--surface-2); border:1px solid var(--border-strong); color:var(--text-bright); border-radius:var(--radius-sm); box-sizing:border-box; font-size:var(--text-md); }
+        .prompt-row { display:block; width:100%; text-align:left; padding:12px; margin-bottom:8px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); color:var(--text); cursor:pointer; box-sizing:border-box; }
+        .prompt-row:hover { border-color:var(--border-strong); }
+        .prompt-row-title { font-size:var(--text-lg); font-weight:600; margin-bottom:4px; }
+        .prompt-row-meta { font-size:var(--text-sm); color:var(--faint); margin-bottom:6px; }
+        .prompt-row-text { font-size:var(--text-md); color:var(--muted); line-height:var(--leading-snug); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+        .prompt-row-delete { float:right; background:none; border:none; color:var(--red); font-size:var(--text-md); padding:0 0 0 8px; cursor:pointer; }
+        .prompts-note { color:var(--muted); font-size:var(--text-md); margin:8px 0; }
+        .prompts-add { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
         .chips {
             position: sticky;
             top: calc(var(--kaivor-header-height, 82px) - 2px);
@@ -827,6 +848,31 @@
         <div class="reader-bottom">
             <a id="reader-chrome-link-bottom" class="btn-link" href="#" target="_blank" rel="noopener">Open in Chrome ↗</a>
             <button class="btn-secondary" type="button" onclick="closeReader()">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- FP139: prompt library picker for the chat section. Opens over the
+     chat like the reader overlay; tapping a prompt drops it into the
+     chat box ready to send. -->
+<div id="prompts-overlay" class="prompts-overlay" onclick="if(event.target===this)closePromptsPicker()">
+    <div class="prompts-sheet">
+        <div class="prompts-top">
+            <h2>📋 Prompts</h2>
+            <button class="reader-close" type="button" onclick="closePromptsPicker()" aria-label="Close prompts">✕</button>
+        </div>
+        <input id="prompts-search" class="prompts-search" type="text" placeholder="Search prompts…" autocomplete="off" oninput="renderPromptsList()">
+        <div id="prompts-source-filters" class="prompts-filters"></div>
+        <select id="prompts-category" class="prompts-cat" onchange="renderPromptsList()"><option value="">All categories</option></select>
+        <div id="prompts-list"></div>
+        <div class="prompts-add">
+            <h3>Save your own prompt</h3>
+            <div class="settings-label">Title</div>
+            <input id="prompt-add-title" class="manager-input" type="text" maxlength="200" placeholder="e.g. My morning briefing">
+            <div class="settings-label">Prompt</div>
+            <textarea id="prompt-add-text" class="manager-input" rows="3" maxlength="4000" placeholder="Write the prompt exactly as you want to send it…"></textarea>
+            <button type="button" onclick="saveCustomPrompt()">Save prompt</button>
+            <div id="prompt-add-status" class="prompts-note"></div>
         </div>
     </div>
 </div>
@@ -1545,6 +1591,7 @@ function showChat(element) {
             <form id="chat-form" class="chat-form" onsubmit="sendChatMessage(event)">
                 <input id="chat-input" type="text" placeholder="Ask Kaivor anything…" autocomplete="off" maxlength="4000">
                 <button type="button" id="chat-voice-btn" class="chat-voice-btn" onclick="toggleVoiceInput(this)" title="Speak instead of typing">🎤</button>
+                <button type="button" id="chat-prompts-btn" class="chat-prompts-btn" onclick="openPromptsPicker()" title="Pick a saved prompt">📋 Prompts</button>
                 <label class="chat-web-toggle"><input id="chat-web" type="checkbox" onchange="saveChatWebToggle()"> 🌐 Web</label>
                 <button type="submit">Send</button>
             </form>
@@ -1639,6 +1686,153 @@ function clearChatHistory() {
     try { localStorage.removeItem(CHAT_HISTORY_KEY); } catch (error) { /* ignore */ }
     renderChatLog();
 }
+
+// FP139 PROMPT LIBRARY: BEGIN
+// A "Prompts" button in the chat form opens a full-screen picker over
+// the chat (same overlay pattern as the FP138 reader). The library is
+// the curated prompts.chat set, Richie's own prompts from his
+// Gemini/ChatGPT history, the official Gemini prompting-guide
+// examples, and any custom prompts he saves here. Tapping a prompt
+// drops its text into the chat box ready to send — nothing is sent
+// automatically. Saving and deleting are PIN-gated server-side (the
+// same Reading PIN as the chat itself), so a locked session gets a
+// plain "unlock Reading" note instead of a silent failure.
+const PROMPT_SOURCE_LABELS = {prompts_chat: 'prompts.chat', mine: 'Mine', official_gemini: 'Gemini guide', custom: 'Saved by me'};
+let promptsCache = null;
+let promptsShown = [];
+let promptsSourceFilter = '';
+let promptsSources = [];
+let promptsCategories = [];
+
+function openPromptsPicker() {
+    document.getElementById('prompts-overlay').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    loadPrompts();
+    const search = document.getElementById('prompts-search');
+    if (search) search.focus();
+}
+
+function closePromptsPicker() {
+    document.getElementById('prompts-overlay').classList.remove('open');
+    document.body.style.overflow = '';
+}
+
+async function loadPrompts() {
+    const list = document.getElementById('prompts-list');
+    try {
+        const res = await fetch('/api/prompts?limit=500');
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Could not load prompts.');
+        promptsCache = data.prompts || [];
+        promptsSources = data.sources || [];
+        promptsCategories = data.categories || [];
+        buildPromptsFilters();
+        renderPromptsList();
+    } catch (error) {
+        if (list) list.innerHTML = '<p class="prompts-note">Could not load the prompt library — check your connection and try again.</p>';
+    }
+}
+
+function buildPromptsFilters() {
+    const wrap = document.getElementById('prompts-source-filters');
+    if (wrap) {
+        const chips = [{value: '', label: 'All sources'}].concat(
+            promptsSources.map(s => ({value: s, label: PROMPT_SOURCE_LABELS[s] || s})));
+        wrap.innerHTML = chips.map(c =>
+            `<button type="button" class="prompts-chip${promptsSourceFilter === c.value ? ' active' : ''}" onclick="setPromptsSourceFilter('${c.value}')">${escapeHtml(c.label)}</button>`).join('');
+    }
+    const cat = document.getElementById('prompts-category');
+    if (cat) {
+        const current = cat.value;
+        cat.innerHTML = '<option value="">All categories</option>' +
+            promptsCategories.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('');
+        cat.value = current;
+    }
+}
+
+function setPromptsSourceFilter(value) {
+    promptsSourceFilter = value;
+    buildPromptsFilters();
+    renderPromptsList();
+}
+
+function renderPromptsList() {
+    const list = document.getElementById('prompts-list');
+    if (!list || !promptsCache) return;
+    const searchEl = document.getElementById('prompts-search');
+    const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+    const catEl = document.getElementById('prompts-category');
+    const cat = catEl ? catEl.value : '';
+    const shown = promptsCache.filter(p => {
+        if (promptsSourceFilter && p.source !== promptsSourceFilter) return false;
+        if (cat && p.category !== cat) return false;
+        if (q && (p.title + ' ' + p.prompt + ' ' + p.category).toLowerCase().indexOf(q) === -1) return false;
+        return true;
+    });
+    promptsShown = shown;
+    if (!shown.length) {
+        list.innerHTML = '<p class="prompts-note">No prompts match — try a different search or filter.</p>';
+        return;
+    }
+    list.innerHTML = shown.map((p, i) => {
+        const del = p.source === 'custom'
+            ? `<button type="button" class="prompt-row-delete" onclick="event.stopPropagation(); deleteCustomPrompt('${escapeAttr(p.id)}')" title="Delete this saved prompt">✕</button>` : '';
+        return `<button type="button" class="prompt-row" onclick="usePromptByIndex(${i})">${del}<div class="prompt-row-title">${escapeHtml(p.title)}</div><div class="prompt-row-meta">${escapeHtml(PROMPT_SOURCE_LABELS[p.source] || p.source)} · ${escapeHtml(p.category)}</div><div class="prompt-row-text">${escapeHtml(p.prompt)}</div></button>`;
+    }).join('');
+}
+
+function usePromptByIndex(index) {
+    const p = promptsShown[index];
+    if (!p) return;
+    const input = document.getElementById('chat-input');
+    if (input) input.value = p.prompt;
+    closePromptsPicker();
+    if (input) input.focus();
+}
+
+async function saveCustomPrompt() {
+    const titleEl = document.getElementById('prompt-add-title');
+    const textEl = document.getElementById('prompt-add-text');
+    const status = document.getElementById('prompt-add-status');
+    const title = titleEl.value.trim();
+    const text = textEl.value.trim();
+    if (!title || !text) {
+        if (status) status.textContent = 'Give your prompt a title and some text first.';
+        return;
+    }
+    if (status) status.textContent = 'Saving…';
+    try {
+        const res = await fetch('/api/prompts', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title: title, prompt: text})});
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Could not save.');
+        titleEl.value = '';
+        textEl.value = '';
+        if (status) status.textContent = 'Saved ✓';
+        promptsCache = null;
+        await loadPrompts();
+    } catch (error) {
+        const message = (error && error.message) || '';
+        if (status) status.textContent = /unlock/i.test(message)
+            ? 'Unlock Reading to save prompts, then try again.'
+            : 'Could not save that prompt — try again.';
+    }
+}
+
+async function deleteCustomPrompt(id) {
+    if (!window.confirm('Delete this saved prompt?')) return;
+    const status = document.getElementById('prompt-add-status');
+    try {
+        const res = await fetch('/api/prompts/' + encodeURIComponent(id), {method: 'DELETE'});
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Could not delete.');
+        if (status) status.textContent = 'Deleted.';
+        promptsCache = null;
+        await loadPrompts();
+    } catch (error) {
+        if (status) status.textContent = 'Could not delete that prompt — try again.';
+    }
+}
+// FP139 PROMPT LIBRARY: END
 
 // FP112 CHAT MEMORY: BEGIN
 // Memories are saved only when the user taps "Remember this" on a
@@ -2552,7 +2746,7 @@ function closeReader(){
     document.getElementById('reader-overlay').classList.remove('open');
     document.body.style.overflow='';
 }
-document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeReader(); });
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') { closeReader(); closePromptsPicker(); } });
 function triggerReadText(button){
     openReaderFromCard(button.closest('.card'));
 }
