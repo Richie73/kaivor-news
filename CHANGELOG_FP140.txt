@@ -120,8 +120,20 @@ node --check; Jinja template parses clean. The store's SQL
 was parse-checked locally; live database behaviour was
 verified after deploy (this VM cannot reach Supabase Postgres
 directly — its DNS resolves the pooler host to a proxy
-address). Live verification: lookup on the UGREEN 2-in-1 URL,
-seed POST (8 inserted), /api/cron/shopping-check
-(checked:8, hits:[]), history per item, homepage contains the
-new UI. A live end-to-end tap test (paste a link → fetch →
-save) still needs Richie's Reading PIN, as with FP138/FP139.
+address). Live verification on rev kaivor-news-00013-mzm:
+homepage 200 with the new UI; lookup without a PIN returns
+401 with the unlock message (the gate is wired); seed POST
+inserted 8, re-seed inserted 0 / skipped 8; the first live
+/api/cron/shopping-check returned checked:8 with one real
+hit and one real rise — UGREEN MagFlow 2-in-1 dropped to
+£25.99 (Christmas Special, 40% off £43.99, confirmed on the
+page itself, below the £27.99 target, ntfy alert fired) and
+UGREEN MagFlow Pro rose back to £44.99 (its £29.99 sale
+ended); Currys (Belkin) and Argos (Samsung) both returned
+HTTP 403 to the automated fetch, so those two stay at their
+seed prices and report unavailable until their pages serve
+again — the stored price is never overwritten by a failed
+check. History per item verified (2 points each after the
+first check). A live end-to-end tap test (paste a link →
+fetch → save, and the chart rendering on the phone) still
+needs Richie's Reading PIN, as with FP138/FP139.
