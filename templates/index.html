@@ -145,6 +145,7 @@
         .task-done h3 { text-decoration:line-through; color:var(--muted); }
         .task-due-overdue { color:var(--red); }
         .shopping-at-target { color:var(--brand); }
+        .shopping-chart { margin-top:var(--space-xs); }
         .shopping-link, .shopping-link:visited { color:var(--blue); }
         .shopping-delete { background:none; border:1px solid var(--border-strong); color:var(--red); border-radius:var(--radius-sm); padding:2px 8px; font-size:var(--text-sm); }
         /* FP099: voice input button — red while listening. */
@@ -673,6 +674,10 @@
                 <input id="shopping-add-name" type="text" placeholder="Item name" maxlength="200" style="width:100%; margin-top:var(--space-sm);">
                 <input id="shopping-add-store" type="text" placeholder="Shop (e.g. Currys)" maxlength="100" style="width:100%; margin-top:var(--space-xs);">
                 <input id="shopping-add-url" type="url" placeholder="Link to buy (https://…)" maxlength="2000" style="width:100%; margin-top:var(--space-xs);">
+                <div style="display:flex; gap:var(--space-xs); margin-top:var(--space-xs);">
+                    <button type="button" onclick="fetchShoppingLookup(this)">Fetch price from link</button>
+                </div>
+                <div id="shopping-lookup-status" class="status"></div>
                 <div style="display:flex; gap:var(--space-xs); margin-top:var(--space-xs);">
                     <input id="shopping-add-price" type="number" min="0" step="0.01" placeholder="Price £" style="flex:1; min-width:0;">
                     <input id="shopping-add-target" type="number" min="0" step="0.01" placeholder="Target £" style="flex:1; min-width:0;">
@@ -3861,6 +3866,9 @@ async function loadMorningHubTasks() {
 // pure so the node tests can drive it directly. Prices are only
 // ever updated by a successful automatic check (or by hand);
 // a failed check leaves the stored price alone.
+// FP140: the target is an inline number input (PUT), and each row
+// carries an empty chart container that loadShoppingHistory fills
+// with the price-history chart once the list has rendered.
 function formatShoppingPrice(item) {
     if (item.price === null || item.price === undefined || item.price === '') return '—';
     const note = item.price_note ? ' ' + item.price_note : '';
@@ -3879,11 +3887,13 @@ function shoppingRowHtml(item) {
     if (item.bought) {
         detail = '✓ Bought';
     } else if (price !== null && target !== null && price <= target) {
-        detail = '<span class="shopping-at-target">✓ At target (target £' + target.toFixed(2) + ')</span>';
-    } else if (price !== null && target !== null) {
-        detail = 'Target £' + target.toFixed(2);
-    } else if (price === null) {
-        detail = 'No price yet';
+        detail = '<span class="shopping-at-target">✓ At target</span>';
+    }
+    if (!item.bought) {
+        detail += (detail ? ' · ' : '') + 'Target £<input type="number" min="0" step="0.01" value="' + (target !== null ? target.toFixed(2) : '') + '" style="width:76px;" onchange="updateShoppingTarget(' + item.id + ', this.value, this)" aria-label="Target price for ' + escapeAttr(item.name) + '">';
+    }
+    if (price === null && !item.bought) {
+        detail += (detail ? ' · ' : '') + 'No price yet';
     }
     if (!item.bought && !item.checkable) {
         detail += (detail ? ' · ' : '') + 'Tap the link to check';
@@ -3892,9 +3902,10 @@ function shoppingRowHtml(item) {
         detail += (detail ? ' · ' : '') + escapeHtml(item.notes);
     }
     const del = '<button type="button" class="shopping-delete" onclick="deleteShoppingItem(' + item.id + ', this)">Delete</button>';
+    const chart = '<div class="shopping-chart" id="shopping-chart-' + item.id + '"></div>';
     return '<div class="hub-market"><span>' + box + ' ' + name + store + '</span><strong>' +
         escapeHtml(formatShoppingPrice(item)) + '</strong></div>' +
-        (detail ? '<div class="hub-story">' + detail + ' ' + del + '</div>' : '<div class="hub-story">' + del + '</div>');
+        (detail ? '<div class="hub-story">' + detail + ' ' + del + '</div>' : '<div class="hub-story">' + del + '</div>') + chart;
 }
 
 async function loadMorningHubShopping() {
@@ -3909,8 +3920,55 @@ async function loadMorningHubShopping() {
         shoppingEl.innerHTML = items.length
             ? items.map(item => shoppingRowHtml(item)).join('')
             : 'Nothing on the watchlist yet — tap ＋ Add item.';
+        items.forEach(item => loadShoppingHistory(item));
     } catch (error) {
         shoppingEl.textContent = 'Shopping unavailable — check your connection and try again.';
+    }
+}
+
+// FP140: price history for one item — an inline SVG line chart
+// of the last 30 points with low/high labels, plus the move since
+// the previous check and the last-checked time. shoppingChartSvg
+// is pure so the node tests can drive it directly.
+function shoppingChartSvg(points) {
+    const pts = (points || []).slice(-30);
+    if (!pts.length) return '<span style="color:var(--muted);">No price history yet.</span>';
+    const prices = pts.map(p => Number(p.price));
+    const min = Math.min.apply(null, prices);
+    const max = Math.max.apply(null, prices);
+    const w = 200, h = 48, pad = 6;
+    const x = function (i) { return pts.length === 1 ? w / 2 : pad + (i * (w - pad * 2)) / (pts.length - 1); };
+    const y = function (v) { return max === min ? h / 2 : h - pad - ((v - min) * (h - pad * 2)) / (max - min); };
+    let line = '';
+    pts.forEach(function (p, i) { line += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(Number(p.price)).toFixed(1) + ' '; });
+    let dots = '';
+    pts.forEach(function (p, i) { dots += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(Number(p.price)).toFixed(1) + '" r="2.5" style="fill:var(--brand)"/>'; });
+    return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%; height:48px;" role="img" aria-label="Price history chart">' +
+        '<path d="' + line.trim() + '" fill="none" style="stroke:var(--brand)" stroke-width="2"/>' + dots + '</svg>' +
+        '<div style="display:flex; justify-content:space-between; color:var(--muted); font-size:var(--text-sm);"><span>Low £' + min.toFixed(2) + '</span><span>High £' + max.toFixed(2) + '</span></div>';
+}
+
+async function loadShoppingHistory(item) {
+    const box = document.getElementById('shopping-chart-' + item.id);
+    if (!box) return;
+    try {
+        const response = await fetch('/api/shopping/' + item.id + '/history', {cache: 'no-store'});
+        const result = await response.json();
+        if (!result.success) { box.textContent = ''; return; }
+        const points = result.history || [];
+        let html = shoppingChartSvg(points);
+        if (points.length >= 2) {
+            const last = Number(points[points.length - 1].price);
+            const prev = Number(points[points.length - 2].price);
+            const delta = last - prev;
+            if (delta < 0) html += '<div class="hub-story">↓ £' + Math.abs(delta).toFixed(2) + ' since last check</div>';
+            else if (delta > 0) html += '<div class="hub-story">↑ £' + delta.toFixed(2) + ' since last check</div>';
+            else html += '<div class="hub-story">Unchanged since last check</div>';
+        }
+        if (item.last_checked) html += '<div class="hub-story" style="color:var(--muted);">Last checked ' + escapeHtml(String(item.last_checked).slice(0, 16)) + '</div>';
+        box.innerHTML = html;
+    } catch (error) {
+        box.textContent = '';
     }
 }
 
@@ -3924,8 +3982,10 @@ async function checkShoppingPrices(button) {
         if (response.status === 401) { if (status) status.textContent = 'Unlock Reading to check prices.'; return; }
         if (!result.success) throw new Error(result.error || 'Could not check prices.');
         const failed = (result.results || []).filter(r => r.status === 'unavailable' || r.status === 'error').length;
+        const hits = (result.hits || []).length;
+        const rises = (result.rises || []).length;
         if (status) status.textContent = 'Checked ' + result.checked + ' price' + (result.checked === 1 ? '' : 's') +
-            ', ' + result.updated + ' updated' + (failed ? ', ' + failed + ' couldn\u2019t be checked' : '') + '.';
+            ', ' + result.updated + ' updated' + (hits ? ', ' + hits + ' at target' : '') + (rises ? ', ' + rises + ' up' : '') + (failed ? ', ' + failed + ' couldn\u2019t be checked' : '') + '.';
         loadMorningHubShopping();
     } catch (error) {
         if (status) status.textContent = 'Could not check prices — try again.';
@@ -3939,6 +3999,75 @@ function toggleShoppingAdd(show) {
     if (form) form.style.display = show ? 'block' : 'none';
     const status = document.getElementById('shopping-status');
     if (status && !show) status.textContent = '';
+    const lookupStatus = document.getElementById('shopping-lookup-status');
+    if (lookupStatus) lookupStatus.textContent = '';
+    if (!show) shoppingLookupCheckable = true;
+}
+
+// FP140: add by link — read the product page and fill the add
+// form in. Amazon/AliExpress block automatic checks, and a page
+// that cannot be read, so the price is typed in by hand instead.
+// shoppingLookupCheckable tracks whether the link could be read;
+// it resets when the form closes or the item is saved.
+let shoppingLookupCheckable = true;
+
+async function fetchShoppingLookup(button) {
+    const status = document.getElementById('shopping-lookup-status');
+    const url = document.getElementById('shopping-add-url').value.trim();
+    if (!url) { if (status) status.textContent = 'Paste a product link first.'; return; }
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Reading the page…';
+    try {
+        const response = await fetch('/api/shopping/lookup', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({url}),
+        });
+        const result = await response.json();
+        if (response.status === 401) { if (status) status.textContent = 'Unlock Reading to fetch prices.'; return; }
+        if (result.status === 'manual') {
+            shoppingLookupCheckable = false;
+            if (status) status.textContent = result.reason || 'That shop blocks automatic checks — type the price in by hand.';
+            return;
+        }
+        if (!result.success) {
+            shoppingLookupCheckable = true;
+            if (status) status.textContent = (result.reason || 'Couldn’t read that page.') + ' Type the price in by hand.';
+            return;
+        }
+        shoppingLookupCheckable = result.checkable !== false;
+        if (result.name) document.getElementById('shopping-add-name').value = result.name;
+        if (result.store) document.getElementById('shopping-add-store').value = result.store;
+        if (result.price !== null && result.price !== undefined) document.getElementById('shopping-add-price').value = Number(result.price).toFixed(2);
+        if (status) status.textContent = result.price !== null && result.price !== undefined
+            ? 'Price found — check the details, then Save item.'
+            : 'Found the item but no price — type it in, then Save item.';
+    } catch (error) {
+        if (status) status.textContent = 'Couldn’t read that page — type the details in by hand.';
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+// FP140: inline target-price editing from the watchlist row.
+async function updateShoppingTarget(id, value, input) {
+    const status = document.getElementById('shopping-status');
+    const target = value === '' || value === null ? null : Number(value);
+    if (target !== null && (isNaN(target) || target < 0)) { if (status) status.textContent = 'Target must be a number.'; return; }
+    try {
+        const response = await fetch('/api/shopping/' + id, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({target_price: target}),
+        });
+        const result = await response.json();
+        if (response.status === 401) { if (status) status.textContent = 'Unlock Reading to change the shopping list.'; loadMorningHubShopping(); return; }
+        if (!result.success) throw new Error(result.error || 'Could not update.');
+        if (status) status.textContent = 'Target updated.';
+        loadMorningHubShopping();
+    } catch (error) {
+        if (status) status.textContent = 'Could not update the target.';
+    }
 }
 
 async function saveShoppingItem(button) {
@@ -3954,6 +4083,7 @@ async function saveShoppingItem(button) {
         price: priceRaw === '' ? null : Number(priceRaw),
         target_price: targetRaw === '' ? null : Number(targetRaw),
         notes: document.getElementById('shopping-add-note').value.trim(),
+        checkable: shoppingLookupCheckable,
     };
     if (button) button.disabled = true;
     try {
@@ -3966,6 +4096,7 @@ async function saveShoppingItem(button) {
         if (response.status === 401) { if (status) status.textContent = 'Unlock Reading to change the shopping list.'; return; }
         if (!result.success) throw new Error(result.error || 'Could not save.');
         ['shopping-add-name', 'shopping-add-store', 'shopping-add-url', 'shopping-add-price', 'shopping-add-target', 'shopping-add-note'].forEach(id => { document.getElementById(id).value = ''; });
+        shoppingLookupCheckable = true;
         toggleShoppingAdd(false);
         loadMorningHubShopping();
     } catch (error) {

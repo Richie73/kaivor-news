@@ -1,0 +1,127 @@
+FP140 — Price tracker (TrackUp-style) for the Shopping Hub
+========================================================
+
+What it does
+------------
+The Shopping watchlist is now a proper price tracker, built on
+the FP125 watchlist instead of replacing it:
+
+- Add by link: paste a product link in the add form and tap
+  "Fetch price from link". The server reads the page and fills
+  in the product name, shop and price (JSON-LD Product offers
+  first, then og:price:amount / product:price:amount, GBP only).
+  If the page cannot be read, the price is typed in by hand —
+  a lookup never invents a price.
+- Amazon and AliExpress stay manual by design: they block
+  automated checks, so a lookup on one of their links never
+  fetches the page and says so plainly ("type the price in by
+  hand"). No proxies, no headless browsers, no evasion.
+- Price history: every successful automatic check writes one
+  point, and adding an item writes its first point, so each
+  product gets a price-over-time chart — an inline SVG line
+  chart (last 30 points, low/high labels, no external library)
+  with the move since the previous check (↓/↑) and the
+  last-checked time under it.
+- Target price is now an inline number input on each row
+  (PUT), instead of only being set when the item is added.
+- Daily checks report rises as well as hits: the check payload
+  now has "rises" alongside "hits" (the hits contract is
+  unchanged — items newly at or below target still get the
+  ntfy alert). The "Check prices" status line shows how many
+  are at target and how many went up.
+- One-time seed: POST /api/cron/shopping-seed inserts Richie's
+  S26 Ultra charging shortlist (8 items, URL + price verified
+  live 6 Dec 2026). Insert-if-missing only, matched on URL —
+  it never updates or deletes a row, so re-seeding is safe and
+  a deleted item stays deleted.
+
+Storage and API (all in kaivor-news):
+- price_history_store.py (new) — PostgresPriceHistoryStore on
+  the same KAIVOR_READING_DATABASE_URL as Todoist/parcels/
+  prompts. The store creates public.price_history itself with
+  CREATE TABLE IF NOT EXISTS on first use (item_id REFERENCES
+  public.shopping_items(id) ON DELETE CASCADE, so deleting an
+  item deletes its history) and enables RLS on it (no policies:
+  the postgres user bypasses RLS, the anon key is locked out —
+  the same posture as the other tables since 2026-12-01).
+- price_check.py — lookup_product(url) added: name (JSON-LD
+  Product name → og:title → <title>), price, shop (small
+  explicit host map: UGREEN UK, ESR UK, Anker, Argos, Currys,
+  else the bare domain), checkable (True only when a price was
+  read). {"status": "manual"} for Amazon/AliExpress hosts.
+- POST /api/shopping/lookup — PIN-gated via
+  _GUARDED_MUTATION_ENDPOINTS (api_shopping_lookup).
+- GET /api/shopping/<id>/history — open read like
+  /api/shopping; oldest-first points (max 90).
+- POST /api/cron/shopping-seed — authorised by the shared
+  KAIVOR_CRON_TOKEN like the Todoist sync and the prompts
+  seed; inserts the 8 shortlist items with a first history
+  point each at the verified seed price.
+- _run_shopping_check() records a history point per
+  successful check (best-effort — a history failure never
+  fails the check) and reports "rises".
+- api_shopping_add records an initial history point when an
+  item is added with a price.
+
+Seed (8 items, all checkable, none Amazon/AliExpress):
+- UGREEN MagFlow 2-in-1 Foldable Qi2 25W — £43.99, target
+  £27.99 (code DL55313 → £27.99, verified 6 Dec)
+- UGREEN MagFlow Pro Qi2 25W — £29.99, target £24.99
+  (was £44.99)
+- ESR Cyclone 25W Qi2 Pad with CryoBoost, Black — £37.39,
+  target £29.92 (code FLC20 → £29.92, verified 6 Dec)
+- Anker Nano Charger (45W) + USB-C Cable — £24.99, target
+  £20.99 (code WS24A2692UK → £20.99, verified 6 Dec,
+  code expires ~7 Dec)
+- ESR Classic Hybrid case + Armorite Pro bundle — £46.74,
+  target £39.99 (was £65.44)
+- ESR Cyber Tough case + Armorite Pro bundle — £56.09,
+  target £49.99 (was £79.89)
+- Belkin UltraCharge Qi2 Magnetic 25W, Currys — £29.99,
+  target £24.99
+- Samsung Qi2 25W Magnet Wireless Charger, Argos — £39.99,
+  target £29.99
+Left out deliberately: Belkin at Argos £24.99 (no confirmed
+URL — Argos 9733660 is the Samsung pad, not the Belkin),
+Samsung Qi2 + 45W plug bundle £67 (no URL), Argos Samsung
+protector 2-pack £12.50 (URL unconfirmed), Spigen pair
+£60.99 (two products, ambiguous). Every target sits below
+its price, so the first daily check after seeding expects
+checked:8, hits:[].
+
+Files
+-----
+- templates/index.html (Fetch price from link + lookup status
+  in the add form; inline target editing; per-item chart
+  container; shoppingChartSvg / loadShoppingHistory /
+  fetchShoppingLookup / updateShoppingTarget JS; "at target"
+  and "up" counts in the check status)
+- main.py (price_history_store import, api_shopping_lookup in
+  _GUARDED_MUTATION_ENDPOINTS, lookup + history + seed routes,
+  history recording in _run_shopping_check and api_shopping_add)
+- price_check.py (lookup_product, extract_name_from_html,
+  manual-host detection, shop host map)
+- price_history_store.py (new)
+- tests/test_price_tracker_fp140.py (new)
+- tests/test_shopping_hub_fp125.py (row markup assertions
+  updated for the inline target input; the "Target £X" text
+  is now a labelled number input)
+
+Tests: 25 new tests pass (lookup manual-domain detection with
+no fetch, name/price extraction from sample HTML, history
+store SQL and bad-price rejection, check-records-history +
+rises with mocked check_price, lookup/history/seed route
+tests including the 401 PIN gate and the cron-token gate,
+seed shape and insert-once-then-skip, chart SVG bounds and
+empty state under node). Full suite: 27 failed / 1143 passed
+— the same 27 pre-existing failures as the base commit
+(27 failed / 1118 passed), no new failures. JS passes
+node --check; Jinja template parses clean. The store's SQL
+was parse-checked locally; live database behaviour was
+verified after deploy (this VM cannot reach Supabase Postgres
+directly — its DNS resolves the pooler host to a proxy
+address). Live verification: lookup on the UGREEN 2-in-1 URL,
+seed POST (8 inserted), /api/cron/shopping-check
+(checked:8, hits:[]), history per item, homepage contains the
+new UI. A live end-to-end tap test (paste a link → fetch →
+save) still needs Richie's Reading PIN, as with FP138/FP139.

@@ -55,8 +55,9 @@ from weather_warnings import get_warnings
 from football_scores import get_scores
 from gigs import get_gigs
 from parcel_tracking import get_live_status
-from price_check import check_price
+from price_check import check_price, lookup_product
 from shopping_store import ShoppingNotSetupError, shopping_store_or_none
+from price_history_store import price_history_store_or_none
 from parcels_store import parcels_store_or_none
 from todoist_sync_store import todoist_store_or_none
 from prompts_store import prompts_store_or_none
@@ -123,6 +124,7 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_set_key",
     "api_shopping_add",
     "api_shopping_check",
+    "api_shopping_lookup",
     "api_shopping_remove",
     "api_shopping_update",
     "api_story_intelligence",
@@ -2177,6 +2179,15 @@ def api_shopping_add():
         )
     except ShoppingNotSetupError as exc:
         return jsonify({"success": False, "error": str(exc), "setup_needed": True}), 503
+    # FP140: the first history point, so every chart starts with
+    # one. Best-effort — a history failure must never fail the add.
+    if price is not None:
+        try:
+            history_store = price_history_store_or_none()
+            if history_store is not None:
+                history_store.record(item_id, price)
+        except Exception:
+            pass
     return jsonify({"success": True, "id": item_id})
 
 
@@ -2242,6 +2253,58 @@ def api_shopping_remove(item_id):
     return jsonify({"success": True})
 
 
+# FP140: add by link — fetch a product page and read its name,
+# price and shop, so the add form fills itself in. PIN-gated like
+# the other shopping mutations. A page that cannot be read (or an
+# Amazon/AliExpress link, which blocks automatic checks) comes
+# back as a plain reason and the price is typed in by hand — a
+# lookup never invents a price.
+@app.route("/api/shopping/lookup", methods=["POST"])
+def api_shopping_lookup():
+    data = request.json or {}
+    url = _valid_shop_url(data.get("url"))
+    if url is False or not url:
+        return jsonify({"success": False, "error": "A link must start with http:// or https://."}), 400
+    result = lookup_product(url)
+    if result["status"] == "manual":
+        return jsonify({"success": True, "status": "manual", "reason": result["reason"]})
+    if result["status"] != "ok":
+        return jsonify({
+            "success": False, "status": result["status"],
+            "reason": result.get("reason", "Could not read that page."),
+        })
+    return jsonify({
+        "success": True, "status": "ok",
+        "name": result.get("name") or "",
+        "price": result.get("price"),
+        "store": result.get("store") or "",
+        "checkable": bool(result.get("checkable")),
+    })
+
+
+# FP140: price history for one watchlist item, oldest first.
+# Open read like /api/shopping.
+@app.route("/api/shopping/<int:item_id>/history", methods=["GET"])
+def api_shopping_history(item_id):
+    store = shopping_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Shopping is not configured on this server."}), 503
+    history_store = price_history_store_or_none()
+    if history_store is None:
+        return jsonify({"success": False, "error": "Shopping is not configured on this server."}), 503
+    try:
+        item = store.get_item(item_id)
+    except ShoppingNotSetupError as exc:
+        return jsonify({"success": False, "error": str(exc), "setup_needed": True}), 503
+    if item is None:
+        return jsonify({"success": False, "error": "No shopping item with that id."}), 404
+    try:
+        points = history_store.history(item_id, limit=90)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Price history unavailable: {exc}"}), 503
+    return jsonify({"success": True, "item_id": item_id, "history": points})
+
+
 def _notify_price_drop(item, new_price):
     """Send an ntfy alert when a watchlist item hits its target price.
 
@@ -2276,7 +2339,10 @@ def _run_shopping_check():
     check leaves the stored price alone and reports why. Returns
     (payload, http_status); payload includes "hits" — items whose
     price has newly dropped to or below their target price, each
-    of which also gets an ntfy alert.
+    of which also gets an ntfy alert — and "rises", items whose
+    price went up since the last check. FP140: every successful
+    check also appends a price-history point (best-effort — a
+    history failure never fails the check).
     """
     store = shopping_store_or_none()
     if store is None:
@@ -2285,8 +2351,10 @@ def _run_shopping_check():
         items = store.list_items()
     except ShoppingNotSetupError as exc:
         return {"success": False, "error": str(exc), "setup_needed": True}, 503
+    history_store = price_history_store_or_none()
     results = []
     hits = []
+    rises = []
     checked = 0
     updated = 0
     for item in items:
@@ -2306,8 +2374,14 @@ def _run_shopping_check():
             })
             continue
         new_price = outcome["price"]
+        old_price = item.get("price")
+        if history_store is not None:
+            try:
+                history_store.record(item["id"], new_price)
+            except Exception:
+                pass
         fields = {"last_checked": datetime.now(timezone.utc)}
-        if new_price != item.get("price"):
+        if new_price != old_price:
             fields["price"] = new_price
             updated += 1
         store.update_item(item["id"], **fields)
@@ -2315,12 +2389,14 @@ def _run_shopping_check():
         if (
             target is not None
             and new_price <= target
-            and (item.get("price") is None or item.get("price") > target)
+            and (old_price is None or old_price > target)
         ):
             hits.append({"id": item["id"], "name": item["name"], "price": new_price, "target_price": target})
             _notify_price_drop(item, new_price)
+        if old_price is not None and new_price > old_price:
+            rises.append({"id": item["id"], "name": item["name"], "price": new_price, "previous_price": old_price})
         results.append({"id": item["id"], "name": item["name"], "status": "ok", "price": new_price})
-    return {"success": True, "results": results, "checked": checked, "updated": updated, "hits": hits}, 200
+    return {"success": True, "results": results, "checked": checked, "updated": updated, "hits": hits, "rises": rises}, 200
 
 
 @app.route("/api/shopping/check", methods=["POST"])
@@ -2338,6 +2414,111 @@ def api_cron_shopping_check():
         return jsonify({"success": False, "error": "Unauthorized"}), 401
     payload, status = _run_shopping_check()
     return jsonify(payload), status
+
+
+# FP140: one-time seed for the price tracker — Richie's S26 Ultra
+# charging shortlist, URL + price verified live on 6 Dec 2026
+# (Argos 9733660 is the Samsung Qi2 pad, not the Belkin — the
+# Belkin at Argos has no confirmed link, so it is not seeded).
+# Authorised by the shared KAIVOR_CRON_TOKEN. Insert-if-missing
+# only, matched on URL: it never updates or deletes a row, so
+# re-seeding is safe and a deleted item stays deleted.
+_FP140_SEED_ITEMS = [
+    {
+        "name": "UGREEN MagFlow 2-in-1 Foldable Qi2 25W",
+        "store": "UGREEN UK",
+        "url": "https://uk.ugreen.com/products/magflow-magnetic-wireless-charger-2-in-1-foldable-qi2-25w",
+        "price": 43.99, "target_price": 27.99,
+        "notes": "Code DL55313 takes it to £27.99 (verified 6 Dec 2026).",
+    },
+    {
+        "name": "UGREEN MagFlow Pro Qi2 25W",
+        "store": "UGREEN UK",
+        "url": "https://uk.ugreen.com/products/magflow-pro-magnetic-wireless-charger-qi2-25w",
+        "price": 29.99, "target_price": 24.99,
+        "notes": "Was £44.99.",
+    },
+    {
+        "name": "ESR Cyclone 25W Qi2 Pad with CryoBoost, Black",
+        "store": "ESR UK",
+        "url": "https://uk.esrtech.com/products/black-25w-qi2-small-gaming-charging-pad-stand-cryoboost-cyclone",
+        "price": 37.39, "target_price": 29.92,
+        "notes": "Code FLC20 takes it to £29.92 (verified 6 Dec 2026).",
+    },
+    {
+        "name": "Anker Nano Charger (45W) + USB-C Cable",
+        "store": "Anker",
+        "url": "https://www.anker.com/uk/products/a2692",
+        "price": 24.99, "target_price": 20.99,
+        "notes": "Code WS24A2692UK takes it to £20.99 (verified 6 Dec 2026; code expires ~7 Dec).",
+    },
+    {
+        "name": "ESR Classic Hybrid case + Armorite Pro bundle",
+        "store": "ESR UK",
+        "url": "https://uk.esrtech.com/products/clear-galaxy-s26-ultra-hybrid-case-and-armorite-pro-corning-protection",
+        "price": 46.74, "target_price": 39.99,
+        "notes": "Was £65.44.",
+    },
+    {
+        "name": "ESR Cyber Tough case + Armorite Pro bundle",
+        "store": "ESR UK",
+        "url": "https://uk.esrtech.com/products/black-galaxy-s26-ultra-toughest-stand-phone-case-and-corning-pro-protection",
+        "price": 56.09, "target_price": 49.99,
+        "notes": "Was £79.89.",
+    },
+    {
+        "name": "Belkin UltraCharge Qi2 Magnetic 25W",
+        "store": "Currys",
+        "url": "https://www.currys.co.uk/products/belkin-ultracharge-qi2-magnetic-25-w-wireless-charger-black-10300979.html",
+        "price": 29.99, "target_price": 24.99,
+        "notes": "Same puck was £24.99 at Argos for collection on 6 Dec.",
+    },
+    {
+        "name": "Samsung Qi2 25W Magnet Wireless Charger",
+        "store": "Argos",
+        "url": "https://www.argos.co.uk/product/9733660",
+        "price": 39.99, "target_price": 29.99,
+        "notes": "Samsung's own pad; plug not included.",
+    },
+]
+
+
+@app.route("/api/cron/shopping-seed", methods=["POST"])
+def api_cron_shopping_seed():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = shopping_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Shopping is not configured on this server."}), 503
+    try:
+        existing = {item.get("url") for item in store.list_items()}
+    except ShoppingNotSetupError as exc:
+        return jsonify({"success": False, "error": str(exc), "setup_needed": True}), 503
+    history_store = price_history_store_or_none()
+    inserted = 0
+    skipped = 0
+    for item in _FP140_SEED_ITEMS:
+        if item["url"] in existing:
+            skipped += 1
+            continue
+        try:
+            item_id = store.add_item(
+                item["name"], store=item["store"], url=item["url"],
+                price=item["price"], target_price=item["target_price"],
+                notes=item["notes"], checkable=True,
+            )
+        except Exception:
+            skipped += 1
+            continue
+        inserted += 1
+        # First history point at the verified seed price, so every
+        # chart starts with one. Best-effort only.
+        if history_store is not None:
+            try:
+                history_store.record(item_id, item["price"])
+            except Exception:
+                pass
+    return jsonify({"success": True, "inserted": inserted, "skipped": skipped})
 
 
 # Parcels: one place for everything in the post. The table is created

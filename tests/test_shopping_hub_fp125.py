@@ -661,6 +661,14 @@ def test_shopping_hub_card_markup():
     assert "async function saveShoppingItem(button)" in html
     assert "async function toggleShoppingBought(id, bought, checkbox)" in html
     assert "async function deleteShoppingItem(id, button)" in html
+    # FP140: add by link, inline target editing, price-history chart.
+    assert "async function fetchShoppingLookup(button)" in html
+    assert "async function updateShoppingTarget(id, value, input)" in html
+    assert "function shoppingChartSvg(points) {" in html
+    assert "async function loadShoppingHistory(item)" in html
+    assert 'id="shopping-lookup-status"' in html
+    assert "Fetch price from link" in html
+    assert "shopping-chart-" in html
     assert ".shopping-at-target" in html
     assert ".shopping-link, .shopping-link:visited { color:var(--blue); }" in html
     assert ".shopping-delete { background:none; border:1px solid var(--border-strong); color:var(--red); border-radius:var(--radius-sm); padding:2px 8px; font-size:var(--text-sm); }" in html
@@ -704,8 +712,12 @@ def test_shopping_row_html_node():
         + "assert.ok(atTarget.includes('class=\"shopping-delete\"'));\n"
         + "assert.ok(atTarget.includes('>Delete</button>'));\n"
         + "assert.ok(!atTarget.includes(' checked '));\n"
+        + "assert.ok(atTarget.includes('id=\"shopping-chart-1\"'));\n"
+        + "assert.ok(atTarget.includes('updateShoppingTarget(1,'));\n"
         + "const above = shoppingRowHtml({id: 2, name: 'Cameras', store: 'Tapo', url: 'https://example.com/t', price: 165.72, target_price: 155.72, price_note: '', notes: 'Code ends 30 Nov', checkable: false, bought: false});\n"
-        + "assert.ok(above.includes('Target £155.72'));\n"
+        + "assert.ok(above.includes('Target £'));\n"
+        + "assert.ok(above.includes('value=\"155.72\"'));\n"
+        + "assert.ok(above.includes('updateShoppingTarget(2,'));\n"
         + "assert.ok(!above.includes('shopping-at-target'));\n"
         + "assert.ok(above.includes('Tap the link to check'));\n"
         + "assert.ok(above.includes('Code ends 30 Nov'));\n"
