@@ -22,11 +22,16 @@ fetching and keep the service warm with a ping, not the
 
 What it does
 ------------
-- stock_images.py: OPENVERSE_TIMEOUT_SECONDS 10 -> 3, and
+- stock_images.py: OPENVERSE_TIMEOUT_SECONDS 10 -> 2, and
   _STOCK_POOL_MAX_PAGES 8 -> 3. A query pool now costs at most
-  ~9s worst case (3 pages x 3s) instead of ~80s, and a lookup
-  normally returns on the first page. A lookup that times out on
-  every page fails fast and the card stays text-only, as before.
+  ~6s worst case (3 pages x 2s) instead of ~80s, and a lookup
+  that times out on every one of its (at most 4) candidate
+  queries costs at most ~8s. A lookup normally returns on the
+  first page. A lookup that times out on every page fails fast
+  and the card stays text-only, as before. (The timeout was
+  first set to 3s; live verification showed a cold lookup
+  could still reach ~12s — 4 queries x 3s — so it was
+  tightened to 2s to hold the ~10s worst-case bound.)
 - Nothing about which stories get photos changes: same sources,
   same relevance gate, same pool sharing, same cache. Only the
   time a lookup is allowed to spend.

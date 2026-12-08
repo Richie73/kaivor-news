@@ -29,9 +29,11 @@ import requests
 OPENVERSE_API_URL = "https://api.openverse.org/v1/images/"
 # FP141: was 10s. Openverse was taking 16-47s per stock-image lookup
 # (8 Dec 2026 Cloud Run logs), so a slow photo held the page up for
-# tens of seconds. 3s bounds one page fetch; a lookup that times out
-# on every page now fails fast and the card stays text-only.
-OPENVERSE_TIMEOUT_SECONDS = 3
+# tens of seconds. 2s bounds one page fetch; a lookup that times out
+# on every page now fails fast and the card stays text-only. A lookup
+# tries up to 4 candidate queries, so the all-timeout worst case is
+# ~8s (4 x 2s) — inside the 10s bound for a single lookup.
+OPENVERSE_TIMEOUT_SECONDS = 2
 OPENVERSE_USER_AGENT = "KaivorNews/1.0 (personal news app)"
 # FP089.2: fetch several candidates per query and pick the best
 # match — taking the first result is how a bulldog ended up on an
@@ -46,7 +48,7 @@ OPENVERSE_PAGE_SIZE = 20
 # it (3 pages x 20 = 60 raw results per query, before the query
 # is treated as exhausted). FP141: was 8 pages — with a 10s
 # timeout one lookup could burn 80s on a single query. At 3 pages
-# x 3s a query pool costs at most ~9s worst case, and a lookup
+# x 2s a query pool costs at most ~6s worst case, and a lookup
 # normally returns on the first page.
 _STOCK_POOL_MAX_PAGES = 3
 

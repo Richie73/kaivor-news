@@ -3,11 +3,12 @@
 8 Dec 2026 Cloud Run logs: /api/stock_image requests took 16-47s
 each. One lookup could fetch up to 8 Openverse pages at a 10s
 timeout each, so a slow photo held the page up for tens of
-seconds. FP141 tightens the two constants: a 3s per-page timeout
+seconds. FP141 tightens the two constants: a 2s per-page timeout
 and at most 3 pages per query pool, so one query pool costs at
-most ~9s worst case and a lookup normally returns on the first
-page. Nothing about which stories get photos changes — only the
-time a lookup is allowed to spend.
+most ~6s worst case and a lookup that times out on every one of
+its (at most 4) candidate queries costs at most ~8s. A lookup
+normally returns on the first page. Nothing about which stories
+get photos changes — only the time a lookup is allowed to spend.
 """
 from unittest.mock import patch
 
@@ -32,9 +33,9 @@ class FakeResponse:
         return self._payload
 
 
-def test_timeout_constant_is_three_seconds():
+def test_timeout_constant_is_two_seconds():
     # One page fetch may not hang for 10s any more.
-    assert stock_images.OPENVERSE_TIMEOUT_SECONDS == 3
+    assert stock_images.OPENVERSE_TIMEOUT_SECONDS == 2
 
 
 def test_max_pages_constant_is_three():
@@ -42,7 +43,7 @@ def test_max_pages_constant_is_three():
     assert stock_images._STOCK_POOL_MAX_PAGES == 3
 
 
-def test_fetch_passes_three_second_timeout_to_requests():
+def test_fetch_passes_two_second_timeout_to_requests():
     seen = {}
 
     def fake_get(url, params=None, headers=None, timeout=None):
@@ -52,7 +53,7 @@ def test_fetch_passes_three_second_timeout_to_requests():
     with patch.object(stock_images.requests, "get",
                       side_effect=fake_get):
         stock_images._fetch_openverse_page("AI")
-    assert seen["timeout"] == 3
+    assert seen["timeout"] == 2
 
 
 def test_lookup_with_no_passing_candidates_is_fetch_bounded():
