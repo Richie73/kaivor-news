@@ -55,6 +55,20 @@ first page with one fetch). The 80 existing stock-image
 tests (FP089, FP128, FP130-134) still pass unchanged.
 JS not touched; no template change.
 
-Live verification (rev kaivor-news-000XX-XXX): <to fill after
-deploy — homepage 200 + latency, a stock-image request
-latency before/after, keep-warm cron run>.
+Live verification (rev kaivor-news-00015-fmf, commit 76ef846,
+serving 100%): homepage 200 in ~1.0s (cold start of the new
+revision included). Stock-image requests on the live service:
+fresh query 0.55s, worst-case fresh query (all Openverse fetches
+timing out) 6.7s, repeat/cached 0.33s — all well inside 10s,
+versus 16-47s before the fix. One note: live verification first
+showed a cold lookup could still reach ~12s at a 3s timeout
+(4 candidate queries x 3s), so the timeout was tightened to 2s
+before this deploy; the 2s bound holds the worst case to ~8s.
+Keep-warm cron kaivor-keep-warm created (every 10 min, goal
+kaivor-pwa-and-morning-hub) and its first manual run succeeded.
+No min-instances, CPU-throttling or billing setting was changed
+(config verified after deploy: maxScale 3, cpu-throttling false,
+no minScale). A live end-to-end check on Richie's phone (open
+Kaivor after a gap and see it load fast) is still the real
+test — the ping needs a few cycles to prove the service stays
+warm.
