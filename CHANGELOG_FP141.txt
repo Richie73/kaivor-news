@@ -1,0 +1,55 @@
+FP141 — Bound stock-photo lookups + keep-warm ping (slow-load fix)
+====================================================================
+
+Why
+---
+Richie asked 8 Dec 2026 why Kaivor takes an age to load each time.
+Two causes, both verified in the Cloud Run logs that morning:
+
+- The news service scales to zero when idle (no min-instances),
+  so the first load after a gap waits for a cold container start
+  (fresh instances starting, e.g. gunicorn 05:37:52-54 on 8 Dec).
+  The homepage itself is fast once warm (~0.003-0.24s).
+- Stock photos were the bigger drag: /api/stock_image requests
+  took 16-47s each (35 calls in the last day). One lookup could
+  fetch up to 8 Openverse pages at a 10s timeout each, and the
+  in-memory pool cache is lost on every cold start, so after a
+  cold start every photo re-fetched slowly.
+
+Richie chose the free fix (8 Dec 2026): tighten the photo
+fetching and keep the service warm with a ping, not the
+~£2-3/month always-on instance.
+
+What it does
+------------
+- stock_images.py: OPENVERSE_TIMEOUT_SECONDS 10 -> 3, and
+  _STOCK_POOL_MAX_PAGES 8 -> 3. A query pool now costs at most
+  ~9s worst case (3 pages x 3s) instead of ~80s, and a lookup
+  normally returns on the first page. A lookup that times out on
+  every page fails fast and the card stays text-only, as before.
+- Nothing about which stories get photos changes: same sources,
+  same relevance gate, same pool sharing, same cache. Only the
+  time a lookup is allowed to spend.
+- Keep-warm ping: new cron kaivor-keep-warm (goal-owned by
+  kaivor-pwa-and-morning-hub) GETs the news homepage every
+  10 minutes so an instance stays warm. Silent on success; only
+  repeated failures get noted in the daily log. No min-instances
+  or billing-affecting setting was changed.
+
+Files
+-----
+- stock_images.py (timeout 10 -> 3, pool max pages 8 -> 3,
+  comments + docstring updated)
+- tests/test_stock_image_bounds_fp141.py (new)
+
+Tests: 5 new tests pass (timeout and max-pages constants,
+3s timeout passed to requests.get, fetch-bounded lookup with
+no passing candidates — at most 12 page fetches, none past
+page 3 — and the happy path still returns a photo on the
+first page with one fetch). The 80 existing stock-image
+tests (FP089, FP128, FP130-134) still pass unchanged.
+JS not touched; no template change.
+
+Live verification (rev kaivor-news-000XX-XXX): <to fill after
+deploy — homepage 200 + latency, a stock-image request
+latency before/after, keep-warm cron run>.

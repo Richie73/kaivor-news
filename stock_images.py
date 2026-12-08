@@ -5,8 +5,8 @@ the headline and fetches matching free stock photos from the
 Openverse API (api.openverse.org). Openverse needs no API key for
 basic use.
 
-FP130: each query keeps a POOL of raw results (up to 8 pages of 20),
-cached for the life of the process. Every headline filters that
+FP130: each query keeps a POOL of raw results (up to 3 pages of 20
+from FP141; was 8), cached for the life of the process. Every headline filters that
 pool through the relevance gate with its own keywords and picks by
 a stable hash of the headline, rotated by the client's attempt
 number — so different headlines sharing one fallback query (30 AI
@@ -27,7 +27,11 @@ from urllib.parse import urlparse
 import requests
 
 OPENVERSE_API_URL = "https://api.openverse.org/v1/images/"
-OPENVERSE_TIMEOUT_SECONDS = 10
+# FP141: was 10s. Openverse was taking 16-47s per stock-image lookup
+# (8 Dec 2026 Cloud Run logs), so a slow photo held the page up for
+# tens of seconds. 3s bounds one page fetch; a lookup that times out
+# on every page now fails fast and the card stays text-only.
+OPENVERSE_TIMEOUT_SECONDS = 3
 OPENVERSE_USER_AGENT = "KaivorNews/1.0 (personal news app)"
 # FP089.2: fetch several candidates per query and pick the best
 # match — taking the first result is how a bulldog ended up on an
@@ -39,9 +43,12 @@ OPENVERSE_USER_AGENT = "KaivorNews/1.0 (personal news app)"
 # deployed with 50 and every lookup failed).
 OPENVERSE_PAGE_SIZE = 20
 # FP130: how far a pool grows when headlines keep cycling through
-# it (8 pages x 20 = 160 raw results per query, before the query
-# is treated as exhausted).
-_STOCK_POOL_MAX_PAGES = 8
+# it (3 pages x 20 = 60 raw results per query, before the query
+# is treated as exhausted). FP141: was 8 pages — with a 10s
+# timeout one lookup could burn 80s on a single query. At 3 pages
+# x 3s a query pool costs at most ~9s worst case, and a lookup
+# normally returns on the first page.
+_STOCK_POOL_MAX_PAGES = 3
 
 _STOCK_CACHE_MAX_ENTRIES = 200
 _STOCK_FAILURE_TTL_SECONDS = 60
