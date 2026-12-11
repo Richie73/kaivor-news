@@ -55,3 +55,22 @@ Verification
   empty on the new account); catalogue search shape confirmed.
 - Live deploy and end-to-end queue test: see the follow-up
   changelog correction once FP142 is live.
+
+Live results (11 Dec 2026)
+- Commit ec1212f pushed and verified back from GitHub; Cloud Run
+  revision kaivor-news-00016-cws serving 100% of traffic.
+- Endpoints verified live: /api/health 200, /reading 200,
+  shelves/search without the Reading PIN 401, cron queue without
+  the cron token 401.
+- First real sync run succeeded: tables created, shelves
+  correctly empty (new Hardcover account), no pending queue.
+- Hardcover add path tested end to end with The Hobbit
+  (ISBN 9780261102217): exact-ISBN match found, insert_user_book
+  added it to Want to Read, shelf read confirmed it, then
+  delete_user_book removed the test add and a re-sync confirmed
+  the shelf back to empty. His shelves are untouched.
+- Recurring sync cron kaivor-hardcover-sync created: every
+  5 minutes, goal kaivor-pwa-and-morning-hub, silent on success.
+- Still needs Richie: the live tap test in the Reading tab
+  (search, Add to Want to Read, want-to-borrow add/remove),
+  which needs his Reading PIN unlock.
