@@ -20,6 +20,8 @@ from reading.models import BOOK_FORMATS, READING_STATUSES
 from reading.providers import BorrowBoxProvider
 from reading.service import ReadingService, ReadingValidationError
 from reading.postgres_repository import PostgresReadingRepository
+from book_search import search_books
+from hardcover_store import hardcover_store_or_none
 
 reading_bp = Blueprint("reading", __name__)
 MAX_TEXT = 4000
@@ -144,7 +146,7 @@ def reading_dashboard():
         "borrowbox": {
             "connected": False,
             "sync_available": False,
-            "message": "Waiting for an authorised integration method from Bolinda.",
+            "message": "BorrowBox has no API Kaivor can use; borrowing stays in the BorrowBox app and the want-to-borrow list keeps titles handy.",
         },
     })
 
@@ -356,3 +358,108 @@ def reading_providers():
             "status": "awaiting_authorisation",
         }],
     })
+
+
+# FP142: Hardcover shelves, book search and the want-to-borrow list.
+# Muse syncs Hardcover into Supabase on a schedule (the app never
+# holds the Hardcover token); these routes only read that synced
+# copy, queue add requests for the next sync run, and keep the
+# manual BorrowBox list. All of them sit behind the Reading PIN
+# via the blueprint gate above.
+
+def _hardcover_store():
+    store = hardcover_store_or_none()
+    if store is None:
+        return None, _json_error("Hardcover sync is not configured on this server.", 503)
+    return store, None
+
+
+@reading_bp.get("/api/reading/hardcover/shelves")
+def reading_hardcover_shelves():
+    store, error = _hardcover_store()
+    if error:
+        return error
+    try:
+        return jsonify({"success": True, **store.list_shelves()})
+    except Exception as exc:
+        return _json_error(f"Hardcover shelves unavailable: {exc}", 503)
+
+
+@reading_bp.get("/api/reading/book-search")
+def reading_book_search():
+    query = str(request.args.get("q") or "").strip()
+    if not query:
+        return _json_error("A search query is required.")
+    results, errors = search_books(query)
+    return jsonify({"success": True, "results": results, "errors": errors})
+
+
+@reading_bp.post("/api/reading/hardcover/add-queue")
+def reading_hardcover_add_queue():
+    store, error = _hardcover_store()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return _json_error("A JSON object is required.")
+    try:
+        item, created = store.queue_add(
+            data.get("title"),
+            author=data.get("author") or "",
+            isbn=data.get("isbn") or "",
+            cover_url=data.get("cover_url") or "",
+        )
+    except ValueError as exc:
+        return _json_error(str(exc))
+    except Exception as exc:
+        return _json_error(f"Could not queue that book: {exc}", 503)
+    return jsonify({
+        "success": True,
+        "item": item,
+        "created": created,
+        "message": (
+            "Queued — it will appear on your Want to Read shelf shortly."
+            if created else
+            "That book is already queued and will appear shortly."
+        ),
+    }), 201 if created else 200
+
+
+@reading_bp.route("/api/reading/want-to-borrow", methods=["GET", "POST"])
+def reading_want_to_borrow():
+    store, error = _hardcover_store()
+    if error:
+        return error
+    if request.method == "GET":
+        try:
+            return jsonify({"success": True, "items": store.list_want_to_borrow()})
+        except Exception as exc:
+            return _json_error(f"Want-to-borrow list unavailable: {exc}", 503)
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return _json_error("A JSON object is required.")
+    try:
+        item = store.add_want_to_borrow(
+            data.get("title"),
+            author=data.get("author") or "",
+            note=data.get("note") or "",
+        )
+    except ValueError as exc:
+        return _json_error(str(exc))
+    except Exception as exc:
+        return _json_error(f"Could not save that title: {exc}", 503)
+    return jsonify({"success": True, "item": item}), 201
+
+
+@reading_bp.delete("/api/reading/want-to-borrow/<int:item_id>")
+def reading_want_to_borrow_remove(item_id: int):
+    store, error = _hardcover_store()
+    if error:
+        return error
+    try:
+        removed = store.remove_want_to_borrow(item_id)
+    except Exception as exc:
+        return _json_error(f"Could not remove that title: {exc}", 503)
+    if not removed:
+        return _json_error("No want-to-borrow title with that id.", 404)
+    return jsonify({"success": True, "deleted": True})

@@ -33,6 +33,12 @@ textarea{min-height:76px;resize:vertical}.full{grid-column:1/-1}
 .note-list{display:grid;gap:7px;margin-top:9px}.note{border-left:2px solid var(--accent);padding:7px 10px;background:#101014;border-radius:0 8px 8px 0;font-size:var(--text-md)}
 .list-item{display:flex;justify-content:space-between;gap:var(--space-sm);padding:10px 0;border-bottom:1px solid var(--line)}.list-item:last-child{border:0}
 .provider{border:1px solid #66501b;background:#211b0d;border-radius:var(--radius-md);padding:var(--space-md)}.provider strong{display:block}
+.shelf-grid{display:grid;gap:14px}.shelf-books{display:grid;gap:10px}
+.shelf-book,.search-result{display:flex;gap:12px;align-items:flex-start;background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-md);padding:10px}
+.shelf-book img,.search-result img{width:48px;height:72px;object-fit:cover;border-radius:6px;flex:0 0 auto;background:var(--line)}
+.shelf-book .grow,.search-result .grow{flex:1;min-width:0}
+.stars{color:var(--warn);font-size:var(--text-md)}
+.borrow-item{display:flex;justify-content:space-between;gap:var(--space-sm);align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}.borrow-item:last-child{border:0}
 .empty{border:1px dashed var(--line);border-radius:var(--radius-md);padding:20px;text-align:center;color:var(--muted)}
 .alert{border:1px solid #7f1d1d;background:#2a1111;color:#fecaca;padding:10px;border-radius:var(--radius-sm);margin-bottom:var(--space-md)}
 .locked{min-height:75vh;display:grid;place-items:center;padding:20px}.locked-card{max-width:440px;width:100%}
@@ -84,6 +90,24 @@ textarea{min-height:76px;resize:vertical}.full{grid-column:1/-1}
   <div class="layout">
     <div class="stack">
       <section class="panel">
+        <h2>Find a book</h2>
+        <p class="hint">Search by title or author, then add it to your Hardcover Want to Read shelf.</p>
+        <form id="book-search-form" class="row">
+          <input id="book-search-input" type="search" placeholder="Title or author" maxlength="200" required>
+          <button class="primary" type="submit" style="flex:0 0 auto">Search</button>
+        </form>
+        <div id="book-search-message" class="hint" role="status" aria-live="polite"></div>
+        <div id="book-search-results" class="shelf-books" style="margin-top:10px"></div>
+      </section>
+
+      <section class="panel">
+        <div class="row"><h2 style="margin:0">Hardcover shelves</h2><span id="hardcover-synced" class="hint" style="text-align:right"></span></div>
+        <p class="hint">Synced from your Hardcover account. New Want to Read adds appear here shortly after you tap add.</p>
+        <div id="hardcover-pending" class="hint" role="status" aria-live="polite"></div>
+        <div id="hardcover-shelves" class="shelf-grid"><div class="empty">Loading your Hardcover shelves…</div></div>
+      </section>
+
+      <section class="panel">
         <h2>Add a book</h2>
         <form id="add-book-form" class="form-grid">
           <input class="full" name="title" placeholder="Book title" maxlength="240" required>
@@ -118,6 +142,16 @@ textarea{min-height:76px;resize:vertical}.full{grid-column:1/-1}
         </div>
       </section>
       <section class="panel">
+        <h2>Want to borrow (BorrowBox)</h2>
+        <p class="hint">Titles to look for in the BorrowBox app. BorrowBox has no connection Kaivor can use, so checking availability and reserving stays in the app — this list just keeps the titles in one place.</p>
+        <form id="add-borrow-form" class="stack">
+          <input name="title" placeholder="Book title" maxlength="500" required>
+          <input name="author" placeholder="Author (optional)">
+          <button type="submit">Add to want-to-borrow</button>
+        </form>
+        <div id="want-to-borrow-list" class="hint" style="margin-top:10px">Loading…</div>
+      </section>
+      <section class="panel">
         <h2>My reading lists</h2>
         <form id="add-list-form" class="stack">
           <input name="name" placeholder="New list name" maxlength="120" required>
@@ -128,7 +162,7 @@ textarea{min-height:76px;resize:vertical}.full{grid-column:1/-1}
       </section>
       <section class="panel">
         <h2>Integration status</h2>
-        <p class="hint">Your library works independently of these services. No provider password is requested or stored. Automatic loans, due dates and progress sync remain disabled until an approved connection is available.</p>
+        <p class="hint">Hardcover shelves sync into this page automatically. BorrowBox has no connection Kaivor can use, so borrowing stays in the BorrowBox app — use the want-to-borrow list above to keep titles handy. No provider password is requested or stored here.</p>
       </section>
     </aside>
   </div>
@@ -388,6 +422,122 @@ $('add-list-form').addEventListener('submit', async event => {
 });
 $('search-books').addEventListener('input',applyBookFilters);
 $('filter-status').addEventListener('change',applyBookFilters);
+// FP142: Hardcover shelves, book search and the want-to-borrow list.
+const SHELF_LABELS = {currently_reading:'Currently Reading', want_to_read:'Want to Read', read:'Read'};
+function starsText(rating) {
+  if (!rating) return '';
+  const full = Math.round(Number(rating));
+  return `${'★'.repeat(full)}${'☆'.repeat(Math.max(0, 5 - full))} ${Number(rating).toFixed(2).replace(/0$/, '')}`;
+}
+function coverImg(url, title) {
+  return url ? `<img src="${escapeHtml(url)}" alt="Cover of ${escapeHtml(title)}" loading="lazy">` : '<img alt="">';
+}
+async function loadHardcover() {
+  try {
+    const data = await api('/api/reading/hardcover/shelves');
+    $('hardcover-synced').textContent = data.synced_at ? `Synced ${data.synced_at}` : 'Not synced yet';
+    const pending = data.pending_adds || [];
+    $('hardcover-pending').textContent = pending.length
+      ? `Queued to add: ${pending.map(item => item.title).join(', ')} — will appear shortly.`
+      : '';
+    $('hardcover-shelves').innerHTML = Object.entries(SHELF_LABELS).map(([shelf, label]) => {
+      const books = (data.shelves || {})[shelf] || [];
+      const body = books.length ? `<div class="shelf-books">${books.map(book => `
+        <article class="shelf-book">${coverImg(book.cover_url, book.title)}
+          <div class="grow"><strong>${escapeHtml(book.title)}</strong>
+          <div class="hint">${escapeHtml(book.author || 'Author not set')}${book.pages ? ` · ${Number(book.pages)} pages` : ''}</div>
+          ${book.rating ? `<div class="stars" aria-label="Your rating ${escapeHtml(book.rating)} of 5">${escapeHtml(starsText(book.rating))}</div>` : ''}
+          </div></article>`).join('')}</div>`
+        : '<div class="empty">Nothing on this shelf yet.</div>';
+      return `<section><h3>${escapeHtml(label)} (${books.length})</h3>${body}</section>`;
+    }).join('');
+  } catch(e) {
+    $('hardcover-shelves').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`;
+  }
+}
+let searchResultsCache = [];
+function renderSearchResults(results) {
+  searchResultsCache = results;
+  $('book-search-results').innerHTML = results.length ? results.map((book, index) => `
+    <article class="search-result">${coverImg(book.cover_url, book.title)}
+      <div class="grow"><strong>${escapeHtml(book.title)}</strong>
+      <div class="hint">${escapeHtml(book.author || 'Author not set')}</div>
+      ${book.rating ? `<div class="stars">${escapeHtml(starsText(book.rating))}${book.ratings_count ? ` <span class="hint">(${Number(book.ratings_count).toLocaleString()} ratings)</span>` : ''}</div>` : '<div class="hint">No rating found</div>'}
+      <button type="button" class="primary add-want-read" data-index="${index}" style="margin-top:8px">Add to Want to Read</button>
+      </div></article>`).join('')
+    : '<div class="empty">No matches found. Try the exact title, or title plus author.</div>';
+  $('book-search-results').querySelectorAll('.add-want-read').forEach(button => {
+    button.addEventListener('click', async () => {
+      const book = searchResultsCache[Number(button.dataset.index)];
+      if (!book) return;
+      setBusy(button, true, 'Adding…');
+      try {
+        const result = await api('/api/reading/hardcover/add-queue', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(book)});
+        button.textContent = 'Queued ✓';
+        $('book-search-message').textContent = result.message || 'Queued — it will appear on your Want to Read shelf shortly.';
+        loadHardcover();
+      } catch(e) { setBusy(button, false); alert(e.message); }
+    });
+  });
+}
+$('book-search-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const query = $('book-search-input').value.trim();
+  if (!query) return;
+  const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+  setBusy(submitButton, true, 'Searching…');
+  $('book-search-message').textContent = '';
+  try {
+    const data = await api(`/api/reading/book-search?q=${encodeURIComponent(query)}`);
+    renderSearchResults(data.results || []);
+    if ((data.errors || []).length && !(data.results || []).length) {
+      $('book-search-message').textContent = 'Book search is unavailable just now — try again in a minute.';
+    }
+  } catch(e) { $('book-search-message').textContent = e.message; }
+  finally { setBusy(submitButton, false); }
+});
+let wantToBorrowCache = [];
+function renderWantToBorrow() {
+  $('want-to-borrow-list').innerHTML = wantToBorrowCache.length ? wantToBorrowCache.map(item => `
+    <div class="borrow-item"><div><strong>${escapeHtml(item.title)}</strong>
+    ${item.author ? `<div class="hint">${escapeHtml(item.author)}</div>` : ''}
+    ${item.note ? `<div class="hint">${escapeHtml(item.note)}</div>` : ''}</div>
+    <button type="button" class="danger remove-borrow" data-id="${item.id}" style="flex:0 0 auto">Remove</button></div>`).join('')
+    : '<div class="empty">No titles yet. Add one above when you hear about a book.</div>';
+  $('want-to-borrow-list').querySelectorAll('.remove-borrow').forEach(button => {
+    button.addEventListener('click', async () => {
+      setBusy(button, true, 'Removing…');
+      try {
+        await api(`/api/reading/want-to-borrow/${button.dataset.id}`, {method:'DELETE'});
+        wantToBorrowCache = wantToBorrowCache.filter(item => Number(item.id) !== Number(button.dataset.id));
+        renderWantToBorrow();
+      } catch(e) { setBusy(button, false); alert(e.message); }
+    });
+  });
+}
+async function loadWantToBorrow() {
+  try {
+    const data = await api('/api/reading/want-to-borrow');
+    wantToBorrowCache = data.items || [];
+    renderWantToBorrow();
+  } catch(e) { $('want-to-borrow-list').textContent = e.message; }
+}
+$('add-borrow-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
+  const submitButton = formElement.querySelector('button[type="submit"]');
+  setBusy(submitButton, true, 'Adding…');
+  try {
+    const result = await api('/api/reading/want-to-borrow', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(form.entries()))});
+    wantToBorrowCache.push(result.item);
+    renderWantToBorrow();
+    formElement.reset();
+  } catch(e) { alert(e.message); }
+  finally { setBusy(submitButton, false); }
+});
+loadHardcover();
+loadWantToBorrow();
 loadDashboard().catch(error=>showMessage(error.message,true));
 </script>
 {% endif %}

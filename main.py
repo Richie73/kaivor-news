@@ -60,6 +60,7 @@ from shopping_store import ShoppingNotSetupError, shopping_store_or_none
 from price_history_store import price_history_store_or_none
 from parcels_store import parcels_store_or_none
 from todoist_sync_store import todoist_store_or_none
+from hardcover_store import hardcover_store_or_none
 from prompts_store import prompts_store_or_none
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
@@ -2703,6 +2704,72 @@ def api_todoist_tasks():
     except Exception as exc:
         return jsonify({"success": False, "error": f"Todoist tasks unavailable: {exc}"}), 503
     return jsonify({"success": True, "tasks": tasks})
+
+
+# FP142: Hardcover sync. Muse reads Richie's Hardcover shelves
+# through its own Hardcover connection (the API token lives only
+# in Muse's Secure Vault; this app never holds it) and posts them
+# here on a schedule, exactly like the Todoist sync. The Reading
+# tab reads the shelves back from GET /api/reading/hardcover/
+# shelves (PIN-gated). The same Muse run fetches the pending
+# add-to-Want-to-Read queue, processes each item against Hardcover,
+# and reports the outcome back here. Authorised by the shared
+# KAIVOR_CRON_TOKEN, like the other /api/cron routes.
+@app.route("/api/cron/hardcover-sync", methods=["POST"])
+def api_cron_hardcover_sync():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = hardcover_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Hardcover sync is not configured on this server."}), 503
+    data = request.json or {}
+    books = data.get("books")
+    if books is None or not isinstance(books, list):
+        return jsonify({"success": False, "error": "books must be a list."}), 400
+    try:
+        count = store.replace_shelves(books)
+        pending = store.list_pending_queue()
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Hardcover sync unavailable: {exc}"}), 503
+    return jsonify({"success": True, "count": count, "pending_adds": pending})
+
+
+@app.route("/api/cron/hardcover-queue", methods=["GET"])
+def api_cron_hardcover_queue():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = hardcover_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Hardcover sync is not configured on this server."}), 503
+    try:
+        pending = store.list_pending_queue()
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Hardcover queue unavailable: {exc}"}), 503
+    return jsonify({"success": True, "pending_adds": pending})
+
+
+@app.route("/api/cron/hardcover-queue/<int:item_id>/complete", methods=["POST"])
+def api_cron_hardcover_queue_complete(item_id):
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = hardcover_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Hardcover sync is not configured on this server."}), 503
+    data = request.json or {}
+    try:
+        updated = store.complete_queue_item(
+            item_id,
+            str(data.get("status") or ""),
+            hardcover_book_id=data.get("hardcover_book_id"),
+            error=data.get("error") or "",
+        )
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Hardcover queue unavailable: {exc}"}), 503
+    if not updated:
+        return jsonify({"success": False, "error": "No pending queue item with that id."}), 404
+    return jsonify({"success": True})
 
 
 # FP139: prompt library for the chat section. The library is the

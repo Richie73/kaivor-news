@@ -1,0 +1,57 @@
+FP142 — Hardcover Reading tab (11 Dec 2026)
+
+What Richie asked for
+- Integrate Hardcover into the Kaivor Reading tab: his shelves
+  (Currently Reading / Want to Read / Read with ratings), a book
+  search box that adds to Want to Read, and a manual
+  want-to-borrow list for BorrowBox titles. BorrowBox has no API,
+  so checking availability and reserving stays in the BorrowBox
+  app; Z-Library was declined (unauthorised piracy site, no
+  legitimate API, would risk the Cloud Run setup).
+
+How it works
+- The Hardcover API token lives only in Muse's Secure Vault.
+  Kaivor never holds it and never calls Hardcover directly.
+- Muse syncs Hardcover shelves into Supabase on a schedule
+  (kaivor-hardcover-sync cron, every 5 minutes, silent on
+  success), exactly like the Todoist sync: POST
+  /api/cron/hardcover-sync (KAIVOR_CRON_TOKEN bearer) replaces
+  public.hardcover_books; the Reading tab reads them back from
+  PIN-gated GET /api/reading/hardcover/shelves.
+- Book search runs server-side keyless: Google Books for rating
+  and cover, Open Library as fallback (covers/ISBN/ratings).
+  GET /api/reading/book-search (PIN-gated). No API key stored.
+- "Add to Want to Read" posts to public.hardcover_add_queue
+  (PIN-gated POST /api/reading/hardcover/add-queue, duplicates
+  de-duped). The sync run processes the queue: Hardcover search
+  with exact-ISBN first, then exact title + author, users_count
+  tie-breaker (never blindly the first hit — loose queries rank
+  derivative titles first), insert_user_book status_id 1, outcome
+  reported to POST /api/cron/hardcover-queue/<id>/complete, then
+  shelves re-sync so the book appears in the tab. The UI says the
+  book will appear shortly and shows queued titles.
+- Want-to-borrow list: public.want_to_borrow, manual add/remove
+  in the Reading tab (PIN-gated GET/POST/DELETE
+  /api/reading/want-to-borrow).
+- New tables are created on first use with RLS enabled and no
+  policies, matching every other KaivorDatabase table.
+
+Files
+- hardcover_store.py (new), book_search.py (new)
+- reading_web.py: PIN-gated shelves/search/add-queue/
+  want-to-borrow routes; dashboard BorrowBox message updated.
+- main.py: cron sync/queue/complete routes.
+- templates/reading.html: Find a book, Hardcover shelves and
+  Want to borrow (BorrowBox) sections.
+- tests/test_hardcover_fp142.py: 10 new tests.
+
+Verification
+- New tests: 10 passed. Wider set (hardcover + reading web +
+  reading links + prompts + price tracker): 55 passed.
+- Live search check from the build VM: Google Books timed out
+  from the VM (known datacentre/DNS behaviour); Open Library
+  fallback returned 12 real results with covers and ratings.
+- Hardcover connection verified live (username Gally73, shelves
+  empty on the new account); catalogue search shape confirmed.
+- Live deploy and end-to-end queue test: see the follow-up
+  changelog correction once FP142 is live.
