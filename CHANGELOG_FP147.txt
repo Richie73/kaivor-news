@@ -20,4 +20,8 @@ assertion updated for the revert) + FP145 (9 of 10; the sleep-route
 test needs feedparser, absent on this VM — environment, unrelated).
 JS syntax checked with node --check.
 
-Live verification: (filled in after deploy)
+Live verification: commit 9733f9d read back from GitHub; Cloud Run
+revision kaivor-news-00021-bfr serving 100% (image 9733f9d,
+--image-only deploy). /api/health 200, homepage 200 with the six
+previous nav glyphs and no NAV_ICONS swap, FP146 FAB/carousel/
+search markers still present, /reading 200 with matching glyphs.
