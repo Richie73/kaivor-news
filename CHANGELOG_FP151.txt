@@ -39,4 +39,9 @@ assertions updated for the Settings aria-label. JS node --check
 clean (except the Jinja-templated block). Local smoke: /, 
 /reading, /api/health 200 with FP151 markers.
 
-Live verification: pending deploy.
+Live verification: commit 36322d9, Cloud Run revision
+kaivor-news-00025-zsg serving 100% (--image only). Health,
+homepage and /reading 200; homepage carries FP151 markers,
+short search placeholder, no deduplicated subtitle, and the
+Market Watch panel rendered fp151-empty (hidden) with no live
+values — the exact case from Richie's screenshot.
