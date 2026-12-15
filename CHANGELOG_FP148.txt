@@ -23,7 +23,12 @@ JS-rendered cards, plus subscriptionReaderLink()):
 No behaviour or link changes. FP147 nav glyphs and all
 FP143-FP146 features preserved.
 
-Tests: new tests/test_button_hierarchy_fp148.py plus FP147 and
-FP146 suites (results below after run).
+Tests: new tests/test_button_hierarchy_fp148.py (4) + FP147 (3)
++ FP146 (7) = 14 passed.
 
-Live verification: pending.
+Live verification: commit 022b13f read back from GitHub; Cloud
+Run revision kaivor-news-00022-knf serving 100% (image 022b13f,
+--image-only deploy). /api/health 200, homepage 200 with
+btn-primary/btn-secondary markers and shortened "Subscription ·"
+label (no "Subscription Reader" remaining), FP147 nav glyphs
+present, /reading 200.
