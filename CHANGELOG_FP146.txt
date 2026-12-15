@@ -113,5 +113,17 @@ Tests
   /reading 200, /manifest.webmanifest 200 with shortcuts,
   /api/health 200.
 
-Live verification
-- Pending deploy; filled in after push (follow-up commit).
+Live verification (15 Dec 2026)
+- Commit eb156efd30d3bd8f731f0200c1625f3917b49655 pushed to
+  Richie73/kaivor-news main and read back from GitHub.
+- Cloud Run revision kaivor-news-00020-zfc serving 100%
+  (image kaivor-news:eb156ef, --image-only deploy).
+- Live checks: /api/health 200; homepage 200 with FP146 markers
+  (fp146-search, fp146-fab, fp146-carousel, kaivor-seed,
+  data-matchday, fp146-mesh, "From top story", fp146-pull);
+  /reading 200 with FP146 layer; /manifest.webmanifest 200
+  with the three shortcuts.
+- Phone + tablet tap test still needs Richie (shape morphing,
+  search, carousel swipe, FAB fan-out, container-transform
+  reader, pull-to-refresh, seed picker, matchday Auto on the
+  next Liverpool match day, Tab A11+ rail/two-column layout).
