@@ -145,6 +145,9 @@ flex-direction:column;gap:6px;border-radius:36px;padding:12px 8px}
 @media(prefers-reduced-motion:reduce){.nav-item,button,.button{transition:none}}
 html[data-reduce-motion="1"] *,html[data-reduce-motion="1"] *::before,html[data-reduce-motion="1"] *::after{
 animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+/* FP151: declutter — Reading header already one row; match the
+   compact home header height. */
+header{padding:9px 16px}
 </style>
 </head>
 <body>

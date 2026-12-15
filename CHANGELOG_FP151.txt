@@ -1,0 +1,42 @@
+FP151 — Declutter (15 Dec 2026)
+
+Richie's screenshot showed ten layers of chrome before the first
+story. Nothing removed functionally; furniture demoted.
+
+- Compact one-row header: logo/wordmark left, alert bell +
+  Settings gear right (44px targets, aria-label, visible
+  "Settings" text). Tagline row gone (splash keeps it).
+- Live pill stays prominent, tighter margins.
+- Search bar slimmer (46px) with short placeholder
+  "Search Kaivor…" that fits a 390px phone; FP146 search
+  behaviour unchanged.
+- Market Watch hides entirely while it has no live values
+  (server-rendered hidden when cache is empty, JS toggles
+  .fp151-empty as values land/vanish). Compact when populated.
+  Refresh markets stays on the split button, FAB and Hub.
+- Weather pill off the news/home top. The strip element stays
+  in the DOM as the data source for header tint + bedside mode;
+  weather remains on the Hub, Weather tab and Today timeline.
+- Category rail more compact (smaller chips/padding/gap,
+  counts, unread dots, shape morph and 44px targets kept).
+- "Stories are deduplicated…" subtitle removed; the status
+  line only takes space when a view sets a real message.
+- Title row and split refresh button slimmer.
+- Reading header padding tightened to match.
+
+Chrome estimate (CSS px before first story/carousel, default
+text size): before ~580px (header ~118 + live pill/search/
+market/chips/weather/title/status ~462); after ~286px with
+Market Watch empty, ~382px with it populated. Roughly half the
+furniture, stories start about a screen-third higher.
+
+Tests: new tests/test_declutter_fp151.py (6) + FP150/FP149/
+FP147 = 30 passed. Wider FP143-148 + settings/weather/refresh/
+nav suites: 85 passed, 9 pre-existing failures (FP084 rail
+count 12 vs 10, FP111 single-refresh-button drift x6, FP090
+radii/colours x2) — all predate FP151. Two old exact-markup
+assertions updated for the Settings aria-label. JS node --check
+clean (except the Jinja-templated block). Local smoke: /, 
+/reading, /api/health 200 with FP151 markers.
+
+Live verification: pending deploy.

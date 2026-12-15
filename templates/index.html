@@ -1468,6 +1468,59 @@
             .fp149-switch, .fp149-switch:after { transition:none; }
         }
         html[data-reduce-motion="1"] #fp149-snow { display:none; }
+
+        /* FP151: declutter. Richie's 15 Dec screenshot had ten layers
+           of chrome before the first story. Nothing is removed
+           functionally; the furniture is demoted:
+           - header is one compact row (logo left, bell + Settings
+             right) instead of centred logo/tagline/big button;
+           - Market Watch hides entirely while it has no live
+             values (JS toggles .fp151-empty; refresh stays on the
+             split button, FAB and Hub);
+           - the weather pill leaves the news top (weather stays
+             on the Hub, Weather tab and Today timeline; the strip
+             element stays in the DOM as the data source for the
+             header tint and bedside mode, just never painted);
+           - search, chips, title row and refresh slim down, and
+             the status line only takes space when a view actually
+             has something to say. */
+        header { padding:8px 16px; text-align:left; font-size:19px; }
+        header, header .fp146-header-inner { display:flex; align-items:center; gap:8px; }
+        header .fp146-header-inner { flex:1; min-width:0; }
+        header > div:first-child,
+        header .fp146-header-inner > div:first-child {
+            display:flex; align-items:center; margin-right:auto; min-width:0; }
+        .brand-mark { width:30px; height:30px; margin-right:9px; vertical-align:0; }
+        .sub-header { display:none; }
+        #settings-btn, #fp149-bell, #install-app { margin-top:0; min-height:44px;
+            min-width:44px; padding:8px 13px; display:inline-flex; align-items:center;
+            justify-content:center; font-size:13px; font-weight:700; letter-spacing:0;
+            flex:0 0 auto; }
+        #fp149-bell { padding:8px 11px; font-size:16px; }
+        .container { padding-top:10px; }
+        #fp145-live-pill { margin:2px auto 0; }
+        .fp145-pill-main { padding:9px 15px; }
+        #fp146-search { margin:8px 0 0; }
+        .fp146-search-bar { min-height:46px; padding-left:15px; gap:8px; }
+        .market-panel { padding:10px 12px; margin:10px 0; }
+        .market-panel.fp151-empty { display:none; }
+        .market-panel-head { margin-bottom:4px; }
+        .market-bar { padding:8px 0; }
+        .chips { padding:6px 24px 6px 12px; margin-bottom:10px; gap:6px; }
+        .chip { padding:6px 12px; font-size:13px; }
+        .chip.active { padding-left:15px; }
+        .chip .fp146-icon { margin-right:5px; }
+        #weather-strip { display:none !important; }
+        #section-title-row { align-items:center; }
+        #section-title { font-size:20px; margin:0; }
+        #refresh-buttons .refresh-btn { padding:6px 10px; font-size:12px; }
+        .status { margin:2px 0 8px; }
+        .status:empty { display:none; }
+        #fp146-carousel { margin-top:8px; }
+        @media (min-width:840px) {
+            header { padding-top:10px; padding-bottom:10px; }
+            .container { padding-top:14px; }
+        }
     </style>
 </head>
 <body>
@@ -1482,13 +1535,13 @@
         <div class="splash-bar"><span></span></div>
     </div>
 </div>
-<header><div><img class="brand-mark" src="/icons/kaivor-news-192-v4.png" alt="" width="26" height="26">KAIVOR</div><div class="sub-header">Your personal AI</div><button id="install-app" class="install-app" style="display:none;">Install App</button> <button id="settings-btn" class="install-app" onclick="showSettings(this)">⚙️ Settings</button></header>
+<header><div><img class="brand-mark" src="/icons/kaivor-news-192-v4.png" alt="" width="26" height="26">KAIVOR</div><div class="sub-header">Your personal AI</div><button id="install-app" class="install-app" style="display:none;">Install App</button> <button id="settings-btn" class="install-app" aria-label="Settings" onclick="showSettings(this)">⚙️ Settings</button></header>
 <div class="container">
     <!-- FP093: shown when the phone is offline (see updateOfflineBanner
          below). The stories on screen are the last ones the service
          worker cached; the time is when that page was rendered. -->
     <div id="offline-banner" data-news-updated="{{ news_last_updated|int }}" style="display:none"><span id="offline-banner-text"></span></div>
-    <section class="market-panel" aria-label="Markets tracker">
+    <section class="market-panel{% if not (market.Gold or market.gold or market.Bitcoin or market.bitcoin or market.SP500 or market.Brent_Oil or market.GBP_USD or market.GBP_EUR or market.EUR_USD) %} fp151-empty{% endif %}" aria-label="Markets tracker">
         <div class="market-panel-head">
             <div class="market-panel-title">Market watch</div>
             <div class="market-controls">
@@ -1726,7 +1779,7 @@
         </div>
     </section>
 
-    <div id="status" class="status">Stories are deduplicated and saved locally on this device.</div>
+    <div id="status" class="status"></div>
 
     <!-- FP110: live football scores. Shown only in the Sport view; see
          updateFootballScores below. -->
@@ -2111,7 +2164,7 @@ function filterCategory(category, element) {
     });
     document.getElementById('status').textContent = category.toLowerCase() === 'sport'
         ? 'Football is prioritised first; other sports remain available below.'
-        : 'Stories are deduplicated and saved locally on this device.';
+        : '';
     if (wasDifferent) scrollKaivorToTop();
     applyNewsPagination();
     updateFootballScores(category);
@@ -3332,6 +3385,18 @@ function setMarketStatus(message, state='') {
     el.classList.toggle('error', state === 'error');
 }
 
+// FP151: Market Watch only earns its space above the news when it
+// actually has prices. While every value is blank the panel hides
+// entirely (no empty box); refresh stays reachable from the split
+// refresh button, the FAB and the Hub markets card.
+function updateMarketPanelVisibility() {
+    const panel = document.querySelector('.market-panel');
+    if (!panel) return;
+    const hasValue = [...panel.querySelectorAll('.market-value')]
+        .some(el => /[0-9]/.test(el.textContent || ''));
+    panel.classList.toggle('fp151-empty', !hasValue);
+}
+
 function formatMarketValue(key, value) {
     const number = Number(value);
     if (!Number.isFinite(number)) return String(value);
@@ -3360,6 +3425,7 @@ function updateMarketValue(key, value) {
         }
     });
     marketPreviousValues[key] = numeric;
+    updateMarketPanelVisibility();
 }
 
 function initializeMarketTicker() {
@@ -6072,6 +6138,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     initializeWeatherSection();
     formatArticleDates();
     initializeMarketTicker();
+    updateMarketPanelVisibility();
     updateFinanceTicker();
     marketPollTimer=setInterval(updateFinanceTicker,30000);
     // FP092: the first page of stories shows on load; the rest wait
@@ -7636,7 +7703,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         wrap.innerHTML =
             '<div class="fp146-search-bar">' + icon('search') +
             '<input id="fp146-search-input" type="search" autocomplete="off" ' +
-            'placeholder="Search Kaivor — news, deals, saved, prompts…" ' +
+            'placeholder="Search Kaivor…" ' +
             'aria-label="Search Kaivor">' +
             '<button type="button" class="fp146-search-clear" aria-label="Clear search">✕</button></div>' +
             '<div id="fp146-search-results" role="listbox" aria-label="Search results"></div>';

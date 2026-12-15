@@ -30,7 +30,7 @@ def show_settings_body():
 
 def test_settings_gear_is_in_the_header():
     html = template_text()
-    assert '<button id="settings-btn" class="install-app" onclick="showSettings(this)">⚙️ Settings</button>' in html
+    assert '<button id="settings-btn" class="install-app" aria-label="Settings" onclick="showSettings(this)">⚙️ Settings</button>' in html
     assert 'id="relevance-btn"' not in html
     header = html[html.index("<header>"):html.index("</header>")]
     assert "settings-btn" in header
