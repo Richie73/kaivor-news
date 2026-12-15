@@ -1,0 +1,29 @@
+FP148 — story-card action button hierarchy
+==========================================
+Date: 15 December 2026
+Richie chose "Keep them, add the hierarchy tweak" for the story
+card buttons (Open in Chrome/app, Subscription Reader,
+Summarise pasted text) after FP146's restyle.
+
+Change (templates/index.html only, both server-rendered and
+JS-rendered cards, plus subscriptionReaderLink()):
+- Open in Chrome / Open in app: filled primary button
+  (.btn-primary), theme brand/seed gradient, on-brand text,
+  semibold. Reader top/bottom "Open in Chrome" buttons match.
+- Subscription and Summarise pasted text: quieter outlined
+  secondary (.btn-secondary), same pill shape, 44px touch
+  target, FP146 press squash retained.
+- Label shortened "Subscription Reader · X" -> "Subscription · X"
+  with publisher kept and subscription tooltips retained.
+- Themes: Newspaper darkens the seed (55% mix) so paper-white
+  primary text stays readable across all FP146 seeds (>=4.6:1
+  checked); Retro LED keeps red fill with near-black text;
+  dynamic seeds and matchday flow through --brand as before.
+
+No behaviour or link changes. FP147 nav glyphs and all
+FP143-FP146 features preserved.
+
+Tests: new tests/test_button_hierarchy_fp148.py plus FP147 and
+FP146 suites (results below after run).
+
+Live verification: pending.

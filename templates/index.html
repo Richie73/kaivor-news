@@ -1256,6 +1256,36 @@
             animation-duration:.001s !important; animation-iteration-count:1 !important;
             transition-duration:.001s !important; scroll-behavior:auto !important; }
 
+        /* FP148: story-card action hierarchy. Open in Chrome/app is
+           the filled primary action; Subscription and Summarise
+           pasted text are quieter outlined secondaries. Brand/seed
+           colour drives the fill in every theme; Newspaper darkens
+           the seed so paper-white text stays readable, Retro LED
+           keeps its red fill with near-black text. */
+        .btn-primary { background:linear-gradient(140deg, var(--green-bright), var(--brand));
+            color:var(--on-brand); border:1px solid transparent; font-weight:600;
+            box-shadow:0 6px 16px color-mix(in srgb, var(--brand) 34%, transparent); }
+        .btn-primary:hover { background:linear-gradient(140deg, var(--green-bright), var(--brand));
+            filter:brightness(1.07); }
+        html[data-theme="newspaper"] .btn-primary {
+            background:color-mix(in srgb, var(--brand) 55%, #211a12);
+            color:#fffaf0; box-shadow:0 4px 12px rgba(90,64,30,.28); }
+        html[data-theme="newspaper"] .btn-primary:hover {
+            background:color-mix(in srgb, var(--brand) 55%, #211a12); }
+        html[data-theme="led"] .btn-primary {
+            background:linear-gradient(140deg, var(--green-bright), var(--brand));
+            color:var(--on-brand);
+            box-shadow:0 0 14px color-mix(in srgb, var(--brand) 45%, transparent); }
+        .btn-secondary { background:color-mix(in srgb, var(--brand) 7%, var(--surface-2));
+            color:var(--green-pale);
+            border:1px solid color-mix(in srgb, var(--brand) 42%, var(--border-strong));
+            font-weight:500; box-shadow:none; }
+        .btn-secondary:hover { background:color-mix(in srgb, var(--brand) 15%, var(--surface-2)); }
+        html[data-theme="newspaper"] .btn-secondary { color:color-mix(in srgb, var(--brand) 55%, #211a12); }
+        .btn-group .btn-primary, .btn-group .btn-secondary,
+        .reader-top .btn-primary, .reader-bottom .btn-primary {
+            min-height:var(--touch-min); display:inline-flex; align-items:center; }
+
         #offline-banner[style*="block"] { display:flex !important; }
 
 </style>
@@ -1550,10 +1580,10 @@
             </details>
             <p class="article-description">{{ article.description }}</p>
             <div class="btn-group">
-                <a href="{{ article.app_link or article.link }}" target="_blank" rel="noopener" class="btn-link">{% if article.app_link %}Open in app{% else %}Open in Chrome{% endif %}</a>
-                {% if article_subscription_access(article).supported %}<a href="{{ article.link }}" target="_blank" rel="noopener" class="btn-link" title="{{ article_subscription_access(article).label }}">Subscription Reader · {{ article_subscription_access(article).publisher }}</a>{% endif %}
+                <a href="{{ article.app_link or article.link }}" target="_blank" rel="noopener" class="btn-link btn-primary">{% if article.app_link %}Open in app{% else %}Open in Chrome{% endif %}</a>
+                {% if article_subscription_access(article).supported %}<a href="{{ article.link }}" target="_blank" rel="noopener" class="btn-link btn-secondary" title="{{ article_subscription_access(article).label }}">Subscription · {{ article_subscription_access(article).publisher }}</a>{% endif %}
                 {% if article_freedium_access(article).available %}<a href="{{ article_freedium_access(article).url }}" target="_blank" rel="noopener" class="btn-link" title="Open the full article through the Freedium Mirror reader">Unlock via Freedium</a>{% endif %}
-                <button onclick="openManualTextBrief(this)">Summarise pasted text</button>
+                <button class="btn-secondary" onclick="openManualTextBrief(this)">Summarise pasted text</button>
                 <button onclick="triggerWhyMatters(this)">Why it matters</button>
                 <button onclick="triggerStoryTimeline(this)">Timeline</button>
                 <button onclick="triggerAiBrief(this)">AI Brief</button>
@@ -1621,14 +1651,14 @@
         <div class="reader-top">
             <button class="reader-close" type="button" onclick="closeReader()" aria-label="Close reader">✕</button>
             <span id="reader-source" class="reader-source"></span>
-            <a id="reader-chrome-link" class="btn-link" href="#" target="_blank" rel="noopener">Open in Chrome ↗</a>
+            <a id="reader-chrome-link" class="btn-link btn-primary" href="#" target="_blank" rel="noopener">Open in Chrome ↗</a>
         </div>
         <h2 id="reader-title" class="reader-title"></h2>
         <div id="reader-meta" class="reader-meta"></div>
         <img id="reader-image" class="reader-image" alt="" referrerpolicy="no-referrer" style="display:none">
         <div id="reader-body" class="reader-text"></div>
         <div class="reader-bottom">
-            <a id="reader-chrome-link-bottom" class="btn-link" href="#" target="_blank" rel="noopener">Open in Chrome ↗</a>
+            <a id="reader-chrome-link-bottom" class="btn-link btn-primary" href="#" target="_blank" rel="noopener">Open in Chrome ↗</a>
             <button class="btn-secondary" type="button" onclick="closeReader()">Close</button>
         </div>
     </div>
@@ -2291,9 +2321,9 @@ async function showSaved(element) {
                 </details>
                 <p class="article-description">${escapeHtml(article.description)}</p>
                 <div class="btn-group">
-                    <a href="${escapeAttr(article.app_link || article.link)}" target="_blank" rel="noopener" class="btn-link">${article.app_link ? "Open in app" : "Open in Chrome"}</a>
+                    <a href="${escapeAttr(article.app_link || article.link)}" target="_blank" rel="noopener" class="btn-link btn-primary">${article.app_link ? "Open in app" : "Open in Chrome"}</a>
                     ${subscriptionReaderLink(article)}
-                    <button onclick="openManualTextBrief(this)">Summarise pasted text</button>
+                    <button class="btn-secondary" onclick="openManualTextBrief(this)">Summarise pasted text</button>
                     <button onclick="triggerWhyMatters(this)">Why it matters</button>
                     <button onclick="triggerStoryTimeline(this)">Timeline</button>
                     <button onclick="triggerAiBrief(this)">AI Brief</button>
@@ -3405,7 +3435,7 @@ function subscriptionReaderLink(article){
     ];
     const match = publishers.find(([domain]) => host === domain || host.endsWith('.'+domain));
     if(!match)return '';
-    return `<a href="${escapeAttr(article.link)}" target="_blank" rel="noopener" class="btn-link" title="Open using your existing subscription">Subscription Reader · ${escapeHtml(match[1])}</a>`;
+    return `<a href="${escapeAttr(article.link)}" target="_blank" rel="noopener" class="btn-link btn-secondary" title="Open using your existing subscription">Subscription · ${escapeHtml(match[1])}</a>`;
 }
 function openManualTextBrief(button){
     try {
