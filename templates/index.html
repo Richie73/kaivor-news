@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0b0b0b">
+    <meta name="theme-color" content="#0a0f0b">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/icons/kaivor-news-192-v4.png" type="image/png">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="">
@@ -481,6 +481,139 @@
         @keyframes splash-slide { 0% { transform:translateX(-100%); } 100% { transform:translateX(400%); } }
         @keyframes splash-shine { 0% { left:-70%; } 100% { left:160%; } }
 
+
+        /* FP143: Material refresh — Material 3 Expressive shapes and
+           motion adapted to Richie's dark misty-forest palette: tonal
+           green-black surfaces, muted sage accent, pill navigation,
+           soft elevation and springy entrances. Plain CSS only (no
+           libraries, no web fonts); transform/opacity animation only.
+           This layer redefines the FP090 tokens and restyles existing
+           classes — no IDs, data flow or PIN behaviour change. */
+        :root {
+            --bg:#0a0f0b; --surface:#151c16; --surface-2:#1d261e; --surface-3:#28332a;
+            --border:#2a362c; --border-strong:#36443a; --border-input:#46564a; --line:#223028;
+            --text:#eef4ee; --text-bright:#ffffff; --text-2:#dfe8df; --text-3:#c3d0c3;
+            --muted:#9db09d; --faint:#71806f;
+            --brand:#8fa98f; --green:#8fa98f; --green-bright:#a9c4a9;
+            --green-soft:#a9c4a9; --green-pale:#c9dbc9; --green-dark:#8fa98f;
+            --green-panel:color-mix(in srgb, var(--brand) 14%, var(--surface));
+            --green-border:color-mix(in srgb, var(--brand) 34%, var(--border));
+            --btn-bg:color-mix(in srgb, var(--brand) 16%, var(--surface-2));
+            --btn-border:color-mix(in srgb, var(--brand) 38%, var(--border));
+            --green-darker:color-mix(in srgb, var(--brand) 24%, var(--surface));
+            --on-brand:#0b100c;
+            --radius-sm:14px; --radius-md:20px; --radius-lg:28px;
+            --glow-a:color-mix(in srgb, var(--brand) 34%, transparent);
+            --glow-b:color-mix(in srgb, var(--brand) 16%, transparent);
+            --ease-spring:cubic-bezier(.2,.9,.25,1.25);
+            --ease-out:cubic-bezier(.2,.7,.2,1);
+            --elev-1:0 6px 18px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.05);
+            --elev-2:0 14px 34px rgba(0,0,0,.44), inset 0 1px 0 rgba(255,255,255,.06);
+        }
+        html[data-accent="lfc"] { --brand:#e05252; --green:#e05252; --green-bright:#ef7d7d; --green-soft:#ef7d7d; --green-pale:#f6c1c1; --green-dark:#e05252; }
+        html[data-accent="amber"] { --brand:#e8b04b; --green:#e8b04b; --green-bright:#f2c877; --green-soft:#f2c877; --green-pale:#f7e0b3; --green-dark:#e8b04b; }
+        html[data-accent="violet"] { --brand:#a78bfa; --green:#a78bfa; --green-bright:#c0a8fc; --green-soft:#c0a8fc; --green-pale:#ddd0fe; --green-dark:#a78bfa; }
+        html[data-daypart="dawn"] { --glow-a:rgba(232,150,90,.30); --glow-b:rgba(190,110,140,.16); }
+        html[data-daypart="dusk"] { --glow-a:rgba(230,120,70,.28); --glow-b:rgba(140,100,190,.18); }
+        html[data-daypart="night"] { --glow-a:rgba(70,110,160,.22); --glow-b:color-mix(in srgb, var(--brand) 12%, transparent); }
+        html[data-weather="rain"] { --glow-a:rgba(90,130,170,.26); --glow-b:rgba(70,100,140,.14); }
+        html[data-weather="sun"] { --glow-a:rgba(240,190,90,.28); --glow-b:rgba(240,160,80,.14); }
+        html[data-weather="frost"] { --glow-a:rgba(170,210,240,.24); --glow-b:rgba(140,180,220,.12); }
+        html { scroll-behavior:smooth; }
+        body { padding-bottom:104px; }
+        body::before { content:""; position:fixed; inset:-18% -25% auto; height:420px; z-index:-1; pointer-events:none;
+            background:radial-gradient(circle at 22% 18%, var(--glow-a), transparent 62%),
+                       radial-gradient(circle at 86% 4%, var(--glow-b), transparent 58%);
+            animation:fp143-drift 11s ease-in-out infinite alternate; }
+        @keyframes fp143-drift { from { transform:translateY(0) scale(1); } to { transform:translateY(20px) scale(1.07); } }
+        @keyframes fp143-rise { from { opacity:0; transform:translateY(16px) scale(.985); } to { opacity:1; transform:none; } }
+        @keyframes fp143-pop { from { opacity:0; transform:translateY(8px) scale(.96); } to { opacity:1; transform:none; } }
+        @keyframes fp143-sheet { from { opacity:0; transform:translateY(34px); } to { opacity:1; transform:none; } }
+        @keyframes fp143-fade { from { opacity:0; } to { opacity:1; } }
+        @keyframes fp143-ripple { from { transform:scale(0); opacity:.34; } to { transform:scale(2.6); opacity:0; } }
+        header { background:color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter:blur(16px) saturate(1.35);
+            -webkit-backdrop-filter:blur(16px) saturate(1.35);
+            border-bottom:1px solid color-mix(in srgb, var(--brand) 26%, var(--line)); letter-spacing:2.5px; }
+        .brand-mark { border-radius:38% 62% 55% 45% / 48% 40% 60% 52%; box-shadow:var(--elev-1); }
+        .sub-header { color:var(--brand); }
+        .card,.manager-card,.weather-card,.market-panel {
+            background:linear-gradient(160deg, color-mix(in srgb, var(--surface) 88%, var(--brand) 5%), var(--surface));
+            border:1px solid color-mix(in srgb, var(--brand) 16%, var(--border));
+            border-radius:var(--radius-lg); box-shadow:var(--elev-1);
+            animation:fp143-rise .55s var(--ease-spring) both; }
+        #articles-container .card:nth-child(2) { animation-delay:.04s; }
+        #articles-container .card:nth-child(3) { animation-delay:.08s; }
+        #articles-container .card:nth-child(4) { animation-delay:.12s; }
+        #articles-container .card:nth-child(5) { animation-delay:.16s; }
+        #articles-container .card:nth-child(6) { animation-delay:.20s; }
+        #articles-container .card:nth-child(7) { animation-delay:.24s; }
+        #articles-container .card:nth-child(8) { animation-delay:.28s; }
+        .card-image,.reader-image { border-radius:var(--radius-md); }
+        .hub-greeting { font-size:28px; font-weight:800; letter-spacing:-.3px; line-height:1.15; }
+        #section-title { font-size:var(--text-xl); color:var(--text-bright); text-transform:none; letter-spacing:0; font-weight:800; }
+        .source-tag { color:var(--brand); }
+        .intel-badge { background:color-mix(in srgb, var(--brand) 15%, var(--surface)); border-color:color-mix(in srgb, var(--brand) 32%, var(--border)); color:var(--green-pale); }
+        .chips { background:color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter:blur(14px) saturate(1.3);
+            -webkit-backdrop-filter:blur(14px) saturate(1.3); border-bottom-color:color-mix(in srgb, var(--brand) 20%, var(--border)); }
+        .chip { background:color-mix(in srgb, var(--surface-2) 78%, transparent); color:var(--text-3);
+            border-color:color-mix(in srgb, var(--brand) 18%, var(--border-strong)); padding:8px 16px; font-weight:600;
+            transition:transform .25s var(--ease-spring), background .25s, color .25s, box-shadow .25s; }
+        .chip.active { background:linear-gradient(140deg, var(--green-bright), var(--brand)); color:var(--on-brand);
+            border-color:transparent; box-shadow:0 6px 16px color-mix(in srgb, var(--brand) 38%, transparent); }
+        button,.btn-link { position:relative; overflow:hidden; border-radius:var(--radius-pill);
+            transition:transform .22s var(--ease-spring), background .22s, box-shadow .22s; }
+        button:active,.btn-link:active,.chip:active { transform:scale(.955); }
+        .btn-save { background:linear-gradient(140deg, var(--green-bright), var(--brand)); box-shadow:0 6px 16px color-mix(in srgb, var(--brand) 34%, transparent); }
+        .fp143-ripple { position:absolute; border-radius:50%; pointer-events:none;
+            background:radial-gradient(circle, color-mix(in srgb, var(--brand) 55%, white) 0%, transparent 68%);
+            animation:fp143-ripple .6s var(--ease-out) both; }
+        input,select,textarea { border-radius:var(--radius-sm); }
+        input:focus,select:focus,textarea:focus { outline:2px solid color-mix(in srgb, var(--brand) 65%, transparent); outline-offset:1px; }
+        button:focus-visible,.btn-link:focus-visible,.chip:focus-visible,.nav-item:focus-visible {
+            outline:3px solid color-mix(in srgb, var(--brand) 70%, transparent); outline-offset:2px; }
+        .chat-msg { border-radius:22px; animation:fp143-pop .4s var(--ease-spring) both; box-shadow:var(--elev-1); }
+        .chat-msg.user { background:linear-gradient(140deg, color-mix(in srgb, var(--brand) 42%, var(--surface-2)), color-mix(in srgb, var(--brand) 26%, var(--surface-2))); border-bottom-right-radius:8px; }
+        .chat-msg.assistant { border-bottom-left-radius:8px; }
+        .media-icon { border-radius:38% 62% 55% 45% / 48% 40% 60% 52%; background:linear-gradient(150deg, var(--surface-3), var(--surface-2));
+            box-shadow:var(--elev-1); transition:transform .25s var(--ease-spring); }
+        .media-icon:active { transform:scale(.92); }
+        .ai-card-icon { border-radius:38% 62% 55% 45% / 48% 40% 60% 52%; }
+        .reader-overlay.open,.prompts-overlay.open { animation:fp143-fade .3s var(--ease-out) both; }
+        .reader-overlay.open .reader-sheet,.prompts-overlay.open .prompts-sheet { animation:fp143-sheet .45s var(--ease-spring) both; }
+        .reader-sheet,.prompts-sheet { background:linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, var(--brand) 6%), var(--bg) 240px); }
+        .reader-top,.prompts-top { background:color-mix(in srgb, var(--bg) 84%, transparent); backdrop-filter:blur(14px);
+            -webkit-backdrop-filter:blur(14px); }
+        .ask-modal { border-radius:var(--radius-lg) var(--radius-lg) 0 0; animation:fp143-sheet .45s var(--ease-spring) both; box-shadow:var(--elev-2); }
+        .progress-fill { background:linear-gradient(90deg, var(--brand), var(--green-bright)); transition:width .8s var(--ease-out); }
+        #bottom-nav { left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom, 0px));
+            max-width:580px; margin:0 auto; border:1px solid color-mix(in srgb, var(--brand) 24%, var(--border));
+            border-radius:var(--radius-lg); padding:6px;
+            background:color-mix(in srgb, var(--surface) 82%, transparent);
+            backdrop-filter:blur(18px) saturate(1.4); -webkit-backdrop-filter:blur(18px) saturate(1.4);
+            box-shadow:var(--elev-2); }
+        #fp143-nav-indicator { position:absolute; top:6px; bottom:6px; left:0; width:0; border-radius:24px; z-index:0;
+            background:linear-gradient(140deg, color-mix(in srgb, var(--brand) 34%, var(--surface-2)), color-mix(in srgb, var(--brand) 20%, var(--surface-2)));
+            transition:transform .45s var(--ease-spring), width .45s var(--ease-spring); pointer-events:none; }
+        .nav-item { position:relative; z-index:1; border-radius:24px; padding:7px 0 4px; overflow:hidden;
+            transition:color .3s, transform .3s var(--ease-spring); }
+        .nav-item .nav-icon { transition:transform .4s var(--ease-spring); }
+        .nav-item.active { color:var(--text-bright); font-weight:700; }
+        .nav-item.active .nav-icon { transform:translateY(-2px) scale(1.16); }
+        #kaivor-scroll-top { bottom:calc(96px + env(safe-area-inset-bottom, 0px));
+            background:linear-gradient(140deg, var(--green-bright), var(--brand)); box-shadow:var(--elev-2); }
+        .accent-picker { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0 4px; }
+        .accent-swatch { display:flex; align-items:center; gap:8px; padding:8px 14px 8px 8px; font-weight:600; }
+        .accent-swatch .dot { width:22px; height:22px; border-radius:38% 62% 55% 45% / 48% 40% 60% 52%; flex:0 0 auto; }
+        .accent-swatch[aria-pressed="true"] { border-color:var(--brand); box-shadow:0 0 0 2px color-mix(in srgb, var(--brand) 55%, transparent); color:var(--text-bright); }
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior:auto; }
+            body::before,.card,.manager-card,.weather-card,.market-panel,.chat-msg,.ask-modal,
+            .reader-overlay.open,.prompts-overlay.open,
+            .reader-overlay.open .reader-sheet,.prompts-overlay.open .prompts-sheet { animation:none; }
+            .chip,button,.btn-link,.nav-item,.nav-item .nav-icon,.media-icon,#fp143-nav-indicator,.progress-fill { transition:none; }
+            button:active,.btn-link:active,.chip:active,.media-icon:active { transform:none; }
+            .fp143-ripple { display:none; }
+        }
 </style>
 </head>
 <body>
@@ -2235,7 +2368,8 @@ function showSettings(element){
     document.getElementById('section-title').textContent = 'Settings';
     document.getElementById('status').textContent = 'News sources, API keys and your relevance profile.';
     const container=document.getElementById('articles-container');
-    container.innerHTML=`<div class="card" data-category="Settings"><h3>📰 News sources</h3><p class="evidence-note">Add a feed of your own, or check the ones Kaivor already follows.</p><div class="settings-label">Custom RSS source</div><input type="text" id="feed-name" class="manager-input" placeholder="Feed Name / Category (e.g. World, Tech)"><input type="text" id="feed-url" class="manager-input" placeholder="RSS URL or publication name (e.g. The Athletic)..."><button onclick="addCustomFeed()">Add Source</button><details class="settings-feeds"><summary id="settings-feeds-summary">Your feeds — loading…</summary><div id="settings-feeds-list" class="settings-list"></div></details><h3>🔑 API keys</h3><div class="api-key-row"><input type="password" id="openrouter-key-input" class="manager-input" placeholder="OpenRouter API Key..."><button onclick="saveApiKey('openrouter')" class="btn-save">Save OpenRouter Key</button></div><div class="api-key-row"><input type="password" id="openai-key-input" class="manager-input" placeholder="OpenAI API Key..."><button onclick="saveApiKey('openai')" class="btn-save">Save OpenAI Key</button></div><div class="api-key-row"><input type="password" id="guardian-key-input" class="manager-input" placeholder="Guardian API Key..."><button onclick="saveApiKey('guardian')" class="btn-save">Save Guardian Key</button></div><div class="api-key-row"><input type="password" id="brave-key-input" class="manager-input" placeholder="Brave Search API Key..."><button onclick="saveApiKey('brave')" class="btn-save">Save Brave Key</button></div><div class="api-key-row"><input type="password" id="newsdata-key-input" class="manager-input" placeholder="NewsData.io API Key..."><button onclick="saveApiKey('newsdata')" class="btn-save">Save NewsData.io Key</button></div><div style="font-size:var(--text-sm);color:#9ca3af;margin-top:6px;">Saving keys and sources needs the app unlocked — unlock via the 📚 Reading tab (same PIN).</div></div><div class="card" data-category="Settings"><h3>🎯 Personal relevance</h3><p class="evidence-note">Choose how strongly each news category matters to you. Add keywords that should increase relevance.</p><div id="settings-relevance">Loading your relevance profile…</div></div><div class="card" data-category="Settings"><h3>ℹ️ About Kaivor</h3><div id="settings-about">Loading…</div></div>`;
+    container.innerHTML=`<div class="card" data-category="Settings"><h3>🎨 Appearance</h3><p class="evidence-note">Accent colour for the whole app. Sage is the standard; LFC red is there for matchdays. The header glow also shifts with the time of day and the weather.</p><div id="settings-appearance"></div></div><div class="card" data-category="Settings"><h3>📰 News sources</h3><p class="evidence-note">Add a feed of your own, or check the ones Kaivor already follows.</p><div class="settings-label">Custom RSS source</div><input type="text" id="feed-name" class="manager-input" placeholder="Feed Name / Category (e.g. World, Tech)"><input type="text" id="feed-url" class="manager-input" placeholder="RSS URL or publication name (e.g. The Athletic)..."><button onclick="addCustomFeed()">Add Source</button><details class="settings-feeds"><summary id="settings-feeds-summary">Your feeds — loading…</summary><div id="settings-feeds-list" class="settings-list"></div></details><h3>🔑 API keys</h3><div class="api-key-row"><input type="password" id="openrouter-key-input" class="manager-input" placeholder="OpenRouter API Key..."><button onclick="saveApiKey('openrouter')" class="btn-save">Save OpenRouter Key</button></div><div class="api-key-row"><input type="password" id="openai-key-input" class="manager-input" placeholder="OpenAI API Key..."><button onclick="saveApiKey('openai')" class="btn-save">Save OpenAI Key</button></div><div class="api-key-row"><input type="password" id="guardian-key-input" class="manager-input" placeholder="Guardian API Key..."><button onclick="saveApiKey('guardian')" class="btn-save">Save Guardian Key</button></div><div class="api-key-row"><input type="password" id="brave-key-input" class="manager-input" placeholder="Brave Search API Key..."><button onclick="saveApiKey('brave')" class="btn-save">Save Brave Key</button></div><div class="api-key-row"><input type="password" id="newsdata-key-input" class="manager-input" placeholder="NewsData.io API Key..."><button onclick="saveApiKey('newsdata')" class="btn-save">Save NewsData.io Key</button></div><div style="font-size:var(--text-sm);color:#9ca3af;margin-top:6px;">Saving keys and sources needs the app unlocked — unlock via the 📚 Reading tab (same PIN).</div></div><div class="card" data-category="Settings"><h3>🎯 Personal relevance</h3><p class="evidence-note">Choose how strongly each news category matters to you. Add keywords that should increase relevance.</p><div id="settings-relevance">Loading your relevance profile…</div></div><div class="card" data-category="Settings"><h3>ℹ️ About Kaivor</h3><div id="settings-about">Loading…</div></div>`;
+    renderAccentPicker();
     loadSettingsFeeds();
     loadSettingsRelevance();
     loadSettingsAbout();
@@ -5104,6 +5238,124 @@ document.addEventListener('DOMContentLoaded',()=>{
     else if (initialHash === '#settings') { showSettings(document.getElementById('settings-btn')); }
     else if (initialHash === '#markets') { showMarkets(); }
 });
+
+/* FP143: Material refresh behaviour — accent themes (persisted),
+   time-of-day and weather header tint, ripple presses, haptic ticks
+   and the sliding bottom-nav indicator. All progressive: every
+   feature no-ops where the browser lacks support, and nothing here
+   touches data flow, the Reading PIN or app deep links. */
+(function () {
+    var ACCENTS = ['sage', 'lfc', 'amber', 'violet'];
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function storedAccent() {
+        try {
+            var value = window.localStorage.getItem('kaivor-accent');
+            return ACCENTS.indexOf(value) >= 0 ? value : 'sage';
+        } catch (e) { return 'sage'; }
+    }
+    function applyAccent(name) {
+        if (ACCENTS.indexOf(name) < 0) name = 'sage';
+        document.documentElement.setAttribute('data-accent', name);
+        document.querySelectorAll('.accent-swatch').forEach(function (btn) {
+            btn.setAttribute('aria-pressed', btn.getAttribute('data-accent-choice') === name ? 'true' : 'false');
+        });
+        return name;
+    }
+    window.kaivorSetAccent = function (name) {
+        name = applyAccent(name);
+        try { window.localStorage.setItem('kaivor-accent', name); } catch (e) {}
+        if (navigator.vibrate) navigator.vibrate(8);
+    };
+    window.renderAccentPicker = function () {
+        var slot = document.getElementById('settings-appearance');
+        if (!slot) return;
+        var current = storedAccent();
+        var choices = [
+            ['sage', 'Sage', '#8fa98f'],
+            ['lfc', 'LFC red', '#e05252'],
+            ['amber', 'Amber', '#e8b04b'],
+            ['violet', 'Violet', '#a78bfa']
+        ];
+        slot.innerHTML = '<div class="accent-picker" role="group" aria-label="Accent colour">' +
+            choices.map(function (c) {
+                return '<button type="button" class="accent-swatch" data-accent-choice="' + c[0] +
+                    '" aria-pressed="' + (c[0] === current ? 'true' : 'false') +
+                    '" onclick="kaivorSetAccent(\'' + c[0] + '\')">' +
+                    '<span class="dot" style="background:' + c[2] + '"></span>' + c[1] + '</button>';
+            }).join('') + '</div>';
+    };
+    function applyDaypart() {
+        var hour = new Date().getHours();
+        var part = hour >= 5 && hour < 9 ? 'dawn'
+            : hour >= 9 && hour < 17 ? 'day'
+            : hour >= 17 && hour < 21 ? 'dusk' : 'night';
+        document.documentElement.setAttribute('data-daypart', part);
+    }
+    function applyWeatherTint() {
+        var strip = document.getElementById('weather-strip');
+        if (!strip) return;
+        var text = (strip.textContent || '').toLowerCase();
+        var kind = '';
+        if (/thunder|storm/.test(text)) kind = 'rain';
+        else if (/rain|drizzle|shower/.test(text)) kind = 'rain';
+        else if (/snow|frost|ice|freez/.test(text)) kind = 'frost';
+        else if (/sun|clear|bright/.test(text)) kind = 'sun';
+        if (kind) document.documentElement.setAttribute('data-weather', kind);
+        else document.documentElement.removeAttribute('data-weather');
+    }
+    function moveNavIndicator() {
+        var nav = document.getElementById('bottom-nav');
+        if (!nav) return;
+        var indicator = document.getElementById('fp143-nav-indicator');
+        if (!indicator) {
+            indicator = document.createElement('span');
+            indicator.id = 'fp143-nav-indicator';
+            indicator.setAttribute('aria-hidden', 'true');
+            nav.insertBefore(indicator, nav.firstChild);
+        }
+        var active = nav.querySelector('.nav-item.active');
+        if (!active) { indicator.style.width = '0'; return; }
+        indicator.style.width = active.offsetWidth + 'px';
+        indicator.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+    }
+    function ripple(event) {
+        if (reduced) return;
+        var target = event.target.closest('button,.btn-link,.chip,.nav-item');
+        if (!target || target.disabled) return;
+        var rect = target.getBoundingClientRect();
+        var size = Math.max(rect.width, rect.height);
+        var span = document.createElement('span');
+        span.className = 'fp143-ripple';
+        span.style.width = span.style.height = size + 'px';
+        span.style.left = (event.clientX - rect.left - size / 2) + 'px';
+        span.style.top = (event.clientY - rect.top - size / 2) + 'px';
+        target.appendChild(span);
+        window.setTimeout(function () { span.remove(); }, 650);
+    }
+    function init() {
+        applyAccent(storedAccent());
+        applyDaypart();
+        applyWeatherTint();
+        moveNavIndicator();
+        var strip = document.getElementById('weather-strip');
+        if (strip && window.MutationObserver) {
+            new MutationObserver(applyWeatherTint).observe(strip, {childList: true, subtree: true, characterData: true});
+        }
+        var nav = document.getElementById('bottom-nav');
+        if (nav && window.MutationObserver) {
+            new MutationObserver(moveNavIndicator).observe(nav, {attributes: true, subtree: true, attributeFilter: ['class']});
+        }
+        window.addEventListener('resize', moveNavIndicator);
+        document.addEventListener('pointerdown', ripple, {passive: true});
+        document.addEventListener('click', function (event) {
+            if (event.target.closest('.nav-item,.chip') && navigator.vibrate) navigator.vibrate(8);
+            window.setTimeout(moveNavIndicator, 60);
+        }, {passive: true});
+        window.setInterval(applyDaypart, 15 * 60 * 1000);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();
 </script>
 <!-- FP100: the printable RAMS document is built here at print time. -->
 <div id="rams-print-doc"></div>

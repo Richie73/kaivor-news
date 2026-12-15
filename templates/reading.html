@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b0b0b">
+<meta name="theme-color" content="#0a0f0b">
 <title>Kaivor Reading</title>
 <style>
 :root{color-scheme:dark;--bg:#0b0b0b;--panel:#161618;--panel2:#1f1f23;--line:#26262a;--muted:#9ca3af;--text:#f3f4f6;--accent:#3aa76d;--brand:#3aa76d;--on-brand:#071207;--warn:#fbbf24;--radius-sm:8px;--radius-md:12px;--radius-pill:999px;--text-xs:10px;--text-sm:11px;--text-base:12px;--text-md:13px;--text-lg:14px;--text-xl:16px;--text-2xl:20px;--text-display:26px;--leading-none:1;--leading-snug:1.4;--leading-normal:1.5;--leading-relaxed:1.6;--space-xs:4px;--space-sm:8px;--space-md:12px;--space-lg:16px}
@@ -47,6 +47,42 @@ textarea{min-height:76px;resize:vertical}.full{grid-column:1/-1}
 .nav-item .nav-icon{font-size:var(--text-2xl);line-height:var(--leading-none)}
 .nav-item.active{color:var(--brand)}
 @media(max-width:720px){.layout{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid{grid-template-columns:1fr}.full{grid-column:auto}header{align-items:flex-start}.book-actions{grid-template-columns:1fr 1fr}}
+
+/* FP143: Material refresh, matching the news page — tonal forest
+   surfaces, sage accent (themeable), pill navigation, soft
+   elevation and springy entrances. CSS only; PIN flow untouched. */
+:root{--bg:#0a0f0b;--panel:#151c16;--panel2:#1d261e;--line:#2a362c;--muted:#9db09d;--text:#eef4ee;--accent:#8fa98f;--brand:#8fa98f;--on-brand:#0b100c;--radius-sm:14px;--radius-md:20px;--radius-lg:28px;--glow-a:rgba(143,169,143,.30);--glow-b:rgba(143,169,143,.14);--ease-spring:cubic-bezier(.2,.9,.25,1.25)}
+html[data-accent="lfc"]{--accent:#e05252;--brand:#e05252;--glow-a:rgba(224,82,82,.28);--glow-b:rgba(224,82,82,.13)}
+html[data-accent="amber"]{--accent:#e8b04b;--brand:#e8b04b;--glow-a:rgba(232,176,75,.28);--glow-b:rgba(232,176,75,.13)}
+html[data-accent="violet"]{--accent:#a78bfa;--brand:#a78bfa;--glow-a:rgba(167,139,250,.28);--glow-b:rgba(167,139,250,.13)}
+html[data-daypart="dawn"]{--glow-a:rgba(232,150,90,.30);--glow-b:rgba(190,110,140,.16)}
+html[data-daypart="dusk"]{--glow-a:rgba(230,120,70,.28);--glow-b:rgba(140,100,190,.18)}
+html[data-daypart="night"]{--glow-a:rgba(70,110,160,.22)}
+body::before{content:"";position:fixed;inset:-18% -25% auto;height:420px;z-index:-1;pointer-events:none;background:radial-gradient(circle at 22% 18%,var(--glow-a),transparent 62%),radial-gradient(circle at 86% 4%,var(--glow-b),transparent 58%);animation:fp143-drift 11s ease-in-out infinite alternate}
+@keyframes fp143-drift{from{transform:translateY(0) scale(1)}to{transform:translateY(20px) scale(1.07)}}
+@keyframes fp143-rise{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+header{background:rgba(10,15,11,.82);border-bottom:1px solid color-mix(in srgb,var(--accent) 26%,var(--line))}
+.brand-mark{border-radius:38% 62% 55% 45%/48% 40% 60% 52%}
+main{padding-bottom:112px}
+.panel,.book-card,.metric,.locked-card{background:linear-gradient(160deg,color-mix(in srgb,var(--panel) 88%,var(--accent) 5%),var(--panel));border:1px solid color-mix(in srgb,var(--accent) 16%,var(--line));border-radius:var(--radius-lg);box-shadow:0 6px 18px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.05);animation:fp143-rise .55s var(--ease-spring) both}
+.stack>*:nth-child(2){animation-delay:.05s}.stack>*:nth-child(3){animation-delay:.1s}.stack>*:nth-child(4){animation-delay:.15s}
+.shelf-book,.search-result{border-radius:var(--radius-md);animation:fp143-rise .5s var(--ease-spring) both}
+.shelf-book img,.search-result img{border-radius:var(--radius-sm)}
+button,.button{position:relative;overflow:hidden;border-radius:var(--radius-pill);transition:transform .22s var(--ease-spring),background .22s,box-shadow .22s}
+button:active,.button:active{transform:scale(.955)}
+button.primary{background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 78%,white),var(--accent));box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 34%,transparent)}
+input,select,textarea{border-radius:var(--radius-sm)}
+input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:1px}
+button:focus-visible,.button:focus-visible,.nav-item:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px}
+.progress-fill{background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 70%,white));transition:width .8s cubic-bezier(.2,.7,.2,1)}
+.note{border-radius:0 var(--radius-sm) var(--radius-sm) 0}
+.empty{border-radius:var(--radius-md)}
+#bottom-nav{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:580px;margin:0 auto;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line));border-radius:var(--radius-lg);padding:6px;background:color-mix(in srgb,var(--panel) 82%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 14px 34px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.06)}
+.nav-item{border-radius:24px;padding:7px 0 4px;transition:color .3s,transform .3s var(--ease-spring)}
+.nav-item .nav-icon{transition:transform .4s var(--ease-spring)}
+.nav-item.active{color:var(--text);font-weight:700;background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 34%,var(--panel2)),color-mix(in srgb,var(--accent) 20%,var(--panel2)))}
+.nav-item.active .nav-icon{transform:translateY(-2px) scale(1.16)}
+@media (prefers-reduced-motion:reduce){body::before,.panel,.book-card,.metric,.locked-card,.shelf-book,.search-result{animation:none}button,.button,.nav-item,.nav-item .nav-icon,.progress-fill{transition:none}button:active,.button:active{transform:none}}
 </style>
 </head>
 <body>
@@ -553,5 +589,26 @@ loadDashboard().catch(error=>showMessage(error.message,true));
   <a class="nav-item" data-nav="saved" href="/#saved"><span class="nav-icon">★</span><span>Saved</span></a>
   <span class="nav-item active" data-nav="reading"><span class="nav-icon">📚</span><span>Reading</span></span>
 </nav>
+
+<script>
+/* FP143: apply the accent theme chosen on the news page (Settings →
+   Appearance) and the time-of-day tint, so Reading matches. */
+(function () {
+    var accents = ['sage', 'lfc', 'amber', 'violet'];
+    var accent = 'sage';
+    try {
+        var stored = window.localStorage.getItem('kaivor-accent');
+        if (accents.indexOf(stored) >= 0) accent = stored;
+    } catch (e) {}
+    document.documentElement.setAttribute('data-accent', accent);
+    var hour = new Date().getHours();
+    document.documentElement.setAttribute('data-daypart',
+        hour >= 5 && hour < 9 ? 'dawn' : hour >= 9 && hour < 17 ? 'day'
+        : hour >= 17 && hour < 21 ? 'dusk' : 'night');
+    document.addEventListener('click', function (event) {
+        if (event.target.closest('.nav-item') && navigator.vibrate) navigator.vibrate(8);
+    }, {passive: true});
+})();
+</script>
 </body>
 </html>

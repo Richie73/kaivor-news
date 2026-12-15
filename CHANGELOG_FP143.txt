@@ -1,0 +1,70 @@
+FP143 — Material refresh (15 Dec 2026)
+
+What Richie asked for
+- Make Kaivor more fun and dynamic to use, with animations and a
+  Material look. He saw a mockup in chat (sage accent, floating
+  pill navigation, gradient glow, springy cards) and approved
+  "Build the full Material refresh".
+
+How it works
+- Plain CSS/JS layered into the existing templates — no external
+  libraries, no web fonts, no backend/API changes. The FP090
+  design tokens are redefined by an FP143 layer at the end of
+  each stylesheet; no element IDs, data flow, Reading PIN
+  behaviour, in-app reader or app deep links change.
+- Look: Material 3 Expressive shapes adapted to Richie's dark
+  misty-forest palette — tonal green-black surfaces, muted sage
+  accent (#8fa98f, from his wallpaper), larger radii (cards
+  28px, inputs 14px), soft elevation shadows with inset
+  highlights, glassy sticky header/category rail, gradient-mesh
+  header glow, expressive blob shapes on the brand mark, media
+  icons and accent swatches, larger Hub greeting.
+- Motion: staggered springy card/article entrances
+  (transform/opacity only), floating pill bottom navigation
+  with a sliding indicator, ripple presses and button squash,
+  reader/prompts sheet slide-up, chat bubble pop, animated
+  progress fills; skeleton shimmer retained. All new animation
+  is disabled under prefers-reduced-motion.
+- Dynamic: accent theme picker in Settings → Appearance
+  (Sage / LFC red / Amber / Violet), persisted in localStorage
+  (kaivor-accent) and applied on both the news and Reading
+  pages; header glow shifts with time of day (dawn/day/dusk/
+  night) and with the weather strip text (rain/sun/frost);
+  tiny haptic tick (navigator.vibrate) on tab/category taps
+  where supported.
+- Deliberately skipped: View Transitions API tab morphs and
+  automatic LFC-matchday red — tab switching is hand-rolled
+  across many views and fixture detection from the scores strip
+  is not reliable enough; the manual LFC red theme covers
+  matchdays. No snackbar rebuild (existing feedback untouched).
+
+Files
+- templates/index.html: FP143 CSS layer, Settings → Appearance
+  card, FP143 JS (accent/daypart/weather/ripple/haptics/nav
+  indicator), theme-color updated.
+- templates/reading.html: matching FP143 CSS layer + small
+  script applying the stored accent and daypart.
+- tests/test_material_refresh_fp143.py: 9 new tests.
+- tests/test_one_green_fp117.py: allowed-greens set extended
+  with the FP143 sage/tonal palette (base leaf-green tokens
+  unchanged).
+
+Verification
+- New FP143 tests: 9 passed. Relevant set (FP143 + design
+  system FP090 + one-green FP117 + softer green FP120 + bottom
+  nav FP084 + Hardcover FP142): 44 passed, 2 failed — both
+  failures pre-existing on the unmodified base templates
+  (test_card_radii_converged: old .media-icon 14px radius;
+  test_rail_holds_news_categories_only: rail now has 12 chips,
+  test expects 10), verified by re-running them against the
+  pre-FP143 templates. Wider set (splash FP083, price tracker
+  FP140, stock bounds FP141, prompts FP139, hub FP101/FP103,
+  chat hub FP077): 80 passed, 1 pre-existing failure
+  (test_hub_reuses_weather_stories_and_ticker selector drift,
+  absent from base templates too).
+- Local render smoke test (Flask test client): / 200 with FP143
+  markers, /reading 200 with FP143 markers, /api/health 200.
+- FP143 JS syntax-checked with node --check.
+
+Live results
+- To be filled in after push and Cloud Run deploy.

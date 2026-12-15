@@ -6,7 +6,10 @@ Richie picked the leaf green as the most polished of three
 softer options). Dark surfaces and muted text are near-black
 green tints, kept from FP117: at that darkness the hue shift
 from the old 120-degree tints is imperceptible, so they were
-not re-tinted. The old emerald/teal greens (#10b981, #34d399,
+not re-tinted. FP143 (Material refresh) layers a sage accent
+(#8fa98f, from Richie's forest wallpaper) and tonal green-black
+surfaces over the leaf-green base tokens; those FP143 greens are
+in the allowed set below. The old emerald/teal greens (#10b981, #34d399,
 #22c55e, #a7f3d0 and the rest) are gone, and so is #35FA33.
 """
 
@@ -41,6 +44,11 @@ ALLOWED_GREENS = {
     "#a8bfa8",
     "#9db29d",
     "#b3c6b3",
+    # FP143 Material refresh: sage accent + tonal forest surfaces.
+    "#8fa98f", "#a9c4a9", "#c9dbc9", "#0a0f0b", "#0b100c",
+    "#151c16", "#1d261e", "#223028", "#28332a", "#2a362c",
+    "#36443a", "#46564a", "#71806f", "#9db09d", "#c3d0c3",
+    "#dfe8df", "#eef4ee",
 }
 
 OLD_GREENS = (
