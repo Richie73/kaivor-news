@@ -92,4 +92,10 @@ shopping x2. JS node --check clean (both templates + service
 worker). Local smoke: health/home/reading/SW/push-config 200,
 subscribe + alerts 401 unauthenticated, FP149 markers present.
 
-Live verification: pending deploy.
+Live verification: commit b5cb5b4 pushed and read back; Cloud Run
+revision kaivor-news-00023-k9x serving 100% (image b5cb5b4,
+--image deploy plus --update-secrets for the two VAPID secrets,
+existing config preserved). /api/health 200, homepage 200 with
+FP149 markers, /reading 200, /service-worker.js 200 with
+Service-Worker-Allowed: / and no-cache, /api/push/config reports
+configured:true, subscribe/alerts/alerts-check 401 unauthenticated.
