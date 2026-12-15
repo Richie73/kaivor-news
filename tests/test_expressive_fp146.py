@@ -55,9 +55,10 @@ def test_inline_svg_icons_no_icon_font():
     assert "fp146-icon" in html and "ICONS" in html
     assert "fonts.googleapis" not in html
     assert "material-symbols" not in html.lower()
-    # Nav icons are swapped to SVG at runtime; emoji remain only as
-    # no-JS fallback in the static markup.
-    assert "NAV_ICONS" in html and "CHIP_ICONS" in html and "HUB_ICONS" in html
+    # FP147: bottom-nav icons reverted to pre-FP146 emoji glyphs at
+    # Richie's request; SVG icons remain for chips/Hub/buttons.
+    assert "NAV_ICONS" not in html
+    assert "CHIP_ICONS" in html and "HUB_ICONS" in html
     assert "fp146-icon" in reading()
 
 

@@ -783,12 +783,8 @@ loadDashboard().catch(error=>showMessage(error.message,true));
         saved: 'M12 2l2.9 6.26L21.5 9.3l-4.75 4.4 1.2 6.55L12 17l-5.95 3.25 1.2-6.55L2.5 9.3l6.6-1.04z',
         reading: 'M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 2v14h10V5z'
     };
-    document.querySelectorAll('#bottom-nav .nav-item').forEach(function (item) {
-        var slot = item.querySelector('.nav-icon');
-        var d = ICONS[item.getAttribute('data-nav')];
-        if (slot && d) slot.innerHTML = '<svg class="fp146-icon" viewBox="0 0 24 24" ' +
-            'aria-hidden="true"><path d="' + d + '" fill="currentColor"/></svg>';
-    });
+    /* FP147: bottom-nav icons reverted to pre-FP146 emoji glyphs
+       (🌅 📰 🌤️ 💬 ★ 📚) to match the home page, at Richie's request. */
 
     function enhanceEmpties() {
         document.querySelectorAll('.empty').forEach(function (el) {

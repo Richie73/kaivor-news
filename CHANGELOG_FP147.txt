@@ -1,0 +1,23 @@
+FP147 — bottom-nav icons back to pre-FP146 glyphs
+==================================================
+Date: 15 December 2026
+Richie asked: "can you change the icons at the bottom of the home
+page on Kaivor to what they were previously".
+
+Change: FP146 swapped the bottom navigation icons for inline SVG
+at runtime. FP147 removes only that swap, in templates/index.html
+and (for consistency) templates/reading.html, so the nav shows the
+previous emoji glyphs again: Hub 🌅, News 📰, Weather 🌤️, Chat 💬,
+Saved ★, Reading 📚 — verified against the pre-FP146 file
+(0e6698d) on GitHub, not guessed.
+
+Everything else from FP146 stays: shape-morphing nav selected
+state, labels, aria, 44px targets, FAB, search, carousel, and SVG
+icons in the category rail, Hub headings, Settings and buttons.
+
+Tests: new tests/test_nav_icons_fp147.py (3) + FP146 (7, one
+assertion updated for the revert) + FP145 (9 of 10; the sleep-route
+test needs feedparser, absent on this VM — environment, unrelated).
+JS syntax checked with node --check.
+
+Live verification: (filled in after deploy)

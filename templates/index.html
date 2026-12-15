@@ -7306,9 +7306,10 @@ document.addEventListener('DOMContentLoaded',()=>{
             })
             .catch(function () { /* no data, no matchday claim */ });
     }
-    /* ---------- Icons: nav, chips, Hub headings, buttons ---------- */
-    var NAV_ICONS = {hub: 'hub', news: 'news', weather: 'weather', chat: 'chat',
-        saved: 'saved', reading: 'reading'};
+    /* ---------- Icons: chips, Hub headings, buttons ----------
+       FP147: bottom-nav icons reverted to their pre-FP146 emoji glyphs
+       (🌅 📰 🌤️ 💬 ★ 📚 in the static markup) at Richie's request;
+       SVG icons stay everywhere else. */
     var CHIP_ICONS = {'Top Stories': 'news', 'World': 'globe', 'Technology': 'chip',
         'Android': 'android', 'Deals': 'deals', 'Media': 'media', 'Culture': 'culture',
         'Business': 'business', 'Science': 'science', 'UK': 'uk', 'Sport': 'sport',
@@ -7322,11 +7323,6 @@ document.addEventListener('DOMContentLoaded',()=>{
         [/Warnings/, 'warn']
     ];
     function applyIcons() {
-        document.querySelectorAll('#bottom-nav .nav-item').forEach(function (item) {
-            var slot = item.querySelector('.nav-icon');
-            var name = NAV_ICONS[item.getAttribute('data-nav')];
-            if (slot && name && !slot.querySelector('.fp146-icon')) slot.innerHTML = icon(name);
-        });
         document.querySelectorAll('.chips .chip').forEach(function (chip) {
             if (chip.querySelector('.fp146-icon')) return;
             var label = chip.textContent.replace(/[^\p{L}\s]/gu, '').trim();
