@@ -66,5 +66,13 @@ Verification
   markers, /reading 200 with FP143 markers, /api/health 200.
 - FP143 JS syntax-checked with node --check.
 
-Live results
-- To be filled in after push and Cloud Run deploy.
+Live results (15 Dec 2026)
+- Commit a072cba pushed and verified back from GitHub as the
+  new main HEAD.
+- Cloud Run revision kaivor-news-00017-dc4 serving 100% at
+  https://kaivor-news-394400160142.europe-west2.run.app
+  (image tagged a072cba, deployed --image only).
+- Live checks: /api/health 200; homepage 200 containing the
+  FP143 layer, accent picker and nav indicator markers;
+  /reading 200 containing the FP143 layer and stored-accent
+  script. Tap test on Richie's phone still to do.
