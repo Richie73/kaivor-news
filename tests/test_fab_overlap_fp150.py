@@ -39,16 +39,17 @@ def test_back_to_top_stacks_above_fab_mobile():
     top_bottom = bottom_px(fp150_block(html), "#kaivor-scroll-top")
     # Clear gap of at least 10px between FAB top and back-to-top.
     assert top_bottom >= fab_bottom + fab_size + 10
-    # Centre-aligned with the FAB: right 16 + (60-46)/2 = 23.
-    assert "right:23px" in fp150_block(html)
+    # Centre-aligned with the FAB: right 16 + (54-46)/2 = 20
+    # (FAB shrank 60 -> 54px in FP152 declutter round 2).
+    assert "right:20px" in fp150_block(html)
 
 
 def test_back_to_top_stacks_above_fab_tablet():
     block = fp150_block(index())
     tablet = block.split("@media (min-width:840px)")[1]
-    # Tablet FAB bottom:26px + 60px + 12px gap = 98px.
-    assert bottom_px(tablet, "#kaivor-scroll-top") >= 26 + 60 + 10
-    assert "right:33px" in tablet
+    # Tablet FAB bottom:26px + 54px + 12px gap = 92px (FP152).
+    assert bottom_px(tablet, "#kaivor-scroll-top") >= 26 + 54 + 10
+    assert "right:30px" in tablet
 
 
 def test_back_to_top_hides_while_fab_menu_open():
@@ -71,9 +72,9 @@ def test_left_handed_fab_keeps_back_to_top_visible():
 
 def test_targets_and_nav_glyphs_preserved():
     html = index()
-    # Back-to-top stays a 46px target, FAB 60px.
+    # Back-to-top stays a 46px target, FAB 54px (FP152).
     assert re.search(r"#kaivor-scroll-top \{[^}]*width: 46px", html)
-    assert "#fp146-fab { width:60px; height:60px" in html
+    assert "#fp146-fab { width:54px; height:54px" in html
     # FP147 nav glyphs unchanged.
     assert re.findall(r'class="nav-icon">([^<]+)<', html) == \
         ["🌅", "📰", "🌤️", "💬", "★", "📚"]

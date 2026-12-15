@@ -1,0 +1,53 @@
+FP152 — Declutter round 2 (15 Dec 2026)
+
+Richie's 21:29 screenshot was better after FP151 but still
+cluttered: everything was big — header, live pill, search bar,
+populated Market Watch, category chips, Top Stories heading +
+refresh split, huge carousel, then a TOP STORY card duplicating
+the carousel, FAB, nav. Braver demotion; nothing removed
+functionally.
+
+- Market Watch off the news/home top entirely: the panel is
+  moved into the Hub as a tile after the Markets card (Hub
+  customise order/hide covers it), CSS only ever paints it
+  inside the Hub, and it still hides while it has no live
+  values. Markets refresh stays on the refresh icon buttons,
+  the FAB and the Hub.
+- Search is a header icon button (44px, aria-label,
+  aria-expanded) that expands to the FP146 search bar on tap
+  with autofocus; Esc/outside collapses. No permanent bar.
+  The FAB Search action expands it first. Behaviour/results
+  unchanged.
+- Live pill slims to a thin strip (6px padding, 13.5px,
+  40px min-height); priority/expand logic unchanged.
+- Big category heading removed on news views (the selected
+  chip already labels it; Hub/Saved/Chat/Settings keep their
+  headings). Refresh split becomes compact 44px icon buttons
+  (news/markets glyphs, aria-labels + tooltips, sr-only words).
+- Carousel hero height cut ~35% (196px -> 128px, headline
+  21px -> 18px), dots/arrows compact and kept clear of the
+  FAB zone. Carousel stories leave the list below (no TOP
+  STORY card repeating slide one) and hero marking is
+  suppressed while the carousel shows; hiding clears on every
+  refresh so category/deals/Hub switches restore the list.
+- Category chips shrink (12.5px, tighter padding, 44px
+  targets kept) and the FAB goes 60px -> 54px, with FP150
+  back-to-top stack geometry updated to match (mobile
+  170px/right:20px, tablet 92px/right:30px).
+
+Chrome estimate (CSS px, default text): above the carousel
+~382px populated before -> ~210px after (header ~56 + slim
+live strip ~42 + chips ~54 + slim refresh row ~50; search and
+Market Watch now zero). Including the carousel before the
+first list story: ~622px -> ~388px. Four layers above the
+stories: header, slim live strip, categories, stories.
+
+Tests: new tests/test_declutter2_fp152.py (6) + FP151/FP150/
+FP149 = 33 passed. FP143-148 + FP117/refresh suites: 56
+passed, 7 pre-existing failures (FP111 single-refresh drift
+x6, FP095 refresh markup drift x1 — both predate FP152).
+FP150 geometry test updated for the 54px FAB. JS node --check
+clean; local smoke /, /reading, /api/health 200 with FP152
+markers.
+
+Live verification: pending deploy.

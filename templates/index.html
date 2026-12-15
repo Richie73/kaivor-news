@@ -1112,13 +1112,13 @@
         #fp146-fab-wrap { position:fixed; right:16px; z-index:1150;
             bottom:calc(104px + env(safe-area-inset-bottom,0px));
             display:flex; flex-direction:column; align-items:flex-end; gap:10px; }
-        #fp146-fab { width:60px; height:60px; border:0; padding:0; display:grid; place-items:center;
+        #fp146-fab { width:54px; height:54px; border:0; padding:0; display:grid; place-items:center;
             border-radius:20px; color:var(--on-brand);
             background:linear-gradient(145deg, var(--green-bright), var(--brand));
             box-shadow:var(--elev-3);
             transition:transform var(--dur-long) var(--ease-expressive),
                        border-radius var(--dur-long) var(--ease-expressive); }
-        #fp146-fab .fp146-icon { width:28px; height:28px; margin:0;
+        #fp146-fab .fp146-icon { width:25px; height:25px; margin:0;
             transition:transform var(--dur-long) var(--ease-expressive); }
         #fp146-fab-wrap.open #fp146-fab { border-radius:50%; }
         #fp146-fab-wrap.open #fp146-fab .fp146-icon { transform:rotate(135deg); }
@@ -1392,18 +1392,18 @@
         html[data-fab-side="left"] #fp146-fab-wrap { right:auto !important;
             left:calc(16px + env(safe-area-inset-left, 0px)) !important; align-items:flex-start !important; }
         /* FP150: FAB / back-to-top overlap fix. The FAB sits at
-           bottom:104px and is 60px tall (104-164px); back-to-top
-           was at bottom:96px, 46px tall (96-142px), same right
-           edge, so the two pale circles stacked on one spot.
-           Back-to-top now stacks above the FAB with a 12px gap
-           (104 + 60 + 12 = 176px), centre-aligned with it
-           (right:16px + (60-46)/2 = 23px). While the FAB menu is
+           bottom:104px (54px tall since FP152, 104-158px);
+           back-to-top was at bottom:96px, 46px tall (96-142px),
+           same right edge, so the two pale circles stacked on
+           one spot. Back-to-top now stacks above the FAB with a
+           12px gap (104 + 54 + 12 = 170px), centre-aligned with
+           it (right:16px + (54-46)/2 = 20px). While the FAB menu is
            open its fan-out actions occupy that space, so
            back-to-top fades out until the menu closes — except
            in left-handed mode, where the FAB is on the opposite
            side and both stay usable. */
-        #kaivor-scroll-top { right:23px;
-            bottom:calc(176px + env(safe-area-inset-bottom, 0px));
+        #kaivor-scroll-top { right:20px;
+            bottom:calc(170px + env(safe-area-inset-bottom, 0px));
             transition:opacity .25s var(--ease-out),
                        transform .25s var(--ease-out),
                        visibility .25s; }
@@ -1414,11 +1414,11 @@
             opacity:1; visibility:visible; pointer-events:auto;
             transform:none; }
         @media (min-width:840px) {
-            /* Tablet: FAB bottom:26px, 60px tall (26-86px), so
-               back-to-top stacks at 26 + 60 + 12 = 98px,
-               centre-aligned at right:26px + 7px = 33px. */
-            #kaivor-scroll-top { right:33px;
-                bottom:calc(98px + env(safe-area-inset-bottom, 0px)); }
+            /* Tablet: FAB bottom:26px, 54px tall (26-80px), so
+               back-to-top stacks at 26 + 54 + 12 = 92px,
+               centre-aligned at right:26px + 4px = 30px. */
+            #kaivor-scroll-top { right:30px;
+                bottom:calc(92px + env(safe-area-inset-bottom, 0px)); }
         }
         @media (prefers-reduced-motion: reduce) {
             #kaivor-scroll-top { transition:none; }
@@ -1520,6 +1520,61 @@
         @media (min-width:840px) {
             header { padding-top:10px; padding-bottom:10px; }
             .container { padding-top:14px; }
+        }
+
+        /* FP152: declutter round 2. Richie's 21:29 screenshot was
+           better but still cluttered: everything was big. Braver
+           demotion, nothing removed functionally:
+           - Market Watch leaves the news top entirely; the panel
+             is moved into the Hub as a tile (JS) and only ever
+             painted there, still hidden while it has no values;
+           - search is a header icon that expands to the FP146
+             bar on tap (no permanent bar);
+           - the live pill slims to a thin strip;
+           - the big category heading goes on news views (the
+             selected chip already labels it) and refresh becomes
+             compact icon buttons;
+           - the carousel is shorter and its stories no longer
+             repeat as a TOP STORY hero card in the list below;
+           - chips and the FAB shrink a notch (54px), keeping
+             44px+ targets and the FP150 stack geometry. */
+        header { padding:6px 14px; }
+        .brand-mark { width:28px; height:28px; }
+        #fp152-search-btn { margin-top:0; min-height:44px; min-width:44px;
+            padding:8px 11px; display:inline-flex; align-items:center;
+            justify-content:center; flex:0 0 auto; }
+        #fp152-search-btn .fp146-icon { margin:0; }
+        #fp146-search { display:none; margin:8px 0 0; }
+        #fp146-search.fp152-expanded { display:block;
+            animation:fp143-pop .35s var(--ease-expressive) both; }
+        #fp145-live-pill { margin:0 auto; max-width:min(96vw,520px); }
+        .fp145-pill-main { padding:6px 13px; font-size:13.5px; gap:7px;
+            min-height:40px; }
+        .fp145-pill-dot { width:8px; height:8px; }
+        .market-panel { display:none; }
+        #morning-hub-section .market-panel { display:block; margin:0; }
+        .market-panel.fp151-empty { display:none !important; }
+        .chips { padding:4px 20px 4px 10px; margin-bottom:6px; gap:5px; }
+        .chip { padding:4px 10px; font-size:12.5px; }
+        .chip.active { padding-left:13px; }
+        .chip .fp146-icon { width:15px; height:15px; margin-right:4px; }
+        #section-title-row.fp152-news { justify-content:flex-end;
+            margin:0 0 6px; min-height:44px; }
+        #section-title-row.fp152-news #section-title { display:none; }
+        .fp152-sr-only { position:absolute; width:1px; height:1px;
+            overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+        #refresh-buttons .refresh-btn { width:44px; min-width:44px;
+            padding:0; display:grid; place-items:center; font-size:15px; }
+        #refresh-buttons .refresh-btn .fp146-icon { margin:0; }
+        #fp146-carousel { margin-top:6px; }
+        .fp146-slide { min-height:128px; }
+        .fp146-slide .fp146-slide-body { padding:12px; }
+        .fp146-slide h3 { font-size:18px; }
+        .fp146-carousel-track { padding-bottom:6px; }
+        .fp146-carousel-foot { padding-right:68px; }
+        #articles-container .card.fp152-in-carousel { display:none !important; }
+        @media (prefers-reduced-motion: reduce) {
+            #fp146-search.fp152-expanded { animation:none; }
         }
     </style>
 </head>
@@ -1651,8 +1706,8 @@
     <div id="section-title-row">
         <h3 id="section-title">Top Stories</h3>
         <div id="refresh-buttons">
-            <button id="refresh-news-btn" type="button" class="refresh-btn" onclick="refreshNewsFromButton(this)">↻ News</button>
-            <button id="refresh-markets-btn" type="button" class="refresh-btn" onclick="refreshMarketsFromView()">↻ Markets</button>
+            <button id="refresh-news-btn" type="button" class="refresh-btn" aria-label="Refresh news" title="Refresh news" onclick="refreshNewsFromButton(this)">↻<span class="fp152-sr-only">Refresh news</span></button>
+            <button id="refresh-markets-btn" type="button" class="refresh-btn" aria-label="Refresh markets" title="Refresh markets" onclick="refreshMarketsFromView()">↻<span class="fp152-sr-only">Refresh markets</span></button>
         </div>
     </div>
 
@@ -2255,7 +2310,7 @@ async function refreshNewsFromButton(button) {
     if (newsRefreshInFlight) return;
     newsRefreshInFlight = true;
     const statusEl = document.getElementById('status');
-    if (button) { button.disabled = true; button.textContent = 'Refreshing…'; }
+    if (button) { button.disabled = true; button.textContent = '↻…'; }
     try {
         const before = await fetch('/api/health', {cache:'no-store'}).then(r => r.json()).catch(() => ({}));
         const beforeTs = Number(before.news_last_updated || 0);
@@ -2436,10 +2491,12 @@ function updateRefreshButton() {
     } else {
         buttons.style.display = '';
     }
+    // FP152: refresh is compact icon buttons (aria-label/title
+    // carry the words); applyIcons swaps in the SVG glyphs.
     const newsBtn = document.getElementById('refresh-news-btn');
-    if (newsBtn && !newsBtn.disabled) newsBtn.textContent = '↻ News';
+    if (newsBtn && !newsBtn.disabled) newsBtn.innerHTML = '↻<span class="fp152-sr-only">Refresh news</span>';
     const marketsBtn = document.getElementById('refresh-markets-btn');
-    if (marketsBtn && !marketsBtn.disabled) marketsBtn.textContent = '↻ Markets';
+    if (marketsBtn && !marketsBtn.disabled) marketsBtn.innerHTML = '↻<span class="fp152-sr-only">Refresh markets</span>';
 }
 // FP111 UNIFIED REFRESH: END
 
@@ -3385,10 +3442,11 @@ function setMarketStatus(message, state='') {
     el.classList.toggle('error', state === 'error');
 }
 
-// FP151: Market Watch only earns its space above the news when it
-// actually has prices. While every value is blank the panel hides
-// entirely (no empty box); refresh stays reachable from the split
-// refresh button, the FAB and the Hub markets card.
+// FP151/FP152: Market Watch lives on the Hub now (moved there by
+// the FP152 declutter), and only earns its tile when it actually
+// has prices. While every value is blank the panel hides entirely
+// (no empty box); refresh stays reachable from the refresh icon
+// buttons, the FAB and the Hub.
 function updateMarketPanelVisibility() {
     const panel = document.querySelector('.market-panel');
     if (!panel) return;
@@ -3494,7 +3552,7 @@ async function refreshMarkets() {
     if (marketRefreshInFlight) return;
     marketRefreshInFlight = true;
     const button = document.getElementById('refresh-markets-btn');
-    if (button) { button.disabled = true; button.textContent = '↻ Refreshing…'; }
+    if (button) { button.disabled = true; button.textContent = '↻…'; }
     setMarketStatus('Requesting latest market data…');
     try {
         const response = await fetch('/api/finance/refresh', {method:'POST', headers:{'Accept':'application/json'}});
@@ -5667,7 +5725,7 @@ async function loadMorningHubMarkets() {
         const shown = picks.filter(([key]) => typeof ticker[key] === 'number');
         marketsEl.innerHTML = shown.length
             ? shown.map(([key, label]) => '<div class="hub-market"><span>' + label + '</span><strong>' + escapeHtml(formatMarketPrice(key, ticker[key])) + '</strong></div>').join('')
-            : 'Prices load from the Markets view — tap the Market Watch strip to refresh them.';
+            : 'Prices load from the Markets view — the Market Watch tile below refreshes them.';
     } catch (error) {
         marketsEl.textContent = 'Prices unavailable — check your connection and try again.';
     }
@@ -6372,7 +6430,14 @@ document.addEventListener('DOMContentLoaded',()=>{
         var container = document.getElementById('articles-container');
         if (!container) return;
         var cards = Array.from(container.querySelectorAll('.card[data-article-id]'));
-        var first = cards.find(function (card) { return card.style.display !== 'none'; });
+        /* FP152: while the carousel is showing, it IS the hero —
+           no TOP STORY tag/hero card repeating it in the list. */
+        var carousel = document.getElementById('fp146-carousel');
+        var carouselShowing = carousel && carousel.classList.contains('show');
+        var first = carouselShowing ? null : cards.find(function (card) {
+            return card.style.display !== 'none' &&
+                !card.classList.contains('fp152-in-carousel');
+        });
         cards.forEach(function (card) {
             var isHero = card === first;
             card.classList.toggle('fp144-hero', isHero);
@@ -7305,6 +7370,41 @@ document.addEventListener('DOMContentLoaded',()=>{
         actions.querySelector('.fp145-pass').addEventListener('click', window.fp145StackPass);
     }
 
+    /* ---------- FP152 declutter round 2 ---------- */
+    function fp152Declutter() {
+        /* Market Watch off the news top entirely: the panel becomes
+           a Hub tile (after the Markets card), so Hub customise
+           order/hide covers it like every other tile. CSS only
+           ever paints it inside the Hub, and .fp151-empty still
+           hides it while it has no live values. */
+        var panel = document.querySelector('.market-panel');
+        var hub = document.getElementById('morning-hub-section');
+        if (panel && hub && !hub.contains(panel)) {
+            panel.classList.add('card');
+            panel.id = 'hub-market-watch';
+            var marketsCard = document.getElementById('hub-markets');
+            var anchor = marketsCard ? marketsCard.closest('.card') : null;
+            if (anchor && anchor.parentNode === hub) anchor.after(panel);
+            else hub.appendChild(panel);
+        }
+        /* Big category heading goes on news views — the selected
+           chip already labels it. Other views (Hub, Saved, Chat,
+           Settings…) keep their heading. Refresh icons stay. */
+        var title = document.getElementById('section-title');
+        var row = document.getElementById('section-title-row');
+        if (title && row) {
+            var syncTitleRow = function () {
+                var isNews = /Stories$/.test((title.textContent || '').trim());
+                row.classList.toggle('fp152-news', isNews);
+            };
+            syncTitleRow();
+            if (window.MutationObserver) {
+                new MutationObserver(syncTitleRow).observe(title,
+                    {childList: true, characterData: true, subtree: true});
+            }
+        }
+    }
+
     /* ---------- Init ---------- */
     function init() {
         applyTheme(storedTheme(), false);
@@ -7624,10 +7724,12 @@ document.addEventListener('DOMContentLoaded',()=>{
         if (settings && !settings.querySelector('.fp146-icon')) {
             settings.innerHTML = icon('settings') + 'Settings';
         }
-        [['refresh-news-btn', 'News'], ['refresh-markets-btn', 'Markets']].forEach(function (pair) {
+        [['refresh-news-btn', 'news', 'Refresh news'],
+         ['refresh-markets-btn', 'markets', 'Refresh markets']].forEach(function (pair) {
             var btn = document.getElementById(pair[0]);
             if (btn && !btn.disabled && !btn.querySelector('.fp146-icon')) {
-                btn.innerHTML = icon('refresh') + pair[1];
+                btn.innerHTML = icon(pair[1]) +
+                    '<span class="fp152-sr-only">' + pair[2] + '</span>';
             }
         });
         var top = document.getElementById('kaivor-scroll-top');
@@ -7714,6 +7816,37 @@ document.addEventListener('DOMContentLoaded',()=>{
         var results = wrap.querySelector('#fp146-search-results');
         var debounce = null;
         function close() { wrap.classList.remove('open'); }
+        /* FP152: no permanent search bar — a header icon expands
+           it on tap (autofocus), Esc/outside collapses it again.
+           Search behaviour and results are FP146's, unchanged. */
+        var searchBtn = document.createElement('button');
+        searchBtn.type = 'button';
+        searchBtn.id = 'fp152-search-btn';
+        searchBtn.className = 'install-app';
+        searchBtn.innerHTML = icon('search');
+        searchBtn.setAttribute('aria-label', 'Search Kaivor');
+        searchBtn.setAttribute('aria-expanded', 'false');
+        var settingsBtn = document.getElementById('settings-btn');
+        if (settingsBtn && settingsBtn.parentNode) {
+            settingsBtn.parentNode.insertBefore(searchBtn, settingsBtn);
+        } else {
+            var headerEl = document.querySelector('header');
+            if (headerEl) headerEl.appendChild(searchBtn);
+        }
+        function setSearchExpanded(expanded, focusInput) {
+            wrap.classList.toggle('fp152-expanded', expanded);
+            searchBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            if (!expanded) close();
+            if (expanded && focusInput) {
+                window.setTimeout(function () { input.focus(); },
+                    reducedMotion() ? 0 : 60);
+            }
+        }
+        searchBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            setSearchExpanded(!wrap.classList.contains('fp152-expanded'), true);
+        });
+        wrap.addEventListener('click', function (e) { e.stopPropagation(); });
         function render() {
             var query = input.value.trim().toLowerCase();
             wrap.classList.toggle('has-text', !!query);
@@ -7773,11 +7906,21 @@ document.addEventListener('DOMContentLoaded',()=>{
             input.value = ''; wrap.classList.remove('has-text'); close(); input.focus();
         });
         document.addEventListener('click', function (e) {
-            if (!wrap.contains(e.target)) close();
+            if (!wrap.contains(e.target)) {
+                close();
+                setSearchExpanded(false, false);
+            }
         });
-        input.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                close();
+                setSearchExpanded(false, false);
+                searchBtn.focus();
+            }
+        });
         window.fp146FocusSearch = function () {
-            input.scrollIntoView({behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center'});
+            setSearchExpanded(true, false);
+            wrap.scrollIntoView({behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center'});
             window.setTimeout(function () { input.focus(); }, reducedMotion() ? 0 : 350);
         };
     }
@@ -7831,6 +7974,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     function refreshCarousel() {
         var wrap = document.getElementById('fp146-carousel');
         if (!wrap) return;
+        /* FP152: stories in the carousel leave the list below it
+           (no TOP STORY card repeating slide one). Clear last
+           round's hiding first so selection sees the full list. */
+        document.querySelectorAll('#articles-container .card.fp152-in-carousel')
+            .forEach(function (card) { card.classList.remove('fp152-in-carousel'); });
         var hub = document.getElementById('morning-hub-section');
         var hubOpen = hub && (hub.style.display === 'grid' || hub.style.display === 'block');
         var replaced = (typeof newsViewReplaced !== 'undefined' && newsViewReplaced);
@@ -7840,6 +7988,9 @@ document.addEventListener('DOMContentLoaded',()=>{
             wrap.classList.remove('show');
             return;
         }
+        carouselCards.forEach(function (card) {
+            card.classList.add('fp152-in-carousel');
+        });
         var track = wrap.querySelector('.fp146-carousel-track');
         track.innerHTML = carouselCards.map(function (card, i) {
             var title = card.querySelector('h3') ? card.querySelector('h3').textContent.trim() : '';
@@ -8313,6 +8464,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         applyColour();
         buildMesh();
         buildLoader();
+        fp152Declutter();
         buildSearch();
         buildCarousel();
         buildFab();
