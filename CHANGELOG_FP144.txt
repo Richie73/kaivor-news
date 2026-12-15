@@ -78,4 +78,21 @@ Verification
   serves a valid RSS document there.
 
 Live results (15 Dec 2026)
-- To be filled in after deploy.
+- Commit 69b3e66 pushed and verified back from GitHub as the
+  new main HEAD (news_freshness.py blob matched local).
+- Cloud Run revision kaivor-news-00018-tqp serving 100% at
+  https://kaivor-news-394400160142.europe-west2.run.app
+  (image tagged 69b3e66, deployed --image only).
+- Live checks: /api/health 200; homepage 200 containing the
+  FP144 layer; /reading 200. After the post-deploy refresh
+  (601 articles), the Android category held 77 stories:
+  Android Authority 15, GSMArena 15, 9to5Google 15,
+  Pocket-lint 10, SammyFans 8, XDA 7, Android Central 7 —
+  62 of 77 from the new sources. Feed diagnostics: all seven
+  new feeds fetched OK except Android Developers Blog, which
+  was "empty" (no posts inside the 72-hour window — it posts
+  less often than the news sites). SamMobile and Trusted
+  Reviews returned HTTP 403 to the Cloud Run fetcher this
+  refresh; TechRadar/Expert Reviews stories were deduplicated
+  against their Technology-category copies. Tap test on
+  Richie's phone still to do.
