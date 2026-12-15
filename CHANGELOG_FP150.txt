@@ -29,6 +29,13 @@ Fix:
   FP143-149 features untouched. reading.html has neither button,
   so no change there.
 
-Tests: new tests/test_fab_overlap_fp150.py (geometry, hide rule,
-left-handed exception, targets/glyphs) + FP149 + FP147 suites.
-Live verification: pending at first push; filled in by follow-up.
+Tests: new tests/test_fab_overlap_fp150.py (5 tests: geometry,
+hide rule, left-handed exception, targets/glyphs) + FP149 +
+FP147 suites = 24 passed. FAB script block node --check clean.
+
+Commit 16f4ec8 (templates/index.html blob ab4b2067 read back
+from GitHub, matching local). Cloud Run revision
+kaivor-news-00024-rvm serving 100% (image kaivor-news:16f4ec8,
+--image-only deploy). Live checks 15 Dec 2026: /api/health 200,
+homepage 200 with fp150-fab-open rules and the 176px stack,
+/reading 200.
