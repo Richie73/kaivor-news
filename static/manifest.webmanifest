@@ -1,7 +1,7 @@
 {
   "name": "Kaivor",
   "short_name": "Kaivor",
-  "description": "Your personal AI — news, chat, memory, tasks and more.",
+  "description": "Your personal AI \u2014 news, chat, memory, tasks and more.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -20,6 +20,47 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Morning Hub",
+      "short_name": "Hub",
+      "description": "Open the Kaivor Morning Hub",
+      "url": "/?view=hub",
+      "icons": [
+        {
+          "src": "/icons/kaivor-news-192-v4.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Deals",
+      "short_name": "Deals",
+      "description": "Open Kaivor deals",
+      "url": "/?view=deals",
+      "icons": [
+        {
+          "src": "/icons/kaivor-news-192-v4.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Bedside mode",
+      "short_name": "Bedside",
+      "description": "Open the bedside LED clock",
+      "url": "/?view=bedside",
+      "icons": [
+        {
+          "src": "/icons/kaivor-news-192-v4.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

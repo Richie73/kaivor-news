@@ -1,0 +1,117 @@
+FP146 — Material 3 Expressive, motion system, living colour,
+professional polish (all four packs)
+==============================================================
+Date: 15 December 2026
+Richie chose "Build all four packs" after FP145 (signature pack).
+Frontend-only progressive enhancement in templates/index.html and
+templates/reading.html, plus PWA shortcuts in
+static/manifest.webmanifest. No libraries, no web fonts, no icon
+fonts (hand-drawn inline SVG paths). PIN, reader, deep links and
+existing IDs/JS contracts untouched. Reduced motion respected via
+the system setting and a new Settings toggle.
+
+Pack 1 — Material 3 Expressive
+- Shape morphing: selected category chips and bottom-nav items
+  morph pill -> asymmetric blob (springy cubic-bezier); buttons
+  compress and reshape on press; nav indicator morphs too.
+- FAB (bottom-right, safe-area aware, above the nav) rotates to
+  a close icon and fans out quick actions: Search, Add price
+  watch (jumps to Hub tracker), Bedside mode, Refresh news.
+  Dismisses on outside tap or Esc; aria-expanded maintained.
+- Expressive type scale tokens (--type-display/headline/title/
+  body/label, tight tracking): 34px Hub greeting, 24px section
+  titles and hero headlines, 40px Daily Kaivor masthead.
+- Pill search bar under the live pill searching loaded stories,
+  deals, saved items and prompts (client-side; prompts fetched
+  once from the existing /api/prompts). Honest "Nothing found"
+  state; story results open the reader, prompt results drop the
+  prompt into chat.
+- Hero carousel: top 5 visible stories per category, scroll-snap
+  with the next card peeking, dot indicators, prev/next buttons,
+  aria labels; rebuilds on category/view change; hidden on Hub,
+  replaced views and during the deals stack.
+- Split refresh button (News | Markets segmented group, original
+  IDs/onclick kept), brief Read/Listen button group, contained
+  morphing-shape loading indicator while a refresh runs.
+- Inline SVG Material-style icon set replacing emoji in the
+  bottom nav, category rail, Hub card headings, Settings and
+  refresh buttons and scroll-to-top (emoji remain only as no-JS
+  fallback in static markup; prompts button keeps its label).
+
+Pack 2 — Motion system
+- Container transform: tapping a story expands the card into the
+  reader (FLIP from card rect, reverse on close), falling back
+  to the FP143 slide-up when geometry is unavailable or motion
+  is reduced.
+- Fade-through transitions on tab/category switches; collapsing
+  parallax header on scroll (transform/opacity only).
+- Pull-to-refresh at the top of news/Hub: morphing indicator,
+  78px threshold, triggers the existing PIN-gated refresh; does
+  not fight swipe save/dismiss, chips or the carousel.
+- Count-up numbers on Hub tiles (sleep duration, Ren days,
+  streaks) on first reveal; animated draw-in for price-history
+  charts and market sparklines (pathLength dash animation);
+  waveform bars beside Listen while the brief is speaking.
+- Skeleton shimmer for story skeletons and Hub loading lists;
+  spring-physics entrance timing (expressive overshoot easing,
+  existing stagger caps kept).
+
+Pack 3 — Living colour
+- Dynamic colour seed picker in Settings -> Appearance:
+  Sage / Anfield red / Amber / Violet / Blue / From top story
+  (auto-seed from the hero card tint/image colour, lifted if too
+  dark, CORS-safe fallback to last colour). The seed re-tones
+  brand, surfaces, borders and glow via color-mix tonal palette,
+  persisted in localStorage (kaivor-seed), inside all four FP145
+  themes: Newspaper stays paper-toned with seed accent, Retro
+  LED keeps its red identity (seed tints the glow only).
+- Ambient gradient mesh behind the Hub: slow drift tinted by
+  seed/daypart/weather, rain-streak sheen when the existing
+  weather tint says rain; transform/opacity only.
+- Matchday mode: Auto/On/Off toggle in Settings (persisted).
+  Auto checks the FP145 /api/football/scores Liverpool fixture
+  in Europe/London; on a match day the whole app shifts
+  Anfield-red (live pill countdown already there) and reverts
+  after. No fixture data = no matchday claim. Reading page
+  follows seed, matchday and reduce-motion choices.
+
+Pack 4 — Professional polish
+- Design tokens: spacing (4/8 scale), shape, elevation and type
+  custom properties; FP146 components and main surfaces use
+  them; --faint contrast lifted (allowed FP117 tint).
+- Designed empty/error/offline states with icon, friendly copy
+  and action where useful: parcels ("No parcels on the way" +
+  Add), gigs, saved stories (+ Browse), price tracker error
+  (+ Retry), search no-results, Reading shelves; offline banner
+  gains a Retry button.
+- Adaptive layout: >=840px navigation rail on the side,
+  two-column news grid, wider 4-column Hub bento, larger
+  carousel; >=1200px centred 1180px container, quarter-width
+  bento tiles. Phone layout unchanged. Reading page matches
+  (rail, two-column shelves).
+- Accessibility: 44px minimum touch targets, focus-visible
+  rings on links/inputs/summary, aria-labels on FAB, carousel,
+  search and icon buttons, contrast fixes per theme, Settings
+  "Reduce motion" toggle persisted (kaivor-reduce-motion) on
+  top of prefers-reduced-motion, rem-friendly type tokens.
+- Edge-to-edge: theme-color meta follows theme/matchday,
+  splash logo morphs blob -> rounded square, PWA manifest
+  shortcuts (Hub /?view=hub, Deals /?view=deals, Bedside
+  /?view=bedside) with matching deep-link handling on load.
+
+Tests
+- New tests/test_expressive_fp146.py: 7 passed.
+- FP146 + FP145 + FP144 + FP143: 34 passed.
+- Wider set (FP146/145/144/143/117/039/039.1/127/142/101/103/
+  125): 127 passed, 3 pre-existing failures untouched by FP146
+  (FP101 hub selector drift; FP125 shopping seed/setup x2, stale
+  since FP140). FP117 one-green initially tripped on new seed
+  anchor tints; anchors swapped to allowed FP143 surface tints
+  and it passes.
+- FP146 JS (index + reading) node --check clean.
+- Local smoke (Flask test client): / 200 with FP146 markers,
+  /reading 200, /manifest.webmanifest 200 with shortcuts,
+  /api/health 200.
+
+Live verification
+- Pending deploy; filled in after push (follow-up commit).

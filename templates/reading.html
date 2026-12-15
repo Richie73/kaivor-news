@@ -100,6 +100,50 @@ html[data-theme="newspaper"] .note{background:#f7efdd}
 .shelf-book.fp145-tilt img{transform:rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg)) scale(1.06)}
 .fp145-streak-chip{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:7px 14px;border-radius:var(--radius-pill);border:1px solid color-mix(in srgb,var(--accent) 38%,var(--line));background:color-mix(in srgb,var(--accent) 13%,var(--panel));font-weight:700}
 @media (prefers-reduced-motion:reduce){.shelf-book,.shelf-book img,.search-result img{transition:none;transform:none}}
+
+/* FP146: living colour + polish matching the news page — seed
+   re-tones accent/surfaces, matchday red, reduce-motion toggle,
+   SVG nav icons, adaptive rail, designed empty states. */
+:root{--seed:#8fa98f;--shape-sm:14px;--shape-md:20px;--shape-lg:28px;--shape-full:999px;
+--ease-expressive:cubic-bezier(.34,1.4,.4,1);--touch-min:44px}
+html[data-theme="led"]{--shape-sm:6px;--shape-md:8px;--shape-lg:10px}
+html[data-theme="newspaper"]{--shape-sm:4px;--shape-md:6px;--shape-lg:8px}
+html[data-seed-active="1"],html[data-matchday="1"]{--accent:var(--seed);--brand:var(--seed);
+--bg:color-mix(in srgb,var(--seed) 6%,#0a0f0b);--panel:color-mix(in srgb,var(--seed) 9%,#151c16);
+--panel2:color-mix(in srgb,var(--seed) 12%,#1d261e);--line:color-mix(in srgb,var(--seed) 20%,#2a362c);
+--glow-a:color-mix(in srgb,var(--seed) 30%,transparent);--glow-b:color-mix(in srgb,var(--seed) 14%,transparent)}
+html[data-theme="newspaper"][data-seed-active="1"],html[data-theme="newspaper"][data-matchday="1"]{
+--bg:color-mix(in srgb,var(--seed) 7%,#f3ead9);--panel:color-mix(in srgb,var(--seed) 5%,#fffaf0);
+--panel2:color-mix(in srgb,var(--seed) 9%,#f7efdd);--line:color-mix(in srgb,var(--seed) 26%,#d8c9a8);--on-brand:#fffaf0}
+html[data-theme="led"][data-seed-active="1"],html[data-theme="led"][data-matchday="1"]{
+--accent:#ff3527;--brand:#ff3527;--bg:#030303;--panel:#0d0505;--panel2:#150808;--line:#3a1414;
+--glow-a:color-mix(in srgb,var(--seed) 22%,transparent);--glow-b:color-mix(in srgb,var(--seed) 10%,transparent)}
+h1{font-size:32px;letter-spacing:-.02em;line-height:1.08}
+button,.button{min-height:var(--touch-min);transition:transform .32s var(--ease-expressive),border-radius .32s var(--ease-expressive),background .18s,box-shadow .18s}
+button:active,.button:active{transform:scale(.94);border-radius:var(--shape-sm)}
+.nav-item{min-height:52px;border-radius:var(--shape-full);transition:color .18s,transform .32s var(--ease-expressive),border-radius .32s var(--ease-expressive)}
+.nav-item.active{border-radius:14px 999px 999px 14px}
+.fp146-icon{width:24px;height:24px;display:inline-block}
+.empty{border-style:solid;border-color:color-mix(in srgb,var(--accent) 26%,var(--line));
+background:color-mix(in srgb,var(--accent) 6%,var(--panel));padding:28px 20px}
+.empty .fp146-icon{width:36px;height:36px;color:var(--accent)}
+.empty h4{color:var(--text);margin:10px 0 4px;font-size:17px}
+.empty p{margin:0;line-height:1.5}
+a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
+outline:3px solid color-mix(in srgb,var(--accent) 72%,transparent);outline-offset:2px}
+@media(min-width:840px){
+body{padding-left:104px}
+header{margin-left:-104px;padding-left:120px}
+main{max-width:1080px;padding-bottom:40px}
+#bottom-nav{left:14px;right:auto;top:50%;bottom:auto;transform:translateY(-50%);width:84px;max-width:84px;
+flex-direction:column;gap:6px;border-radius:36px;padding:12px 8px}
+.nav-item{width:100%;padding:11px 0 8px}
+.shelf-grid{grid-template-columns:1fr 1fr}
+}
+@media(min-width:1200px){main{max-width:1180px}}
+@media(prefers-reduced-motion:reduce){.nav-item,button,.button{transition:none}}
+html[data-reduce-motion="1"] *,html[data-reduce-motion="1"] *::before,html[data-reduce-motion="1"] *::after{
+animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
 </style>
 </head>
 <body>
@@ -682,6 +726,83 @@ loadDashboard().catch(error=>showMessage(error.message,true));
             book.classList.add('fp145-tilt');
         }, {passive: true});
     }
+})();
+</script>
+
+<script>
+/* FP146: apply the living-colour seed, matchday mode and
+   reduce-motion choice from the news page; SVG nav icons;
+   designed empty states for shelves. PIN flow untouched. */
+(function () {
+    var SEEDS = {sage: '#8fa98f', red: '#e05252', amber: '#e8b04b',
+        violet: '#a78bfa', blue: '#5ea8c9'};
+    function ls(key, fallback) {
+        try { var v = window.localStorage.getItem(key);
+            return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; }
+    }
+    var choice = ls('kaivor-seed', 'sage');
+    var colour = choice === 'auto' ? ls('kaivor-seed-auto-colour', '#8fa98f')
+        : (SEEDS[choice] || '#8fa98f');
+    var root = document.documentElement;
+    root.style.setProperty('--seed', colour);
+    root.setAttribute('data-seed-active', '1');
+    if (ls('kaivor-reduce-motion', false)) root.setAttribute('data-reduce-motion', '1');
+    var mode = ls('kaivor-matchday', 'auto');
+    function setMatchday(on) {
+        if (on) { root.setAttribute('data-matchday', '1');
+            root.style.setProperty('--seed', '#e05252'); }
+        else root.removeAttribute('data-matchday');
+        var theme = root.getAttribute('data-theme') || 'forest';
+        var bg = {forest: '#0a0f0b', anfield: '#160b0d', led: '#030303',
+            newspaper: '#f3ead9'}[theme] || '#0a0f0b';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', on ? '#2a0d10' : bg);
+    }
+    if (mode === 'on') setMatchday(true);
+    else if (mode === 'auto') {
+        fetch('/api/football/scores', {cache: 'no-store'})
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                var next = data && data.liverpool && data.liverpool.next_fixture;
+                if (!next || !next.date) return;
+                var fmt = function (d) {
+                    return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/London',
+                        year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
+                };
+                if (fmt(new Date(next.date)) === fmt(new Date())) setMatchday(true);
+                else setMatchday(false);
+            })
+            .catch(function () {});
+    } else setMatchday(false);
+
+    var ICONS = {
+        hub: 'M12 3l9 8h-3v9a1 1 0 0 1-1 1h-4v-6h-2v6H7a1 1 0 0 1-1-1v-9H3z',
+        news: 'M4 5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v13a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2zm3 3v2h7V8zm0 4v2h7v-2zm0 4v2h5v-2zM19 8h1a1 1 0 0 1 1 1v9a3 3 0 0 1-3 3v-2a1 1 0 0 0 1-1z',
+        weather: 'M6.5 19a4.5 4.5 0 1 1 .42-8.98 6 6 0 0 1 11.58 1.4A3.75 3.75 0 0 1 17.75 19z',
+        chat: 'M4 3h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-5 4V4a1 1 0 0 1 1-1zm3 5v2h10V8zm0 4v2h7v-2z',
+        saved: 'M12 2l2.9 6.26L21.5 9.3l-4.75 4.4 1.2 6.55L12 17l-5.95 3.25 1.2-6.55L2.5 9.3l6.6-1.04z',
+        reading: 'M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 2v14h10V5z'
+    };
+    document.querySelectorAll('#bottom-nav .nav-item').forEach(function (item) {
+        var slot = item.querySelector('.nav-icon');
+        var d = ICONS[item.getAttribute('data-nav')];
+        if (slot && d) slot.innerHTML = '<svg class="fp146-icon" viewBox="0 0 24 24" ' +
+            'aria-hidden="true"><path d="' + d + '" fill="currentColor"/></svg>';
+    });
+
+    function enhanceEmpties() {
+        document.querySelectorAll('.empty').forEach(function (el) {
+            if (el.querySelector('.fp146-icon') || /Loading/.test(el.textContent)) return;
+            var text = el.textContent.trim();
+            el.innerHTML = '<svg class="fp146-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+                '<path d="' + ICONS.reading + '" fill="currentColor"/></svg>' +
+                '<h4>Nothing here yet</h4><p></p>';
+            el.querySelector('p').textContent = text ||
+                'Books you add will line up on this shelf.';
+        });
+    }
+    enhanceEmpties();
+    window.setInterval(enhanceEmpties, 4000);
 })();
 </script>
 </body>
