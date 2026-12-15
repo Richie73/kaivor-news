@@ -1,0 +1,34 @@
+FP150 — FAB / back-to-top overlap fix
+======================================
+Date: 15 December 2026
+Richie's screenshot (21:13) showed the FP146 FAB (+) and the
+back-to-top (up arrow) overlapping at bottom-right above the
+nav, two pale circles stacked on the same spot.
+
+Cause (templates/index.html): mobile FAB wrap bottom:104px,
+60px tall (occupies 104-164px); back-to-top bottom:96px, 46px
+tall (96-142px), same right edge. The two boxes overlapped by
+38px vertically.
+
+Fix:
+- Back-to-top stacks above the FAB with a 12px gap:
+  bottom calc(176px + safe-area) = 104 + 60 + 12, centre-aligned
+  with the FAB (right:23px = 16 + (60-46)/2).
+- Tablet (>=840px): FAB bottom:26px, so back-to-top stacks at
+  calc(98px + safe-area), right:33px.
+- While the FAB menu is open, its fan-out actions (Search / Add
+  price watch / Bedside mode / Refresh news) occupy the space
+  above the FAB, so back-to-top fades out (opacity/visibility/
+  pointer-events) until the menu closes. setOpen() toggles a
+  body.fp150-fab-open class.
+- Left-handed FAB (FP149): FAB mirrors to the left, back-to-top
+  stays right, so the hide rule is cancelled there and both
+  remain usable with the menu open.
+- 44px+ targets preserved (FAB 60px, back-to-top 46px);
+  reduced-motion disables the fade; FP147 nav glyphs and all
+  FP143-149 features untouched. reading.html has neither button,
+  so no change there.
+
+Tests: new tests/test_fab_overlap_fp150.py (geometry, hide rule,
+left-handed exception, targets/glyphs) + FP149 + FP147 suites.
+Live verification: pending at first push; filled in by follow-up.

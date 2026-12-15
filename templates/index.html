@@ -1391,6 +1391,38 @@
         html[data-textsize="l"] { --text-md:16.5px; --text-sm:14.5px; --text-base:17.5px; }
         html[data-fab-side="left"] #fp146-fab-wrap { right:auto !important;
             left:calc(16px + env(safe-area-inset-left, 0px)) !important; align-items:flex-start !important; }
+        /* FP150: FAB / back-to-top overlap fix. The FAB sits at
+           bottom:104px and is 60px tall (104-164px); back-to-top
+           was at bottom:96px, 46px tall (96-142px), same right
+           edge, so the two pale circles stacked on one spot.
+           Back-to-top now stacks above the FAB with a 12px gap
+           (104 + 60 + 12 = 176px), centre-aligned with it
+           (right:16px + (60-46)/2 = 23px). While the FAB menu is
+           open its fan-out actions occupy that space, so
+           back-to-top fades out until the menu closes — except
+           in left-handed mode, where the FAB is on the opposite
+           side and both stay usable. */
+        #kaivor-scroll-top { right:23px;
+            bottom:calc(176px + env(safe-area-inset-bottom, 0px));
+            transition:opacity .25s var(--ease-out),
+                       transform .25s var(--ease-out),
+                       visibility .25s; }
+        body.fp150-fab-open #kaivor-scroll-top { opacity:0;
+            visibility:hidden; pointer-events:none;
+            transform:translateY(8px) scale(.9); }
+        html[data-fab-side="left"] body.fp150-fab-open #kaivor-scroll-top {
+            opacity:1; visibility:visible; pointer-events:auto;
+            transform:none; }
+        @media (min-width:840px) {
+            /* Tablet: FAB bottom:26px, 60px tall (26-86px), so
+               back-to-top stacks at 26 + 60 + 12 = 98px,
+               centre-aligned at right:26px + 7px = 33px. */
+            #kaivor-scroll-top { right:33px;
+                bottom:calc(98px + env(safe-area-inset-bottom, 0px)); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #kaivor-scroll-top { transition:none; }
+        }
         /* Settings rows */
         .fp149-setting-row { display:flex; align-items:center; gap:12px; padding:10px 0;
             border-bottom:1px solid var(--line); }
@@ -7794,6 +7826,9 @@ document.addEventListener('DOMContentLoaded',()=>{
         var fab = wrap.querySelector('#fp146-fab');
         function setOpen(open) {
             wrap.classList.toggle('open', open);
+            /* FP150: hide back-to-top while the fan-out is open
+               (its actions use the space above the FAB). */
+            document.body.classList.toggle('fp150-fab-open', open);
             fab.setAttribute('aria-expanded', open ? 'true' : 'false');
             fab.setAttribute('aria-label', open ? 'Close quick actions' : 'Quick actions');
         }
