@@ -1,0 +1,128 @@
+FP145 — Signature pack: live pill, Daily Kaivor, bento Hub, full
+themes, alive interactions, sleep ring
+==============================================================
+Date: 15 December 2026
+Richie said "Just build all" to the signature/dynamic list after
+FP143 (Material refresh) and FP144 (Android sources + polish).
+
+What changed
+------------
+templates/index.html (CSS + JS progressive enhancement; no
+libraries, no web fonts, no new network assets; PIN, reader, deep
+links and existing IDs/JS contracts untouched):
+
+1. Live pill (Dynamic Island style) pinned at the top of the app.
+   Shows the most relevant real item from data Kaivor already has,
+   in priority order: live Liverpool match/score, next Liverpool
+   fixture countdown (all competitions — see football_scores.py),
+   price-tracker target hit, parcel out for delivery/due today,
+   today's brief ready; falls back to the Ren Wembley countdown.
+   Tap expands to the full list; each item jumps to its tab.
+   Refreshes every 5 minutes. Nothing is invented: no item, no
+   claim.
+2. "The Daily Kaivor" masthead on the Hub front-page card:
+   serif masthead, edition number (days since Kaivor's 30 Nov 2026
+   launch, +1), date, Puddington, weather summary; brief text gets
+   a serif display treatment.
+3. Bento Hub: Hub cards in a two-column CSS grid, hero cards full
+   width, new half-width tiles inserted after the Daily Brief —
+   sleep ring, Ren Wembley countdown (27 Mar 2027, computed days),
+   Liverpool form dots (W/D/L, oldest to newest) + next fixture,
+   streaks/counters. New Music Friday gets a spinning vinyl disc
+   (Hub + Media cards). Artwork tint skipped: the Spotify embed
+   iframe exposes no artwork URL to the page, so the disc label
+   uses the theme brand colour instead.
+4. Full themes in Settings -> Appearance, persisted in
+   localStorage (kaivor-theme), Reading page matches: Forest
+   (default sage), Anfield (red), Retro LED (black/red glow,
+   monospace), Newspaper (cream paper, serif, ink). The FP143
+   accent picker still works inside every theme; an existing
+   LFC-red accent migrates to the Anfield theme, other accents
+   keep Forest with their accent — nobody is stranded.
+5. Story cards tinted by image colour: canvas average-colour
+   extraction (8x8) as a subtle edge/glow; CORS or load failure
+   falls back to the source-dot colour. Near-viewport only
+   (IntersectionObserver).
+6. Long-press peek preview (title, description, source, time,
+   Open/Save/Dismiss); swipe right = save, swipe left = dismiss
+   (localStorage, undo snackbar). Horizontal-intent detection and
+   touch-action:pan-y keep vertical scrolling unaffected; buttons
+   remain for accessibility.
+7. Deals swipe stack: Stack view toggle on Deals — one deal at a
+   time with Keep/Pass buttons and swipe, progress count, toggle
+   back to list. Keep uses the existing save mechanism; Pass
+   hides locally with undo. Counter is an honest "deals kept"
+   count plus, on the Hub streak tile, the watchlist's real
+   below-target total labelled as such (no invented savings).
+8. Brief audio: Listen button on the Daily Brief card using
+   speechSynthesis (en-GB voice when available), toggles to stop,
+   stops on tab change, hidden when unsupported.
+9. Bedside mode: long-press the Hub nav button, or the visible
+   Bedside buttons on the Hub and in Settings. Full-screen dim
+   red-on-black LED clock with seconds, date, usual-alarm text
+   (weekday 05:00 / weekend 07:00, labelled as his usual alarm),
+   weather summary; tap to exit; WakeLock when available.
+10. Light gamification: brief-read streak, Kaivor reading streak
+    and deals-kept counter on a Hub tile; subtle pulse celebration
+    on the live pill when a price target is hit. No confetti.
+11. Sleep ring: Hub tile with a conic-gradient ring (against an
+    8-hour reference, labelled), last night's duration, times and
+    honest "No sleep data yet" empty state.
+
+templates/reading.html:
+- Full FP145 themes matching the news page.
+- 3D-tilt book shelf: covers rest at an angle with spine shadow
+  and tilt under finger/mouse (pointermove), reduced-motion safe.
+- Kaivor reading streak chip (days the Reading tab is opened,
+  localStorage kaivor-reading-days — labelled as a Kaivor streak,
+  not a claim about actual reading).
+
+football_scores.py:
+- /api/football/scores now also returns "liverpool": next fixture
+  across Premier League, Carabao Cup, FA Cup and Champions League
+  (ESPN team-schedule endpoints, team 364, verified live 15 Dec:
+  Liverpool v AFC Bournemouth, Carabao Cup, 16 Dec 20:00) and
+  last-five league form (W/D/L). 15-minute cache; honest empty
+  fallback if ESPN is unreachable. The old payload only carried
+  the current gameweek, which had no Liverpool fixture at all.
+
+health_store.py (new) + main.py:
+- POST /api/cron/sleep-sync, KAIVOR_CRON_TOKEN bearer auth (401
+  without it, verified), validates the payload (real date, not
+  future, 0-1440 minutes) and upserts into Supabase
+  public.sleep_summaries, created on first use with RLS enabled
+  and no policies (hardcover_store pattern — strengthening only).
+- GET /api/hub/sleep, PIN-gated like calendar/memories because it
+  is personal health data; returns the latest summary or null.
+
+Muse side (not in this repo):
+- ~/workspace/goals/kaivor-pwa-and-morning-hub/hidden_files/
+  health_sync.py reads Health Connect sleep sessions via
+  health-cli, totals last night (most recent session ending
+  today/yesterday; asleep = core+deep+REM when stages exist) and
+  posts duration + start/end only. Token from Secret Manager
+  into memory only, never printed or written. Parent schedules
+  it; run once by hand to seed (result below).
+
+Tests
+-----
+- tests/test_signature_fp145.py: 10 passed (themes/persistence,
+  live pill/masthead/bento markers, interactions, reading
+  tilt/streak, reduced motion, no external assets, Liverpool
+  fixture/form pure functions, sleep payload validation, sleep
+  route auth).
+- FP143 + FP144 + FP117 suites: 34 passed with FP145.
+  FP144's no-fetch assertion was scoped to its own script block
+  (FP145 legitimately fetches existing Kaivor endpoints), and two
+  FP145 greens were swapped to the FP117 brand green.
+- Wider relevant set (FP145/143/144/039/117/127/142/101/103/125):
+  117 passed; failures are pre-existing and untouched by FP145:
+  FP101 hub selector drift (known), FP125 shopping seed/setup
+  (2, stale since the FP140 price-tracker route change; shopping
+  route not modified here).
+- Local smoke: /, /reading, /api/health 200; sleep-sync 401
+  unauthenticated; FP145 markers present.
+
+Live verification
+-----------------
+(to be filled in after deploy)

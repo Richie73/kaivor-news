@@ -104,7 +104,7 @@ def test_no_new_external_assets():
     fp144_css = html.split("FP144: Material polish round 2", 1)[1].split("</style>", 1)[0]
     assert "http://" not in fp144_css and "https://" not in fp144_css
     assert "@import" not in fp144_css
-    fp144_js = html.split("FP144: Material polish round 2 behaviour", 1)[1]
+    fp144_js = html.split("FP144: Material polish round 2 behaviour", 1)[1].split("FP145:", 1)[0]
     assert "fetch(" not in fp144_js
 
 

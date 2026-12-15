@@ -83,6 +83,23 @@ button:focus-visible,.button:focus-visible,.nav-item:focus-visible{outline:3px s
 .nav-item.active{color:var(--text);font-weight:700;background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 34%,var(--panel2)),color-mix(in srgb,var(--accent) 20%,var(--panel2)))}
 .nav-item.active .nav-icon{transform:translateY(-2px) scale(1.16)}
 @media (prefers-reduced-motion:reduce){body::before,.panel,.book-card,.metric,.locked-card,.shelf-book,.search-result{animation:none}button,.button,.nav-item,.nav-item .nav-icon,.progress-fill{transition:none}button:active,.button:active{transform:none}}
+
+/* FP145: full themes matching the news page, 3D-tilt book shelf
+   and the Kaivor reading streak. CSS/JS only; PIN flow untouched. */
+html[data-theme="anfield"]{--bg:#160b0d;--panel:#221216;--panel2:#2d181d;--line:#45262d;--muted:#c49a9a;--text:#fff1f1;--glow-a:rgba(224,82,82,.28);--glow-b:rgba(224,82,82,.13)}
+html[data-theme="led"]{--bg:#030303;--panel:#0d0505;--panel2:#150808;--line:#3a1414;--muted:#c07a6e;--text:#ffd9d4;--accent:#ff3527;--brand:#ff3527;--on-brand:#1a0300;--glow-a:rgba(255,53,39,.20);--glow-b:rgba(255,53,39,.09);--radius-sm:6px;--radius-md:8px;--radius-lg:10px}
+html[data-theme="led"] body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+html[data-theme="led"] h1,html[data-theme="led"] h2{text-shadow:0 0 12px rgba(255,53,39,.55)}
+html[data-theme="newspaper"]{color-scheme:light;--bg:#f3ead9;--panel:#fffaf0;--panel2:#f7efdd;--line:#d8c9a8;--muted:#6f6252;--text:#211a12;--accent:#8a5a2b;--brand:#8a5a2b;--on-brand:#fffaf0;--glow-a:rgba(190,150,80,.20);--glow-b:rgba(160,110,50,.12);--radius-sm:4px;--radius-md:6px;--radius-lg:8px}
+html[data-theme="newspaper"] body{font-family:Georgia,'Times New Roman',serif}
+html[data-theme="newspaper"] header{background:rgba(243,234,217,.9)}
+html[data-theme="newspaper"] .note{background:#f7efdd}
+.shelf-books{perspective:900px}
+.shelf-book{transform-style:preserve-3d;transition:transform .35s var(--ease-spring),box-shadow .35s}
+.shelf-book img,.search-result img{box-shadow:6px 8px 18px rgba(0,0,0,.45),inset 3px 0 0 rgba(255,255,255,.18);transform:rotateY(-14deg);transition:transform .4s var(--ease-spring)}
+.shelf-book.fp145-tilt img{transform:rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg)) scale(1.06)}
+.fp145-streak-chip{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:7px 14px;border-radius:var(--radius-pill);border:1px solid color-mix(in srgb,var(--accent) 38%,var(--line));background:color-mix(in srgb,var(--accent) 13%,var(--panel));font-weight:700}
+@media (prefers-reduced-motion:reduce){.shelf-book,.shelf-book img,.search-result img{transition:none;transform:none}}
 </style>
 </head>
 <body>
@@ -608,6 +625,63 @@ loadDashboard().catch(error=>showMessage(error.message,true));
     document.addEventListener('click', function (event) {
         if (event.target.closest('.nav-item') && navigator.vibrate) navigator.vibrate(8);
     }, {passive: true});
+})();
+</script>
+
+<script>
+/* FP145: apply the full theme chosen on the news page, record the
+   Kaivor reading streak (days this tab is opened — labelled as
+   such, not a claim about actual reading) and tilt shelf covers
+   in 3D under the finger/mouse. */
+(function () {
+    var themes = ['forest', 'anfield', 'led', 'newspaper'];
+    var theme = null;
+    try { theme = window.localStorage.getItem('kaivor-theme'); } catch (e) {}
+    if (themes.indexOf(theme) < 0) {
+        var accent = null;
+        try { accent = window.localStorage.getItem('kaivor-accent'); } catch (e) {}
+        theme = accent === 'lfc' ? 'anfield' : 'forest';
+    }
+    document.documentElement.setAttribute('data-theme', theme);
+
+    function todayKey(d) {
+        d = d || new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    var days = [];
+    try { days = JSON.parse(window.localStorage.getItem('kaivor-reading-days') || '[]'); } catch (e) {}
+    if (days.indexOf(todayKey()) < 0) {
+        days.push(todayKey());
+        try { window.localStorage.setItem('kaivor-reading-days', JSON.stringify(days.slice(-120))); } catch (e) {}
+    }
+    var set = {};
+    days.forEach(function (d) { set[d] = true; });
+    var cursor = new Date(), streak = 0;
+    while (set[todayKey(cursor)]) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
+    var heading = document.querySelector('main h1');
+    if (heading && streak > 0) {
+        var chip = document.createElement('div');
+        chip.className = 'fp145-streak-chip';
+        chip.textContent = '🔥 Kaivor reading streak: ' + streak + (streak === 1 ? ' day' : ' days');
+        heading.parentElement.appendChild(chip);
+    }
+
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced) {
+        document.addEventListener('pointermove', function (e) {
+            var book = e.target.closest('.shelf-book');
+            document.querySelectorAll('.shelf-book.fp145-tilt').forEach(function (b) {
+                if (b !== book) b.classList.remove('fp145-tilt');
+            });
+            if (!book) return;
+            var rect = book.getBoundingClientRect();
+            var px = (e.clientX - rect.left) / rect.width - .5;
+            var py = (e.clientY - rect.top) / rect.height - .5;
+            book.style.setProperty('--tilt-y', (px * 26).toFixed(1) + 'deg');
+            book.style.setProperty('--tilt-x', (-py * 14).toFixed(1) + 'deg');
+            book.classList.add('fp145-tilt');
+        }, {passive: true});
+    }
 })();
 </script>
 </body>

@@ -61,6 +61,7 @@ from price_history_store import price_history_store_or_none
 from parcels_store import parcels_store_or_none
 from todoist_sync_store import todoist_store_or_none
 from hardcover_store import hardcover_store_or_none
+from health_store import sleep_store_or_none, validate_sleep_payload
 from prompts_store import prompts_store_or_none
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
@@ -2770,6 +2771,46 @@ def api_cron_hardcover_queue_complete(item_id):
     if not updated:
         return jsonify({"success": False, "error": "No pending queue item with that id."}), 404
     return jsonify({"success": True})
+
+
+# FP145: sleep sync. Muse reads Richie's Health Connect sleep
+# sessions through its own connection and posts a one-line summary
+# (duration + start/end only, no other health data) here on a
+# schedule, like the Hardcover sync. Authorised by the shared
+# KAIVOR_CRON_TOKEN. The Hub sleep ring reads it back through
+# GET /api/hub/sleep, which is PIN-gated like the calendar and
+# memories routes because it is personal health data.
+@app.route("/api/cron/sleep-sync", methods=["POST"])
+def api_cron_sleep_sync():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = sleep_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Sleep sync is not configured on this server."}), 503
+    try:
+        summary = validate_sleep_payload(request.json or {})
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    try:
+        stored = store.upsert_sleep(summary)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Sleep sync unavailable: {exc}"}), 503
+    return jsonify({"success": True, "sleep": stored})
+
+
+@app.route("/api/hub/sleep", methods=["GET"])
+def api_hub_sleep():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store = sleep_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Sleep sync is not configured on this server."}), 503
+    try:
+        latest = store.latest_sleep()
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Sleep data unavailable: {exc}"}), 503
+    return jsonify({"success": True, "sleep": latest})
 
 
 # FP139: prompt library for the chat section. The library is the

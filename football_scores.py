@@ -179,6 +179,7 @@ def fetch_all_scores() -> dict[str, Any]:
         "premier_league": premier_league[:_MAX_MATCHES_PER_LIST],
         "england": england[:_MAX_MATCHES_PER_LIST],
         "live_count": sum(1 for match in all_matches if match["state"] == "in"),
+        "liverpool": get_liverpool(),
     }
 
 
@@ -190,4 +191,160 @@ def get_scores() -> dict[str, Any]:
     result = fetch_all_scores()
     _SCORES_CACHE["data"] = result
     _SCORES_CACHE["fetched_at"] = now
+    return result
+
+
+# FP145: Liverpool next fixture, live match and recent form for the
+# live pill and the Hub bento card. ESPN's team-schedule endpoint
+# with ?fixture=true returns upcoming fixtures per competition; the
+# plain schedule returns played Premier League matches with winner
+# flags, which is where the form dots come from. Cached 15 minutes:
+# fixtures and form move slowly, and the live score itself still
+# comes from the 30-second scoreboard above. Any failure returns
+# None fields rather than invented data.
+LIVERPOOL_TEAM_ID = "364"
+LIVERPOOL_COMPETITIONS = {
+    "eng.1": "Premier League",
+    "eng.league_cup": "Carabao Cup",
+    "eng.fa": "FA Cup",
+    "uefa.champions": "Champions League",
+}
+_LIVERPOOL_TTL = 900
+_LIVERPOOL_CACHE = {"data": None, "fetched_at": 0}
+
+
+def _schedule_url(league: str, fixture: bool) -> str:
+    url = (
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/"
+        f"{league}/teams/{LIVERPOOL_TEAM_ID}/schedule"
+    )
+    return url + "?fixture=true" if fixture else url
+
+
+def _fetch_schedule(league: str, fixture: bool) -> list[dict[str, Any]]:
+    response = requests.get(
+        _schedule_url(league, fixture),
+        headers={"User-Agent": "Kaivor-News/FP145"},
+        timeout=_FETCH_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    return response.json().get("events") or []
+
+
+def parse_liverpool_fixture(event: dict[str, Any], league: str) -> dict[str, Any] | None:
+    """One schedule event -> Kaivor fixture dict (or None if unusable)."""
+    competitions = event.get("competitions") or []
+    if not competitions:
+        return None
+    competitors = competitions[0].get("competitors") or []
+    if len(competitors) < 2:
+        return None
+    home = _competitor(competitors, "home")
+    away = _competitor(competitors, "away")
+    home_team = home.get("team") or {}
+    away_team = away.get("team") or {}
+    date = str(event.get("date") or competitions[0].get("date") or "")
+    if not date:
+        return None
+    return {
+        "date": date,
+        "competition": LIVERPOOL_COMPETITIONS.get(league, league),
+        "home": str(home_team.get("displayName") or ""),
+        "home_short": str(home_team.get("shortDisplayName") or home_team.get("displayName") or ""),
+        "away": str(away_team.get("displayName") or ""),
+        "away_short": str(away_team.get("shortDisplayName") or away_team.get("displayName") or ""),
+        "liverpool_home": str(home_team.get("id") or "") == LIVERPOOL_TEAM_ID,
+    }
+
+
+def pick_next_fixture(fixtures: list[dict[str, Any]], now: datetime) -> dict[str, Any] | None:
+    """Earliest fixture still in the future (2h grace for a live game)."""
+    upcoming = []
+    for fixture in fixtures:
+        try:
+            when = datetime.fromisoformat(str(fixture["date"]).replace("Z", "+00:00"))
+        except (KeyError, ValueError):
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        if (when - now).total_seconds() > -2 * 3600:
+            upcoming.append((when, fixture))
+    if not upcoming:
+        return None
+    upcoming.sort(key=lambda pair: pair[0])
+    return upcoming[0][1]
+
+
+def parse_liverpool_form(events: list[dict[str, Any]], limit: int = 5) -> list[str]:
+    """Last `limit` Premier League results as W/D/L, oldest first."""
+    results = []
+    for event in events:  # ESPN returns newest first
+        competitions = event.get("competitions") or []
+        if not competitions:
+            continue
+        competitors = competitions[0].get("competitors") or []
+        mine = next(
+            (c for c in competitors if str((c.get("team") or {}).get("id") or "") == LIVERPOOL_TEAM_ID),
+            None,
+        )
+        if mine is None:
+            continue
+        score = mine.get("score")
+        value = score.get("value") if isinstance(score, dict) else score
+        if value is None:
+            continue
+        others = [c for c in competitors if c is not mine]
+        other_score = others[0].get("score") if others else None
+        other_value = other_score.get("value") if isinstance(other_score, dict) else other_score
+        if other_value is None:
+            continue
+        if float(value) > float(other_value):
+            results.append("W")
+        elif float(value) < float(other_value):
+            results.append("L")
+        else:
+            results.append("D")
+        if len(results) >= limit:
+            break
+    return list(reversed(results))
+
+
+def fetch_liverpool() -> dict[str, Any]:
+    fixtures: list[dict[str, Any]] = []
+    form: list[str] = []
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        jobs = {
+            executor.submit(_fetch_schedule, league, True): ("fixture", league)
+            for league in LIVERPOOL_COMPETITIONS
+        }
+        jobs[executor.submit(_fetch_schedule, PREMIER_LEAGUE, False)] = ("results", PREMIER_LEAGUE)
+        for future in as_completed(jobs):
+            kind, league = jobs[future]
+            try:
+                events = future.result()
+            except Exception:
+                continue
+            if kind == "fixture":
+                for event in events:
+                    parsed = parse_liverpool_fixture(event, league)
+                    if parsed:
+                        fixtures.append(parsed)
+            else:
+                form = parse_liverpool_form(events)
+    return {
+        "next_fixture": pick_next_fixture(fixtures, datetime.now(timezone.utc)),
+        "form": form,
+    }
+
+
+def get_liverpool() -> dict[str, Any]:
+    now = time.time()
+    if _LIVERPOOL_CACHE["data"] is not None and now - _LIVERPOOL_CACHE["fetched_at"] < _LIVERPOOL_TTL:
+        return _LIVERPOOL_CACHE["data"]
+    try:
+        result = fetch_liverpool()
+    except Exception:
+        result = {"next_fixture": None, "form": []}
+    _LIVERPOOL_CACHE["data"] = result
+    _LIVERPOOL_CACHE["fetched_at"] = now
     return result

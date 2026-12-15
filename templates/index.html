@@ -688,6 +688,180 @@
             .fp144-wx .wx-rays,.fp144-wx .wx-drop,.fp144-wx .wx-flake { animation:none; }
             #fp144-snackbar { transition:opacity .15s; transform:translate(-50%, 0); }
         }
+
+        /* FP145: signature pack — live pill, Daily Kaivor masthead,
+           bento Hub, full themes (Forest/Anfield/Retro LED/
+           Newspaper), image-tinted cards, peek/swipe, deals stack,
+           brief audio, bedside mode, streaks and the sleep ring.
+           CSS/JS progressive enhancement; transform/opacity motion;
+           reduced-motion turns the new motion off. */
+        html[data-theme="anfield"] {
+            --bg:#160b0d; --surface:#221216; --surface-2:#2d181d; --surface-3:#3d2127;
+            --border:#45262d; --border-strong:#57313a; --border-input:#6b3d47; --line:#331a20;
+            --text:#fff1f1; --text-bright:#ffffff; --text-2:#f3dcdc; --text-3:#e3c2c2;
+            --muted:#c49a9a; --faint:#9a7373;
+        }
+        html[data-theme="led"] {
+            --bg:#030303; --surface:#0d0505; --surface-2:#150808; --surface-3:#200d0d;
+            --border:#3a1414; --border-strong:#4d1a1a; --border-input:#662222; --line:#2a0f0f;
+            --text:#ffd9d4; --text-bright:#fff0ec; --text-2:#ffc4bb; --text-3:#f0a294;
+            --muted:#c07a6e; --faint:#8f564c;
+            --brand:#ff3527; --green:#ff3527; --green-bright:#ff6a5c; --green-soft:#ff6a5c;
+            --green-pale:#ffb3a8; --green-dark:#ff3527; --on-brand:#1a0300;
+            --glow-a:rgba(255,53,39,.20); --glow-b:rgba(255,53,39,.09);
+            --radius-sm:6px; --radius-md:8px; --radius-lg:10px;
+        }
+        html[data-theme="led"] body { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+        html[data-theme="led"] .hub-greeting,
+        html[data-theme="led"] #section-title,
+        html[data-theme="led"] .card h3 { text-shadow:0 0 12px rgba(255,53,39,.55); letter-spacing:.04em; }
+        html[data-theme="newspaper"] {
+            color-scheme:light;
+            --bg:#f3ead9; --surface:#fffaf0; --surface-2:#f7efdd; --surface-3:#eee1c8;
+            --border:#d8c9a8; --border-strong:#c3ad82; --border-input:#a98f5f; --line:#e0d2b2;
+            --text:#211a12; --text-bright:#120d07; --text-2:#372c1e; --text-3:#4d3f2c;
+            --muted:#6f6252; --faint:#8a7a63;
+            --brand:#8a5a2b; --green:#8a5a2b; --green-bright:#a06a33; --green-soft:#a06a33;
+            --green-pale:#5f3d1a; --green-dark:#8a5a2b; --on-brand:#fffaf0;
+            --glow-a:rgba(190,150,80,.20); --glow-b:rgba(160,110,50,.12);
+            --radius-sm:4px; --radius-md:6px; --radius-lg:8px;
+            --elev-1:0 2px 8px rgba(90,64,30,.16);
+            --elev-2:0 8px 22px rgba(90,64,30,.22);
+        }
+        html[data-theme="newspaper"] body { font-family:Georgia,'Times New Roman',serif; }
+        html[data-theme="newspaper"] .card h3,
+        html[data-theme="newspaper"] .hub-greeting,
+        html[data-theme="newspaper"] #section-title { font-family:Georgia,'Times New Roman',serif; }
+        html[data-theme="newspaper"] header,
+        html[data-theme="newspaper"] .chips { background:color-mix(in srgb, var(--bg) 88%, transparent); }
+        /* Accent picker still wins for the brand colour within a
+           theme (FP143 behaviour kept); choosing a theme also sets
+           its natural accent, which the picker can then override. */
+        html[data-accent="sage"] { --brand:#8fa98f; --green:#8fa98f; --green-bright:#a9c4a9; --green-soft:#a9c4a9; --green-pale:#c9dbc9; --green-dark:#8fa98f; }
+        html[data-theme="led"][data-accent="sage"] { --brand:#ff3527; --green:#ff3527; --green-bright:#ff6a5c; --green-soft:#ff6a5c; --green-pale:#ffb3a8; --green-dark:#ff3527; }
+        html[data-theme="newspaper"][data-accent="sage"] { --brand:#8a5a2b; --green:#8a5a2b; --green-bright:#a06a33; --green-soft:#a06a33; --green-pale:#5f3d1a; --green-dark:#8a5a2b; }
+        .theme-picker { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0 4px; }
+        .theme-swatch { display:flex; align-items:center; gap:8px; padding:8px 14px 8px 8px; font-weight:600; }
+        .theme-swatch .dot { width:22px; height:22px; border-radius:38% 62% 55% 45% / 48% 40% 60% 52%; flex:0 0 auto; border:1px solid var(--border-strong); }
+        .theme-swatch[aria-pressed="true"] { border-color:var(--brand); box-shadow:0 0 0 2px color-mix(in srgb, var(--brand) 55%, transparent); color:var(--text-bright); }
+
+        /* Live pill */
+        #fp145-live-pill { position:sticky; top:8px; z-index:900; margin:10px auto 2px; width:fit-content;
+            max-width:min(94vw,520px); display:none; }
+        #fp145-live-pill.show { display:block; animation:fp143-pop .5s var(--ease-spring) both; }
+        .fp145-pill-main { display:flex; align-items:center; gap:9px; width:100%; text-align:left;
+            background:rgba(5,8,6,.92); color:#f4f4f4; border:1px solid color-mix(in srgb, var(--brand) 45%, #ffffff33);
+            border-radius:var(--radius-pill); padding:10px 16px; font-weight:700; font-size:var(--text-md);
+            box-shadow:0 14px 34px rgba(0,0,0,.5); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+        html[data-theme="newspaper"] .fp145-pill-main { background:rgba(33,26,18,.94); color:#fffaf0; }
+        .fp145-pill-dot { width:9px; height:9px; border-radius:50%; background:#ff5252; flex:0 0 auto;
+            animation:fp144-pulse 1.4s ease-in-out infinite; }
+        .fp145-pill-dot.calm { background:var(--brand); animation:none; }
+        .fp145-pill-detail { display:none; margin-top:8px; background:color-mix(in srgb, var(--surface) 94%, transparent);
+            border:1px solid color-mix(in srgb, var(--brand) 30%, var(--border)); border-radius:var(--radius-md);
+            padding:10px 14px; box-shadow:var(--elev-2); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+        #fp145-live-pill.open .fp145-pill-detail { display:block; animation:fp143-pop .4s var(--ease-spring) both; }
+        .fp145-pill-item { display:flex; justify-content:space-between; gap:12px; width:100%; text-align:left;
+            background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:9px 2px;
+            color:var(--text); font-weight:600; }
+        .fp145-pill-item:last-child { border-bottom:0; }
+        .fp145-pill-item small { color:var(--muted); font-weight:600; white-space:nowrap; }
+
+        /* Masthead + bento Hub */
+        #morning-hub-section { display:none; }
+        #morning-hub-section.fp145-bento { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+        #morning-hub-section.fp145-bento > .card { grid-column:1 / -1; margin:0; min-width:0; }
+        #morning-hub-section.fp145-bento > .card.fp145-half { grid-column:span 1; }
+        .fp145-masthead { text-align:center; border-bottom:2px solid color-mix(in srgb, var(--brand) 55%, var(--line));
+            padding-bottom:10px; margin-bottom:12px; }
+        .fp145-masthead small { letter-spacing:.2em; text-transform:uppercase; color:var(--muted); font-size:var(--text-xs); font-weight:700; }
+        .fp145-masthead .fp145-paper { font-family:Georgia,'Times New Roman',serif; font-size:34px; font-weight:800;
+            line-height:1.05; color:var(--text-bright); margin:2px 0; }
+        .fp145-masthead .fp145-dateline { color:var(--muted); font-size:var(--text-sm); }
+        #hub-daily-brief h3, #hub-daily-brief h4 { font-family:Georgia,'Times New Roman',serif; }
+        .fp145-bento-k { font-size:var(--text-xs); letter-spacing:.15em; text-transform:uppercase;
+            color:var(--brand); font-weight:800; margin-bottom:6px; }
+        .fp145-bento-big { font-size:34px; font-weight:800; line-height:1; color:var(--text-bright); }
+        .fp145-bento-sub { color:var(--muted); font-size:var(--text-sm); margin-top:5px; line-height:1.45; }
+        .fp145-form { display:flex; gap:6px; margin:8px 0 2px; }
+        .fp145-form span { width:27px; height:27px; border-radius:50%; display:grid; place-items:center;
+            font-size:var(--text-sm); font-weight:800; background:var(--surface-3); color:var(--text-2); }
+        .fp145-form .w { background:color-mix(in srgb, #3aa76d 72%, var(--surface)); color:#fff; }
+        .fp145-form .l { background:color-mix(in srgb, #c8102e 72%, var(--surface)); color:#fff; }
+        .fp145-ring { width:88px; height:88px; margin:4px auto; border-radius:50%; display:grid; place-items:center; position:relative; }
+        .fp145-ring::after { content:""; position:absolute; inset:9px; border-radius:50%; background:var(--surface); }
+        .fp145-ring b { position:relative; z-index:1; font-size:18px; color:var(--text-bright); }
+        .fp145-vinyl-row { display:flex; gap:14px; align-items:center; margin:6px 0 2px; }
+        .fp145-disc { width:62px; height:62px; flex:0 0 auto; border-radius:50%; display:grid; place-items:center;
+            background:repeating-radial-gradient(circle,#101010 0 3px,#262626 3px 5px);
+            box-shadow:0 10px 22px rgba(0,0,0,.45); animation:fp145-spin 7s linear infinite; }
+        .fp145-disc i { width:21px; height:21px; border-radius:50%; background:var(--brand); display:block; }
+        @keyframes fp145-spin { to { transform:rotate(360deg); } }
+        .fp145-streak-row { display:flex; justify-content:space-between; gap:8px; padding:5px 0;
+            border-bottom:1px solid var(--line); font-weight:600; }
+        .fp145-streak-row:last-child { border-bottom:0; }
+        .fp145-brief-actions { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px; }
+
+        /* Image-tinted story cards + swipe/peek */
+        #articles-container .card { --card-tint:transparent; touch-action:pan-y; }
+        #articles-container .card.fp145-tinted {
+            border-color:color-mix(in srgb, var(--card-tint) 46%, var(--border));
+            box-shadow:var(--elev-1), inset 4px 0 0 color-mix(in srgb, var(--card-tint) 78%, transparent); }
+        #articles-container .card.fp145-dismissed { display:none !important; }
+        #articles-container .card.fp145-swiping { transition:none; }
+        .fp145-swipe-hint { position:absolute; top:14px; padding:5px 12px; border-radius:var(--radius-pill);
+            font-weight:800; font-size:var(--text-sm); opacity:0; pointer-events:none; z-index:3; }
+        .fp145-swipe-save { left:14px; background:#3aa76d; color:#fff; }
+        .fp145-swipe-dismiss { right:14px; background:#b3261e; color:#fff; }
+        #fp145-peek { position:fixed; inset:0; z-index:1400; display:none; align-items:flex-end; justify-content:center;
+            background:rgba(0,0,0,.55); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+        #fp145-peek.open { display:flex; animation:fp143-fade .25s var(--ease-out) both; }
+        .fp145-peek-sheet { width:min(94vw,560px); max-height:82vh; overflow:auto; margin-bottom:calc(14px + env(safe-area-inset-bottom,0px));
+            background:linear-gradient(180deg, color-mix(in srgb, var(--surface) 92%, var(--brand) 6%), var(--surface));
+            border:1px solid color-mix(in srgb, var(--brand) 30%, var(--border)); border-radius:var(--radius-lg);
+            padding:18px; box-shadow:var(--elev-2); animation:fp143-sheet .4s var(--ease-spring) both; }
+        .fp145-peek-sheet img { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:var(--radius-md); margin-bottom:12px; }
+        .fp145-peek-sheet h3 { font-size:21px; line-height:1.28; margin:4px 0 8px; }
+        .fp145-peek-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+
+        /* Deals stack */
+        #fp145-deals-bar { display:none; align-items:center; gap:10px; flex-wrap:wrap; margin:12px 2px; }
+        #fp145-deals-bar.show { display:flex; }
+        #fp145-deals-bar .fp145-deals-count { color:var(--muted); font-weight:700; }
+        .fp145-stack-actions { display:none; gap:10px; margin:12px 2px; }
+        .fp145-stack-actions.show { display:flex; }
+        .fp145-stack-actions button { flex:1; padding:14px; font-weight:800; font-size:var(--text-lg); }
+        .fp145-keep { background:linear-gradient(140deg,#3aa76d,#3aa76d); color:#fff; border-color:transparent; }
+        .fp145-pass { background:color-mix(in srgb, #b3261e 24%, var(--surface-2)); color:var(--text-bright); }
+
+        /* Snackbar with undo (extends the FP144 snackbar idea) */
+        #fp145-snackbar { position:fixed; left:50%; bottom:calc(104px + env(safe-area-inset-bottom, 0px));
+            transform:translate(-50%, 18px); opacity:0; pointer-events:none; z-index:1500;
+            max-width:min(94vw,440px); padding:10px 12px 10px 18px; border-radius:var(--radius-pill);
+            background:color-mix(in srgb, var(--surface-3) 92%, transparent); color:var(--text-bright);
+            border:1px solid color-mix(in srgb, var(--brand) 34%, var(--border)); box-shadow:var(--elev-2);
+            font-weight:600; display:flex; align-items:center; gap:12px;
+            transition:opacity .3s var(--ease-out), transform .4s var(--ease-spring); }
+        #fp145-snackbar.show { opacity:1; transform:translate(-50%, 0); pointer-events:auto; }
+        #fp145-snackbar button { background:var(--brand); color:var(--on-brand); border:0; font-weight:800; padding:7px 14px; }
+
+        /* Bedside mode */
+        #fp145-bedside { position:fixed; inset:0; z-index:2000; display:none; background:#000; color:#ff3527;
+            font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; text-align:center;
+            flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:24px; cursor:pointer; }
+        #fp145-bedside.open { display:flex; }
+        .fp145-bedside-clock { font-size:min(24vw,150px); font-weight:800; line-height:1; letter-spacing:.04em;
+            text-shadow:0 0 26px rgba(255,53,39,.75), 0 0 70px rgba(255,53,39,.4); }
+        .fp145-bedside-date { font-size:20px; color:#ff7a6e; text-shadow:0 0 14px rgba(255,53,39,.6); }
+        .fp145-bedside-meta { font-size:16px; color:#c04a3e; line-height:1.7; }
+        .fp145-celebrate { animation:fp145-celebrate .9s var(--ease-spring) both; }
+        @keyframes fp145-celebrate { 0% { transform:scale(1); } 35% { transform:scale(1.035); } 70% { transform:scale(.995); } 100% { transform:scale(1); } }
+        @media (prefers-reduced-motion: reduce) {
+            #fp145-live-pill.show,.fp145-pill-detail,#fp145-peek.open,.fp145-peek-sheet,
+            .fp145-disc,.fp145-celebrate { animation:none; }
+            #fp145-snackbar { transition:opacity .15s; transform:translate(-50%, 0); }
+        }
+
 </style>
 </head>
 <body>
@@ -5675,6 +5849,874 @@ document.addEventListener('DOMContentLoaded',()=>{
 </script>
 <!-- FP100: the printable RAMS document is built here at print time. -->
 <div id="rams-print-doc"></div>
+<script>
+
+/* FP145: signature pack behaviour — live pill, Daily Kaivor
+   masthead, bento Hub (sleep ring, Ren countdown, Liverpool form,
+   vinyl, streaks), full themes, image-tinted cards, long-press
+   peek, swipe save/dismiss with undo, deals stack, brief audio and
+   bedside mode. Progressive enhancement over existing DOM/APIs:
+   nothing here changes data flow, tab switching, the reader, the
+   Reading PIN or app deep links, and every feature no-ops when its
+   data is unavailable rather than inventing it. */
+(function () {
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var THEMES = ['forest', 'anfield', 'led', 'newspaper'];
+    var THEME_ACCENT = {forest: 'sage', anfield: 'lfc', led: 'lfc', newspaper: 'amber'};
+
+    function lsGet(key, fallback) {
+        try { var v = window.localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+        catch (e) { return fallback; }
+    }
+    function lsSet(key, value) {
+        try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+    function todayKey(d) {
+        d = d || new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+    function streakFrom(days) {
+        var set = {};
+        (days || []).forEach(function (d) { set[d] = true; });
+        var cursor = new Date();
+        if (!set[todayKey(cursor)]) cursor.setDate(cursor.getDate() - 1);
+        var streak = 0;
+        while (set[todayKey(cursor)]) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
+        return streak;
+    }
+    function markDay(key) {
+        var days = lsGet(key, []);
+        if (days.indexOf(todayKey()) < 0) { days.push(todayKey()); lsSet(key, days.slice(-120)); }
+        return streakFrom(days);
+    }
+
+    /* ---------- Snackbar with undo ---------- */
+    var snackTimer = null;
+    function snackbarUndo(message, undoLabel, undoFn) {
+        var bar = document.getElementById('fp145-snackbar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'fp145-snackbar';
+            bar.setAttribute('role', 'status');
+            document.body.appendChild(bar);
+        }
+        bar.innerHTML = '<span>' + esc(message) + '</span>' +
+            (undoFn ? '<button type="button">' + esc(undoLabel || 'Undo') + '</button>' : '');
+        if (undoFn) {
+            bar.querySelector('button').addEventListener('click', function () {
+                bar.classList.remove('show');
+                undoFn();
+            });
+        }
+        bar.classList.add('show');
+        window.clearTimeout(snackTimer);
+        snackTimer = window.setTimeout(function () { bar.classList.remove('show'); }, 5200);
+    }
+    window.fp145Snackbar = snackbarUndo;
+
+    /* ---------- Full themes (FP143 accent kept working) ---------- */
+    function storedTheme() {
+        var theme = null;
+        try { theme = window.localStorage.getItem('kaivor-theme'); } catch (e) {}
+        if (THEMES.indexOf(theme) >= 0) return theme;
+        // Migrate a pre-FP145 accent choice to its nearest theme.
+        var accent = null;
+        try { accent = window.localStorage.getItem('kaivor-accent'); } catch (e) {}
+        return accent === 'lfc' ? 'anfield' : 'forest';
+    }
+    function applyTheme(name, setAccent) {
+        if (THEMES.indexOf(name) < 0) name = 'forest';
+        document.documentElement.setAttribute('data-theme', name);
+        document.querySelectorAll('.theme-swatch').forEach(function (btn) {
+            btn.setAttribute('aria-pressed', btn.getAttribute('data-theme-choice') === name ? 'true' : 'false');
+        });
+        if (setAccent && window.kaivorSetAccent) window.kaivorSetAccent(THEME_ACCENT[name]);
+        return name;
+    }
+    window.kaivorSetTheme = function (name) {
+        name = applyTheme(name, true);
+        try { window.localStorage.setItem('kaivor-theme', name); } catch (e) {}
+        if (navigator.vibrate) navigator.vibrate(8);
+    };
+    window.renderThemePicker = function () {
+        var slot = document.getElementById('settings-appearance');
+        if (!slot || document.getElementById('fp145-theme-picker')) return;
+        var current = storedTheme();
+        var choices = [
+            ['forest', 'Forest', 'linear-gradient(140deg,#8fa98f,#223028)'],
+            ['anfield', 'Anfield', 'linear-gradient(140deg,#e05252,#3d2127)'],
+            ['led', 'Retro LED', 'linear-gradient(140deg,#ff3527,#140505)'],
+            ['newspaper', 'Newspaper', 'linear-gradient(140deg,#fffaf0,#d8c9a8)']
+        ];
+        var wrap = document.createElement('div');
+        wrap.id = 'fp145-theme-picker';
+        wrap.innerHTML = '<div class="settings-label" style="margin-top:14px;">Theme</div>' +
+            '<div class="theme-picker" role="group" aria-label="Theme">' +
+            choices.map(function (c) {
+                return '<button type="button" class="theme-swatch" data-theme-choice="' + c[0] +
+                    '" aria-pressed="' + (c[0] === current ? 'true' : 'false') +
+                    '" onclick="kaivorSetTheme(\'' + c[0] + '\')">' +
+                    '<span class="dot" style="background:' + c[2] + '"></span>' + c[1] + '</button>';
+            }).join('') + '</div>' +
+            '<p class="evidence-note">A theme restyles the whole app; the accent colour above still applies within it. ' +
+            'Retro LED matches your bedside clock, Newspaper is the cream daytime read.</p>' +
+            '<button type="button" onclick="fp145OpenBedside()">🌙 Bedside mode</button>';
+        slot.appendChild(wrap);
+    };
+
+    /* ---------- Live pill ---------- */
+    var liveItems = [];
+    function countdownText(iso) {
+        var ms = new Date(iso).getTime() - Date.now();
+        if (isNaN(ms)) return '';
+        if (ms <= 0) return 'now';
+        var mins = Math.round(ms / 60000);
+        if (mins < 60) return 'in ' + mins + ' min';
+        var hours = Math.floor(mins / 60);
+        if (hours < 24) return 'in ' + hours + 'h ' + (mins % 60) + 'm';
+        var days = Math.floor(hours / 24);
+        return days === 1 ? 'tomorrow' : 'in ' + days + ' days';
+    }
+    function kickoffLabel(iso) {
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        var today = todayKey();
+        var tomorrow = todayKey(new Date(Date.now() + 86400000));
+        var day = todayKey(d) === today ? 'today' : todayKey(d) === tomorrow ? 'tomorrow'
+            : d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
+        return day + ' ' + d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+    }
+    function renderLivePill() {
+        var pill = document.getElementById('fp145-live-pill');
+        if (!pill) return;
+        if (!liveItems.length) { pill.classList.remove('show'); return; }
+        var top = liveItems[0];
+        pill.innerHTML =
+            '<button type="button" class="fp145-pill-main" aria-expanded="false">' +
+            '<span class="fp145-pill-dot' + (top.live ? '' : ' calm') + '"></span>' +
+            '<span>' + esc(top.label) + '</span><span aria-hidden="true">›</span></button>' +
+            '<div class="fp145-pill-detail">' + liveItems.map(function (item, i) {
+                return '<button type="button" class="fp145-pill-item" data-live-index="' + i + '">' +
+                    '<span>' + esc(item.label) + '</span><small>' + esc(item.detail || '') + '</small></button>';
+            }).join('') + '</div>';
+        pill.classList.add('show');
+        pill.querySelector('.fp145-pill-main').addEventListener('click', function () {
+            var open = pill.classList.toggle('open');
+            this.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+        pill.querySelectorAll('.fp145-pill-item').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var item = liveItems[Number(btn.getAttribute('data-live-index'))];
+                pill.classList.remove('open');
+                if (item && item.action) item.action();
+            });
+        });
+    }
+    function goHub() { var n = document.getElementById('nav-hub'); if (n) showMorningHub(n); }
+    function goCategory(name) {
+        var chips = document.querySelectorAll('.chip');
+        for (var i = 0; i < chips.length; i++) {
+            if ((chips[i].getAttribute('onclick') || '').indexOf("'" + name + "'") >= 0) {
+                filterCategory(name, chips[i]);
+                return;
+            }
+        }
+    }
+    async function refreshLivePill() {
+        var items = [];
+        try {
+            var res = await fetch('/api/football/scores', {cache: 'no-store'});
+            var data = await res.json();
+            var all = (data.premier_league || []).concat(data.england || []);
+            var liveLfc = all.filter(function (m) {
+                return m.state === 'in' && (m.home === 'Liverpool' || m.away === 'Liverpool');
+            })[0];
+            if (liveLfc) {
+                items.push({
+                    label: liveLfc.home_short + ' ' + liveLfc.home_score + '–' + liveLfc.away_score + ' ' +
+                        liveLfc.away_short + (liveLfc.clock ? ' · ' + liveLfc.clock : ''),
+                    detail: 'LIVE', live: true, action: function () { goCategory('Sport'); }
+                });
+            }
+            var next = data.liverpool && data.liverpool.next_fixture;
+            if (!liveLfc && next) {
+                items.push({
+                    label: 'Liverpool v ' + (next.liverpool_home ? next.away_short : next.home_short) +
+                        ' · ' + kickoffLabel(next.date),
+                    detail: next.competition + ' · ' + countdownText(next.date),
+                    action: function () { goCategory('Sport'); }
+                });
+            }
+            window.fp145Liverpool = data.liverpool || null;
+        } catch (e) {}
+        try {
+            var sres = await fetch('/api/shopping', {cache: 'no-store'});
+            var sdata = await sres.json();
+            var hits = (sdata.items || []).filter(function (item) {
+                return !item.bought && item.price !== null && item.price !== undefined &&
+                    item.target_price !== null && item.target_price !== undefined &&
+                    Number(item.price) <= Number(item.target_price);
+            });
+            if (hits.length) {
+                items.push({
+                    label: '🎯 ' + hits[0].name + ' hit your target at £' + Number(hits[0].price).toFixed(2),
+                    detail: hits.length > 1 ? '+' + (hits.length - 1) + ' more' : 'Price tracker',
+                    action: goHub
+                });
+            }
+            window.fp145ShoppingItems = sdata.items || [];
+        } catch (e) {}
+        try {
+            var pres = await fetch('/api/parcels/live', {cache: 'no-store'});
+            var pdata = await pres.json();
+            var due = (pdata.parcels || []).filter(function (p) {
+                return /out for delivery|due today|arriving today/i.test(String(p.live_status || p.status || ''));
+            });
+            if (due.length) {
+                items.push({
+                    label: '📦 ' + (due[0].name || 'Parcel') + ' due today',
+                    detail: due[0].carrier || 'Parcels', action: goHub
+                });
+            }
+        } catch (e) {}
+        try {
+            var bres = await fetch('https://kaivor-assistant-394400160142.europe-west2.run.app/latest-brief', {cache: 'no-store'});
+            var bdata = await bres.json();
+            var brief = bdata && bdata.brief;
+            if (brief && brief.created_at && todayKey(new Date(brief.created_at)) === todayKey()) {
+                items.push({label: '🌅 Today’s brief is ready', detail: 'Daily Kaivor', action: goHub});
+            }
+        } catch (e) {}
+        if (!items.length) {
+            var renDays = Math.ceil((new Date('2027-03-27T18:30:00') - Date.now()) / 86400000);
+            if (renDays > 0) {
+                items.push({label: '🎤 Ren at Wembley · ' + renDays + ' days to go', detail: '27 Mar 2027', action: goHub});
+            }
+        }
+        liveItems = items;
+        renderLivePill();
+        renderBentoFootball();
+    }
+
+    /* ---------- Masthead + bento Hub ---------- */
+    function editionNumber() {
+        // Kaivor PWA launched 30 Nov 2026; edition = days since, +1.
+        var launch = new Date('2026-11-30T00:00:00');
+        return Math.max(1, Math.floor((Date.now() - launch.getTime()) / 86400000) + 1);
+    }
+    function hubCard(id, half, html) {
+        var card = document.getElementById(id);
+        if (!card) {
+            card = document.createElement('div');
+            card.className = 'card' + (half ? ' fp145-half' : '');
+            card.id = id;
+            card.innerHTML = html;
+        }
+        return card;
+    }
+    function buildBento() {
+        var section = document.getElementById('morning-hub-section');
+        if (!section || section.dataset.fp145Bento) return;
+        section.dataset.fp145Bento = '1';
+        section.classList.add('fp145-bento');
+        if (section.style.display === 'block') section.style.display = 'grid';
+        var greetingCard = section.querySelector('.card');
+        if (greetingCard && !document.getElementById('fp145-masthead')) {
+            var mast = document.createElement('div');
+            mast.className = 'fp145-masthead';
+            mast.id = 'fp145-masthead';
+            var now = new Date();
+            mast.innerHTML = '<small>The Daily Kaivor · Edition ' + editionNumber() + '</small>' +
+                '<div class="fp145-paper">The Daily Kaivor</div>' +
+                '<div class="fp145-dateline">' +
+                esc(now.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})) +
+                ' · Puddington</div>';
+            greetingCard.insertBefore(mast, greetingCard.firstChild);
+            var bed = document.createElement('button');
+            bed.type = 'button';
+            bed.textContent = '🌙 Bedside mode';
+            bed.style.marginTop = 'var(--space-sm)';
+            bed.addEventListener('click', function () { window.fp145OpenBedside(); });
+            greetingCard.appendChild(bed);
+        }
+        var briefCard = document.getElementById('hub-daily-brief');
+        briefCard = briefCard ? briefCard.closest('.card') : null;
+        var anchor = briefCard ? briefCard.nextSibling : null;
+        var renDays = Math.ceil((new Date('2027-03-27T18:30:00') - Date.now()) / 86400000);
+        var cards = [
+            hubCard('fp145-sleep-card', true,
+                '<div class="fp145-bento-k">😴 Sleep</div><div id="fp145-sleep-body">' +
+                '<div class="fp145-bento-sub">Loading last night…</div></div>'),
+            hubCard('fp145-ren-card', true,
+                '<div class="fp145-bento-k">🎤 Ren · Wembley</div>' +
+                '<div class="fp145-bento-big">' + Math.max(renDays, 0) + '</div>' +
+                '<div class="fp145-bento-sub">days to go · Sat 27 Mar 2027, OVO Arena Wembley</div>'),
+            hubCard('fp145-lfc-card', true,
+                '<div class="fp145-bento-k">⚽ Liverpool</div><div id="fp145-lfc-body">' +
+                '<div class="fp145-bento-sub">Loading fixtures…</div></div>'),
+            hubCard('fp145-streak-card', true,
+                '<div class="fp145-bento-k">🔥 Streaks</div><div id="fp145-streak-body"></div>')
+        ];
+        cards.forEach(function (card) { section.insertBefore(card, anchor); });
+        // Vinyl disc on the New Music Friday cards (Hub + Media).
+        document.querySelectorAll('#morning-hub-section .card, #articles-container .card[data-category="Media"]').forEach(function (card) {
+            var h = card.querySelector('h3');
+            if (!h || h.textContent.indexOf('New Music Friday') < 0 || card.querySelector('.fp145-disc')) return;
+            var row = document.createElement('div');
+            row.className = 'fp145-vinyl-row';
+            row.innerHTML = '<div class="fp145-disc" aria-hidden="true"><i></i></div>' +
+                '<div class="fp145-bento-sub">New releases from your saved artists, updated every Friday.</div>';
+            h.after(row);
+        });
+        loadSleepCard();
+        renderStreaks();
+        renderBentoFootball();
+        addBriefActions();
+    }
+    function renderBentoFootball() {
+        var body = document.getElementById('fp145-lfc-body');
+        if (!body) return;
+        var lfc = window.fp145Liverpool;
+        if (!lfc) { body.innerHTML = '<div class="fp145-bento-sub">Fixtures unavailable right now.</div>'; return; }
+        var html = '';
+        if (lfc.form && lfc.form.length) {
+            html += '<div class="fp145-form" aria-label="Recent Premier League form">' +
+                lfc.form.map(function (r) {
+                    return '<span class="' + r.toLowerCase() + '">' + r + '</span>';
+                }).join('') + '</div>';
+        }
+        if (lfc.next_fixture) {
+            var n = lfc.next_fixture;
+            html += '<div class="fp145-bento-sub"><strong style="color:var(--text-bright)">' +
+                esc(n.home_short) + ' v ' + esc(n.away_short) + '</strong><br>' +
+                esc(n.competition) + ' · ' + esc(kickoffLabel(n.date)) + ' (' + esc(countdownText(n.date)) + ')</div>';
+        } else if (!html) {
+            html = '<div class="fp145-bento-sub">No upcoming Liverpool fixture in the feed.</div>';
+        }
+        body.innerHTML = html;
+    }
+    async function loadSleepCard() {
+        var body = document.getElementById('fp145-sleep-body');
+        if (!body) return;
+        try {
+            var res = await fetch('/api/hub/sleep', {cache: 'no-store'});
+            if (res.status === 401 || res.status === 403) {
+                body.innerHTML = '<div class="fp145-bento-sub">Unlock Reading to see your sleep.</div>';
+                return;
+            }
+            var data = await res.json();
+            var sleep = data && data.sleep;
+            if (!data.success || !sleep) {
+                body.innerHTML = '<div class="fp145-bento-sub">No sleep data yet — it syncs from Health Connect.</div>';
+                return;
+            }
+            var mins = Number(sleep.duration_minutes || 0);
+            var pct = Math.min(100, Math.round(mins / 480 * 100));
+            var label = Math.floor(mins / 60) + 'h' + String(mins % 60).padStart(2, '0');
+            var times = '';
+            if (sleep.start_at && sleep.end_at) {
+                var fmt = function (iso) {
+                    return new Date(iso).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+                };
+                times = fmt(sleep.start_at) + ' → ' + fmt(sleep.end_at);
+            }
+            var when = sleep.sleep_date === todayKey() ? 'last night'
+                : new Date(sleep.sleep_date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
+            body.innerHTML = '<div class="fp145-ring" style="background:conic-gradient(var(--brand) 0 ' + pct +
+                '%, var(--surface-3) ' + pct + '%)"><b>' + label + '</b></div>' +
+                '<div class="fp145-bento-sub" style="text-align:center">' + esc(when) +
+                (times ? ' · ' + esc(times) : '') + '</div>';
+        } catch (e) {
+            body.innerHTML = '<div class="fp145-bento-sub">Sleep unavailable — check your connection.</div>';
+        }
+    }
+    function renderStreaks() {
+        var body = document.getElementById('fp145-streak-body');
+        if (!body) return;
+        var brief = streakFrom(lsGet('kaivor-brief-days', []));
+        var reading = streakFrom(lsGet('kaivor-reading-days', []));
+        var kept = Number(lsGet('kaivor-deals-kept', 0)) || 0;
+        var below = 0;
+        (window.fp145ShoppingItems || []).forEach(function (item) {
+            if (!item.bought && item.price !== null && item.price !== undefined &&
+                item.target_price !== null && item.target_price !== undefined &&
+                Number(item.price) < Number(item.target_price)) {
+                below += Number(item.target_price) - Number(item.price);
+            }
+        });
+        body.innerHTML =
+            '<div class="fp145-streak-row"><span>🌅 Brief</span><strong>' + brief + (brief === 1 ? ' day' : ' days') + '</strong></div>' +
+            '<div class="fp145-streak-row"><span>📚 Reading</span><strong>' + reading + (reading === 1 ? ' day' : ' days') + '</strong></div>' +
+            '<div class="fp145-streak-row"><span>🏷️ Deals kept</span><strong>' + kept + '</strong></div>' +
+            (below > 0 ? '<div class="fp145-bento-sub">Watchlist is £' + below.toFixed(2) + ' below target in total.</div>' : '');
+    }
+
+    /* ---------- Brief audio + read streak ---------- */
+    var speaking = false;
+    function stopBriefAudio() {
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        speaking = false;
+        var btn = document.getElementById('fp145-brief-listen');
+        if (btn) btn.textContent = '▶ Listen to the brief';
+    }
+    function addBriefActions() {
+        var briefEl = document.getElementById('hub-daily-brief');
+        if (!briefEl || document.getElementById('fp145-brief-actions')) return;
+        var row = document.createElement('div');
+        row.className = 'fp145-brief-actions';
+        row.id = 'fp145-brief-actions';
+        if ('speechSynthesis' in window) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = 'fp145-brief-listen';
+            btn.textContent = '▶ Listen to the brief';
+            btn.addEventListener('click', function () {
+                if (speaking) { stopBriefAudio(); return; }
+                var text = (briefEl.innerText || '').replace(/\s+/g, ' ').trim();
+                if (!text || /Loading your morning brief/.test(text)) return;
+                var utter = new SpeechSynthesisUtterance(text.slice(0, 6000));
+                utter.lang = 'en-GB';
+                var voices = window.speechSynthesis.getVoices() || [];
+                var gb = voices.filter(function (v) { return /^en[-_]GB/i.test(v.lang); })[0];
+                if (gb) utter.voice = gb;
+                utter.onend = stopBriefAudio;
+                utter.onerror = stopBriefAudio;
+                speaking = true;
+                btn.textContent = '⏹ Stop';
+                window.speechSynthesis.cancel();
+                window.speechSynthesis.speak(utter);
+                markDay('kaivor-brief-days');
+                renderStreaks();
+            });
+            row.appendChild(btn);
+        }
+        briefEl.before(row);
+        // Brief-read streak: mark the day once today's brief is on
+        // screen in the Hub.
+        var check = function () {
+            var section = document.getElementById('morning-hub-section');
+            var text = briefEl.innerText || '';
+            if (section && section.style.display !== 'none' && text.length > 80 &&
+                !/Loading your morning brief|unavailable/.test(text)) {
+                markDay('kaivor-brief-days');
+                renderStreaks();
+            }
+        };
+        if (window.MutationObserver) {
+            new MutationObserver(check).observe(briefEl, {childList: true, subtree: true, characterData: true});
+        }
+        check();
+    }
+
+    /* ---------- Bedside mode ---------- */
+    var bedsideTimer = null, wakeLock = null;
+    function usualAlarm() {
+        var day = new Date().getDay();
+        return (day === 0 || day === 6) ? '07:00' : '05:00';
+    }
+    window.fp145OpenBedside = function () {
+        var overlay = document.getElementById('fp145-bedside');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'fp145-bedside';
+            overlay.setAttribute('role', 'dialog');
+            overlay.setAttribute('aria-label', 'Bedside clock — tap to exit');
+            overlay.innerHTML = '<div class="fp145-bedside-clock"></div>' +
+                '<div class="fp145-bedside-date"></div><div class="fp145-bedside-meta"></div>';
+            overlay.addEventListener('click', closeBedside);
+            document.body.appendChild(overlay);
+        }
+        var tick = function () {
+            var now = new Date();
+            overlay.querySelector('.fp145-bedside-clock').textContent =
+                now.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+            overlay.querySelector('.fp145-bedside-date').textContent =
+                now.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
+            var strip = document.getElementById('weather-strip');
+            var weather = strip ? (strip.textContent || '').replace(/\s+/g, ' ').trim() : '';
+            overlay.querySelector('.fp145-bedside-meta').innerHTML =
+                'Usual alarm ' + usualAlarm() + (weather ? '<br>' + esc(weather.replace(/›$/, '').trim()) : '') +
+                '<br><span style="font-size:13px">Tap to exit</span>';
+        };
+        tick();
+        overlay.classList.add('open');
+        window.clearInterval(bedsideTimer);
+        bedsideTimer = window.setInterval(tick, 1000);
+        if (navigator.wakeLock && navigator.wakeLock.request) {
+            navigator.wakeLock.request('screen').then(function (lock) { wakeLock = lock; }).catch(function () {});
+        }
+    };
+    function closeBedside() {
+        var overlay = document.getElementById('fp145-bedside');
+        if (overlay) overlay.classList.remove('open');
+        window.clearInterval(bedsideTimer);
+        if (wakeLock && wakeLock.release) { wakeLock.release().catch(function () {}); wakeLock = null; }
+    }
+
+    /* ---------- Image tint ---------- */
+    var DOT_COLOURS = ['#8fa98f', '#e8b04b', '#7dd3fc', '#e05252', '#a78bfa', '#e88bb0', '#f0a35e', '#9db8e8'];
+    function sourceColour(source) {
+        var hash = 0;
+        String(source || '').split('').forEach(function (ch) { hash = (hash * 31 + ch.charCodeAt(0)) >>> 0; });
+        return DOT_COLOURS[hash % DOT_COLOURS.length];
+    }
+    function tintCard(card) {
+        if (!card || card.dataset.fp145Tinted) return;
+        card.dataset.fp145Tinted = '1';
+        var fallback = sourceColour(card.dataset.source);
+        var img = card.querySelector('img.card-image');
+        var apply = function (colour) {
+            card.style.setProperty('--card-tint', colour);
+            card.classList.add('fp145-tinted');
+        };
+        if (!img || !img.src) { apply(fallback); return; }
+        var probe = new Image();
+        probe.crossOrigin = 'anonymous';
+        probe.onload = function () {
+            try {
+                var canvas = document.createElement('canvas');
+                canvas.width = 8; canvas.height = 8;
+                var ctx = canvas.getContext('2d');
+                ctx.drawImage(probe, 0, 0, 8, 8);
+                var px = ctx.getImageData(0, 0, 8, 8).data;
+                var r = 0, g = 0, b = 0, n = 0;
+                for (var i = 0; i < px.length; i += 16) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n += 1; }
+                if (!n) throw new Error('empty');
+                apply('rgb(' + Math.round(r / n) + ',' + Math.round(g / n) + ',' + Math.round(b / n) + ')');
+            } catch (e) { apply(fallback); }
+        };
+        probe.onerror = function () { apply(fallback); };
+        probe.src = img.src;
+    }
+
+    /* ---------- Dismissed stories ---------- */
+    function dismissedIds() { return lsGet('kaivor-dismissed-ids', []); }
+    function applyDismissed() {
+        var ids = dismissedIds();
+        if (!ids.length) return;
+        document.querySelectorAll('#articles-container .card[data-article-id]').forEach(function (card) {
+            if (ids.indexOf(card.dataset.articleId) >= 0) card.classList.add('fp145-dismissed');
+        });
+    }
+    function dismissCard(card, silent) {
+        var id = card.dataset.articleId;
+        if (!id) return;
+        var ids = dismissedIds();
+        if (ids.indexOf(id) < 0) { ids.push(id); lsSet('kaivor-dismissed-ids', ids.slice(-400)); }
+        card.classList.add('fp145-dismissed');
+        if (!silent) {
+            snackbarUndo('Story dismissed', 'Undo', function () {
+                lsSet('kaivor-dismissed-ids', dismissedIds().filter(function (x) { return x !== id; }));
+                card.classList.remove('fp145-dismissed');
+            });
+        }
+    }
+    function saveCard(card) {
+        var btn = card.querySelector('.btn-save');
+        if (btn && !btn.classList.contains('saved')) btn.click();
+        else snackbarUndo('Already saved ✓');
+    }
+
+    /* ---------- Peek preview ---------- */
+    function openPeek(card) {
+        var peek = document.getElementById('fp145-peek');
+        if (!peek) {
+            peek = document.createElement('div');
+            peek.id = 'fp145-peek';
+            peek.addEventListener('click', function (e) { if (e.target === peek) peek.classList.remove('open'); });
+            document.body.appendChild(peek);
+        }
+        var title = card.querySelector('h3') ? card.querySelector('h3').textContent.trim() : '';
+        var desc = card.querySelector('.article-description') ? card.querySelector('.article-description').textContent.trim() : '';
+        var source = card.dataset.source || '';
+        var when = card.querySelector('.published') ? card.querySelector('.published').textContent.trim() : '';
+        var img = card.querySelector('img.card-image');
+        peek.innerHTML = '<div class="fp145-peek-sheet" role="dialog" aria-modal="true" aria-label="Story preview">' +
+            (img && img.src ? '<img src="' + esc(img.src) + '" alt="" referrerpolicy="no-referrer">' : '') +
+            '<div class="fp145-bento-k">' + esc(source) + (when ? ' · ' + esc(when) : '') + '</div>' +
+            '<h3>' + esc(title) + '</h3><p>' + esc(desc) + '</p>' +
+            '<div class="fp145-peek-actions">' +
+            '<button type="button" class="fp145-peek-open">Open story</button>' +
+            '<button type="button" class="fp145-peek-save">Save</button>' +
+            '<button type="button" class="fp145-peek-dismiss">Dismiss</button>' +
+            '<button type="button" class="fp145-peek-close">Close</button></div></div>';
+        peek.classList.add('open');
+        peek.querySelector('.fp145-peek-close').addEventListener('click', function () { peek.classList.remove('open'); });
+        peek.querySelector('.fp145-peek-save').addEventListener('click', function () {
+            saveCard(card);
+            peek.classList.remove('open');
+        });
+        peek.querySelector('.fp145-peek-dismiss').addEventListener('click', function () {
+            peek.classList.remove('open');
+            dismissCard(card);
+        });
+        peek.querySelector('.fp145-peek-open').addEventListener('click', function () {
+            peek.classList.remove('open');
+            var link = card.querySelector('h3 a');
+            if (link) link.click();
+        });
+        if (navigator.vibrate) navigator.vibrate(12);
+    }
+
+    /* ---------- Swipe + long-press on story cards ---------- */
+    var gesture = null, suppressClickUntil = 0;
+    function cardFromEvent(e) {
+        var card = e.target.closest('#articles-container .card[data-article-id]');
+        if (!card) return null;
+        if (e.target.closest('button,a,input,select,textarea,details,summary,iframe')) return null;
+        return card;
+    }
+    function onPointerDown(e) {
+        var card = cardFromEvent(e);
+        if (!card) return;
+        gesture = {card: card, x: e.clientX, y: e.clientY, t: Date.now(), moved: false, longTimer: null};
+        gesture.longTimer = window.setTimeout(function () {
+            if (gesture && !gesture.moved) {
+                suppressClickUntil = Date.now() + 600;
+                openPeek(card);
+                gesture = null;
+            }
+        }, 550);
+    }
+    function onPointerMove(e) {
+        if (!gesture) return;
+        var dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+        if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+            gesture.moved = true;
+            window.clearTimeout(gesture.longTimer);
+        }
+        if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+            var card = gesture.card;
+            card.classList.add('fp145-swiping');
+            card.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 28) + 'deg)';
+            card.style.opacity = String(Math.max(.45, 1 - Math.abs(dx) / 320));
+            var hint = card.querySelector(dx > 0 ? '.fp145-swipe-save' : '.fp145-swipe-dismiss');
+            if (!hint) {
+                hint = document.createElement('span');
+                hint.className = 'fp145-swipe-hint ' + (dx > 0 ? 'fp145-swipe-save' : 'fp145-swipe-dismiss');
+                hint.textContent = dx > 0 ? 'Save ✓' : 'Dismiss';
+                card.style.position = 'relative';
+                card.appendChild(hint);
+            }
+            hint.style.opacity = String(Math.min(1, Math.abs(dx) / 90));
+        }
+    }
+    function onPointerUp(e) {
+        if (!gesture) return;
+        window.clearTimeout(gesture.longTimer);
+        var card = gesture.card;
+        var dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+        var wasGesture = gesture;
+        gesture = null;
+        card.classList.remove('fp145-swiping');
+        card.style.transform = '';
+        card.style.opacity = '';
+        card.querySelectorAll('.fp145-swipe-hint').forEach(function (h) { h.remove(); });
+        if (Math.abs(dx) > 78 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+            suppressClickUntil = Date.now() + 600;
+            if (window.fp145StackActive && card.dataset.category === 'Deals') {
+                if (dx > 0) window.fp145StackKeep(); else window.fp145StackPass();
+            } else if (dx > 0) {
+                saveCard(card);
+                snackbarUndo('Saved to your list ✓');
+            } else {
+                dismissCard(card);
+            }
+        }
+        void wasGesture;
+    }
+    document.addEventListener('click', function (e) {
+        if (Date.now() < suppressClickUntil && e.target.closest('#articles-container .card')) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        if (e.target.closest('.nav-item,.chip')) stopBriefAudio();
+    }, true);
+
+    /* ---------- Deals stack ---------- */
+    var stackCards = [], stackIndex = 0;
+    window.fp145StackActive = false;
+    function dealsCards() {
+        return Array.from(document.querySelectorAll('#articles-container .card[data-category="Deals"]'))
+            .filter(function (c) { return !c.classList.contains('fp145-dismissed'); });
+    }
+    function renderStack() {
+        var bar = document.getElementById('fp145-deals-bar');
+        var actions = document.getElementById('fp145-stack-actions');
+        if (!bar || !actions) return;
+        var inDeals = (typeof newsCurrentCategory !== 'undefined' && newsCurrentCategory === 'Deals');
+        bar.classList.toggle('show', inDeals);
+        if (!inDeals) { window.fp145StackActive = false; actions.classList.remove('show'); return; }
+        var kept = Number(lsGet('kaivor-deals-kept', 0)) || 0;
+        var count = bar.querySelector('.fp145-deals-count');
+        if (window.fp145StackActive) {
+            count.textContent = stackCards.length
+                ? 'Deal ' + Math.min(stackIndex + 1, stackCards.length) + ' of ' + stackCards.length + ' · kept ' + kept
+                : 'No deals left in the stack · kept ' + kept;
+            actions.classList.toggle('show', stackIndex < stackCards.length);
+        } else {
+            count.textContent = dealsCards().length + ' deals · kept ' + kept;
+            actions.classList.remove('show');
+        }
+        bar.querySelector('.fp145-stack-toggle').textContent =
+            window.fp145StackActive ? '☰ List view' : '🃏 Stack view';
+    }
+    function showStackCard() {
+        stackCards.forEach(function (card, i) {
+            card.style.display = i === stackIndex ? 'block' : 'none';
+        });
+        var loadMore = document.getElementById('news-load-more');
+        if (loadMore) loadMore.style.display = 'none';
+        if (stackIndex >= stackCards.length) {
+            snackbarUndo('That’s the lot — stack finished ✓');
+            window.fp145StackActive = false;
+            if (typeof applyNewsPagination === 'function') applyNewsPagination();
+        }
+        renderStack();
+    }
+    window.fp145StackKeep = function () {
+        var card = stackCards[stackIndex];
+        if (!card) return;
+        saveCard(card);
+        lsSet('kaivor-deals-kept', (Number(lsGet('kaivor-deals-kept', 0)) || 0) + 1);
+        stackIndex += 1;
+        renderStreaks();
+        showStackCard();
+    };
+    window.fp145StackPass = function () {
+        var card = stackCards[stackIndex];
+        if (!card) return;
+        dismissCard(card, true);
+        var id = card.dataset.articleId;
+        snackbarUndo('Deal passed', 'Undo', function () {
+            lsSet('kaivor-dismissed-ids', dismissedIds().filter(function (x) { return x !== id; }));
+            card.classList.remove('fp145-dismissed');
+            stackIndex = Math.max(0, stackIndex - 1);
+            showStackCard();
+        });
+        stackIndex += 1;
+        showStackCard();
+    };
+    function buildDealsBar() {
+        var container = document.getElementById('articles-container');
+        if (!container || document.getElementById('fp145-deals-bar')) return;
+        var bar = document.createElement('div');
+        bar.id = 'fp145-deals-bar';
+        bar.innerHTML = '<button type="button" class="fp145-stack-toggle">🃏 Stack view</button>' +
+            '<span class="fp145-deals-count"></span>';
+        container.before(bar);
+        var actions = document.createElement('div');
+        actions.id = 'fp145-stack-actions';
+        actions.className = 'fp145-stack-actions';
+        actions.innerHTML = '<button type="button" class="fp145-pass">✕ Pass</button>' +
+            '<button type="button" class="fp145-keep">✓ Keep</button>';
+        container.after(actions);
+        bar.querySelector('.fp145-stack-toggle').addEventListener('click', function () {
+            window.fp145StackActive = !window.fp145StackActive;
+            if (window.fp145StackActive) {
+                stackCards = dealsCards();
+                stackIndex = 0;
+                showStackCard();
+            } else {
+                if (typeof applyNewsPagination === 'function') applyNewsPagination();
+                renderStack();
+            }
+        });
+        actions.querySelector('.fp145-keep').addEventListener('click', window.fp145StackKeep);
+        actions.querySelector('.fp145-pass').addEventListener('click', window.fp145StackPass);
+    }
+
+    /* ---------- Init ---------- */
+    function init() {
+        applyTheme(storedTheme(), false);
+        if (window.renderAccentPicker && !window.renderAccentPicker.fp145Wrapped) {
+            var originalPicker = window.renderAccentPicker;
+            window.renderAccentPicker = function () {
+                originalPicker();
+                window.renderThemePicker();
+            };
+            window.renderAccentPicker.fp145Wrapped = true;
+        }
+        // Live pill shell above the market panel.
+        if (!document.getElementById('fp145-live-pill')) {
+            var pill = document.createElement('div');
+            pill.id = 'fp145-live-pill';
+            var container = document.querySelector('.container');
+            if (container) container.insertBefore(pill, container.firstChild);
+        }
+        refreshLivePill();
+        window.setInterval(refreshLivePill, 5 * 60 * 1000);
+        buildBento();
+        buildDealsBar();
+        applyDismissed();
+        // Tint + dismissed state for cards already on the page and
+        // any that arrive later (Saved view, refresh).
+        var container = document.getElementById('articles-container');
+        if (container && window.IntersectionObserver) {
+            var io = new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (entry.isIntersecting) { tintCard(entry.target); io.unobserve(entry.target); }
+                });
+            }, {rootMargin: '240px'});
+            var watch = function () {
+                container.querySelectorAll('.card[data-article-id]:not([data-fp145-tinted])')
+                    .forEach(function (card) { io.observe(card); });
+                applyDismissed();
+            };
+            watch();
+            if (window.MutationObserver) {
+                new MutationObserver(watch).observe(container, {childList: true});
+            }
+        }
+        document.addEventListener('pointerdown', onPointerDown, {passive: true});
+        document.addEventListener('pointermove', onPointerMove, {passive: true});
+        document.addEventListener('pointerup', onPointerUp, {passive: true});
+        document.addEventListener('pointercancel', onPointerUp, {passive: true});
+        // Theme picker joins Settings when it renders; deals bar and
+        // bento refresh on view changes.
+        document.addEventListener('click', function (e) {
+            if (e.target.closest('#settings-btn')) window.setTimeout(window.renderThemePicker, 120);
+            if (e.target.closest('.chip,.nav-item')) {
+                window.setTimeout(function () {
+                    buildBento();
+                    var section = document.getElementById('morning-hub-section');
+                    if (section && section.style.display === 'block') section.style.display = 'grid';
+                    var briefEl = document.getElementById('hub-daily-brief');
+                    if (section && section.style.display === 'grid' && briefEl &&
+                        (briefEl.innerText || '').length > 80 &&
+                        !/Loading your morning brief|unavailable/.test(briefEl.innerText)) {
+                        markDay('kaivor-brief-days');
+                    }
+                    renderStack(); renderStreaks();
+                }, 160);
+            }
+        }, {passive: true});
+        // Long-press the Hub tab for bedside mode.
+        var navHub = document.getElementById('nav-hub');
+        if (navHub) {
+            var pressTimer = null;
+            navHub.addEventListener('pointerdown', function () {
+                pressTimer = window.setTimeout(function () {
+                    suppressClickUntil = Date.now() + 600;
+                    window.fp145OpenBedside();
+                }, 700);
+            });
+            ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
+                navHub.addEventListener(ev, function () { window.clearTimeout(pressTimer); });
+            });
+        }
+        void reduced;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();
+
+</script>
 </body>
 </html>
 
