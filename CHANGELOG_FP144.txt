@@ -1,0 +1,81 @@
+FP144 — More Android sources + Material polish round 2 (15 Dec 2026)
+
+What Richie asked for
+- After FP143 went live: "Looks better. Can you improve it more
+  somehow? Also can you add more android sources to the android
+  category?"
+
+Android sources
+- Seven feeds added to the Android category in news_freshness.py
+  (tier "specialist", existing five kept): Android Authority,
+  Android Central, XDA, GSMArena, Pocket-lint (UK), SammyFans
+  (Samsung/One UI, beside SamMobile) and the official Android
+  Developers Blog. Every feed was verified live on 15 Dec 2026
+  before adding (HTTP 200, valid XML, current items).
+- No flooding risk: feeds are fetched in parallel with the
+  existing 15-items-per-feed cap, deduplicate_articles() in
+  main.py already collapses the same story from several
+  outlets, the $ filter still drops US-priced deals in Android,
+  and the tab pages 50 stories at a time.
+- tests/test_android_category_fp039.py updated to the current
+  curated list (its Android Police/Droid Life/TechCrunch
+  expectations were stale and already failing before FP144).
+
+Material polish round 2 (templates/index.html only)
+- Hero treatment: the first visible story in a category gets a
+  "Top story" pill, taller image, larger headline and stronger
+  elevation; re-marked on category/tab change and load-more.
+- Source dots coloured per publisher beside the source name,
+  relative-time pills ("2h ago") from the existing
+  data-published-ts, and a pulsing "New" pill on stories under
+  two hours old.
+- Image fade-in on load (only once JS confirms it can reveal
+  them, so no-JS still shows images) and a subtle press zoom.
+- Scroll progress bar at the very top; the existing
+  back-to-top button now pops in with a spring.
+- Read-state dimming: opening a story records its ID in
+  localStorage (kaivor-read-ids, last 300) and the card dims
+  on this and future visits. No read state existed before.
+- Save button pop plus a Material snackbar ("Saved to your
+  list ✓" / "Removed from your list") once the save actually
+  flips; there was no toast mechanism before, alerts elsewhere
+  are untouched.
+- Animated Hub weather icon (CSS/SVG sun with rotating rays,
+  rain with falling drops, snow, cloud) chosen from the
+  existing Hub weather text; greeting and date already varied
+  by time of day.
+- Category-rail icons (⭐ 🌍 💻 🤖 🏷️ 🎵 🎭 📈 🔬 🇬🇧 ⚽).
+- Skipped: reading-time pills (card descriptions are truncated
+  summaries, so any estimate would be made up); View
+  Transitions morphs and auto LFC-matchday red remain skipped
+  for the FP143 reasons. Plain CSS/JS, no libraries or fonts,
+  transform/opacity only, reduced-motion disables new motion.
+  IDs, data flow, Reading PIN, reader and deep links untouched.
+
+Files
+- news_freshness.py: seven Android feeds added.
+- templates/index.html: FP144 CSS layer + FP144 JS.
+- tests/test_android_sources_polish_fp144.py: 8 new tests.
+- tests/test_android_category_fp039.py: stale expectations
+  updated to the current curated source list.
+
+Verification
+- New FP144 tests: 8 passed. FP144 + updated FP039/FP039.1 +
+  FP143: 23 passed (the two FP039 failures seen before FP144
+  were the stale expectations updated above).
+- Wider set (FP090/FP117/FP120/FP084/FP142/FP083/FP140/FP141/
+  FP139/FP101/FP103/FP077): 105 passed, 4 failed — three are
+  the known pre-existing failures from FP143 (FP090 card
+  radii, FP084 rail chip count, FP101 hub selector drift);
+  the fourth (FP117 one-green) was a new FP144 source-dot
+  colour, fixed by changing it to pink, after which FP117
+  passes.
+- Local render smoke test (Flask test client): / 200 with
+  FP144 markers, /reading 200, /api/health 200. FP144 JS
+  syntax-checked with node --check.
+- All seven new feeds re-verified live before adding (see
+  above); Android Central redirects /feed to /feeds.xml and
+  serves a valid RSS document there.
+
+Live results (15 Dec 2026)
+- To be filled in after deploy.

@@ -151,8 +151,25 @@ DEFAULT_FEEDS: dict[str, list[dict[str, str]]] = {
         {"name": "Expert Reviews", "url": "https://www.expertreviews.co.uk/feed", "tier": "specialist"},
     ],
     "Android": [
+        # FP144: seven more Android sources at Richie's request — the
+        # big Android specialists, GSMArena for phone news/reviews,
+        # Pocket-lint (UK), SammyFans for Samsung/One UI coverage to
+        # sit beside SamMobile, and Google's official developer blog.
+        # Every feed was verified live (HTTP 200, valid XML, current
+        # items) on 15 Dec 2026 before being added. The general tech
+        # feeds stay at the end; deduplicate_articles() in main.py
+        # already collapses the same story reported by several of
+        # these, and the tab pages 50 stories at a time, so the
+        # bigger list does not flood the view.
         {"name": "SamMobile", "url": "https://www.sammobile.com/feed/", "tier": "specialist"},
+        {"name": "SammyFans", "url": "https://www.sammyfans.com/feed/", "tier": "specialist"},
         {"name": "9to5Google", "url": "https://9to5google.com/feed/", "tier": "specialist"},
+        {"name": "Android Authority", "url": "https://www.androidauthority.com/feed/", "tier": "specialist"},
+        {"name": "Android Central", "url": "https://www.androidcentral.com/feed", "tier": "specialist"},
+        {"name": "XDA", "url": "https://www.xda-developers.com/feed/", "tier": "specialist"},
+        {"name": "GSMArena", "url": "https://www.gsmarena.com/rss-news-reviews.php3", "tier": "specialist"},
+        {"name": "Pocket-lint", "url": "https://www.pocket-lint.com/feed/", "tier": "specialist"},
+        {"name": "Android Developers Blog", "url": "https://android-developers.googleblog.com/feeds/posts/default", "tier": "specialist"},
         {"name": "TechRadar", "url": "https://www.techradar.com/rss", "tier": "specialist"},
         {"name": "Trusted Reviews", "url": "https://www.trustedreviews.com/feed", "tier": "specialist"},
         {"name": "Expert Reviews", "url": "https://www.expertreviews.co.uk/feed", "tier": "specialist"},
