@@ -1,0 +1,95 @@
+FP149 — smart, push alerts, today, fast/offline, fun (all five packs)
+=====================================================================
+Date: 15 December 2026
+Richie chose "Build all five packs" after FP148.
+
+Pack 1 Smart (templates/index.html):
+- Catch-me-up Hub card: last-visit snapshot (debounced so a quick
+  refresh does not zero it), new-story counts total + top categories,
+  watchlist prices at target.
+- For You chip + feed ranked client-side from save/read/dismiss
+  affinity counters (category + source, localStorage only);
+  Eddie's pick Hub card with honest reason label, cold start labelled
+  as top story.
+- Follow a story button on cards; keywords from the title; Hub
+  Following card lists newer matching stories in timeline order,
+  with unfollow.
+- Unread dots on cards + counts on category chips (FP144 read-state),
+  clearing as stories are read.
+- Reader resume: scroll progress per article, restored with a
+  "Resumed where you left off" pill.
+
+Pack 2 Push alerts (push_store.py new, main.py routes, service
+worker push/notificationclick, Settings -> Notifications):
+- Payload-free Web Push: pure-stdlib VAPID ES256 signing (no new
+  dependencies; requirements.txt has no pywebpush/cryptography).
+  The service worker wakes and reads the newest alert from the
+  PIN-gated /api/alerts with the session cookie, so notification
+  text never leaves the PIN gate. VAPID keypair in Google Secret
+  Manager (KAIVOR_VAPID_PRIVATE_KEY / KAIVOR_VAPID_PUBLIC_KEY),
+  mounted as Cloud Run secret env; private key never printed/logged.
+- PIN-gated subscribe/unsubscribe/test; per-type toggles (price,
+  LFC, parcel, brief, gig), quiet hours default 21:30-05:00 editable,
+  test button (bypasses quiet hours). Permission requested only on
+  explicit tap.
+- Storage public.push_subscriptions + public.alerts (Supabase,
+  created on first use, RLS enabled, no policies, dedupe keys).
+- Triggers: price-target hit in the existing price check; parcel
+  status change in parcels-sync; /api/cron/alerts-check evaluates
+  LFC kick-off within 60 min, live LFC score changes (Premier
+  League scoreboard), today's brief, new gigs (capped 3/run).
+  Opportunistic throttled check on /api/football/scores too.
+  Honest limits: cup-match live scores are not in the scoreboard
+  feed, so goal alerts cover Premier League matches; time-based
+  triggers need the alerts-check cron (parent to schedule) or app
+  use to fire promptly.
+- In-app alert centre: header bell with unread badge, sheet listing
+  recent alerts, works with push denied/off.
+
+Pack 3 Today:
+- Today timeline Hub card: usual alarm + last sleep, brief status,
+  current Puddington weather, today's LFC kick-off, parcels due
+  today, Todoist tasks due, 21:30 wind-down with current book.
+  Only rows with real data.
+- Customise Hub: edit mode (up/down/hide per tile, persisted),
+  density Comfortable/Compact, text size S/M/L, left-handed FAB,
+  reset layout — Settings -> Display & Hub.
+- Money tile: next subscription charge countdown from an editable
+  Settings list seeded with Richie's known subs (NYT Games £0.69
+  ~10 Jan, FluidCast £2.49 ~24 Dec, NYT PayPal £3 ~12 Jan, Times
+  £30 from 12 Mar 2027); watchlist below-target total.
+- Reading tile: current Hardcover book + pages + streak. Hardcover
+  shelves carry no progress, so no invented pages/day or finish
+  estimates.
+
+Pack 4 Fast/offline (static/service-worker.js rewritten, fp149-v1):
+- Versioned shell/page/API caches with cleanup on activate.
+- Shell cache-first; navigations network-first with last-good-page
+  offline fallback (FP093 kept); public APIs (football, gigs,
+  ticker) stale-while-revalidate. Personal/PIN-gated APIs are
+  network-only and never cached (sleep, RAMS, receipts, memories,
+  alerts, shopping, parcels).
+- Lazy/async images, idle prefetch of /reading.
+
+Pack 5 Fun:
+- December snow (canvas, Settings toggle, off with reduced motion).
+- Ghost-dark theme (near-black/pale violet) in the theme picker,
+  Reading page matches.
+- Eddie header badge: scarf on matchday, dozing 21:30-05:00.
+- Voice input in chat already existed (FP099, en-GB, hidden when
+  unsupported) — kept, not duplicated.
+- Deal voucher-code copy-on-tap chips with expiry where the deal
+  text states one; "Biggest drop first" deals sort where prices
+  support it (was-price or % off), hidden otherwise.
+
+Preserved: PIN gate, reader, deep links, FP143-148 features,
+FP147 nav glyphs. Reduced-motion respected. en-GB.
+
+Tests: new tests/test_smart_push_today_fp149.py (16 passed);
+FP143+FP144+FP145+FP146+FP147+FP148+FP117+FP149 = 64 passed.
+Known pre-existing failures unchanged: FP101 hub drift, FP125
+shopping x2. JS node --check clean (both templates + service
+worker). Local smoke: health/home/reading/SW/push-config 200,
+subscribe + alerts 401 unauthenticated, FP149 markers present.
+
+Live verification: pending deploy.

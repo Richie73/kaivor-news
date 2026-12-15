@@ -62,6 +62,12 @@ from parcels_store import parcels_store_or_none
 from todoist_sync_store import todoist_store_or_none
 from hardcover_store import hardcover_store_or_none
 from health_store import sleep_store_or_none, validate_sleep_payload
+from push_store import (
+    push_store_or_none,
+    record_and_dispatch,
+    validate_subscription,
+    vapid_config,
+)
 from prompts_store import prompts_store_or_none
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
@@ -111,6 +117,9 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_parcels_update",
     "api_prompts_add",
     "api_prompts_remove",
+    "api_push_subscribe",
+    "api_push_test",
+    "api_push_unsubscribe",
     "api_refresh",
     "api_rams_draft",
     "api_rams_remove",
@@ -2395,6 +2404,14 @@ def _run_shopping_check():
         ):
             hits.append({"id": item["id"], "name": item["name"], "price": new_price, "target_price": target})
             _notify_price_drop(item, new_price)
+            # FP149: same hit also lands in the alert centre + Web Push.
+            record_and_dispatch(
+                "price", f"🎯 Price drop: {item.get('name')}",
+                f"Now £{new_price:.2f} (target £{target:.2f})"
+                f" at {item.get('store') or 'its shop'}.",
+                "/?view=hub",
+                dedupe_key=f"price-{item['id']}-{new_price:.2f}",
+            )
         if old_price is not None and new_price > old_price:
             rises.append({"id": item["id"], "name": item["name"], "price": new_price, "previous_price": old_price})
         results.append({"id": item["id"], "name": item["name"], "status": "ok", "price": new_price})
@@ -2663,11 +2680,19 @@ def api_cron_parcels_sync():
         parcel = by_number.get(number)
         if parcel is None:
             continue
+        previous_status = str(parcel.get("status") or "").strip()
         try:
             store.update_parcel(parcel["id"], status=status)
             updated += 1
         except Exception:
             continue
+        # FP149: a changed scan is an alert-centre + push event.
+        if status != previous_status:
+            record_and_dispatch(
+                "parcel", f"📦 {parcel.get('name') or 'Parcel'} update",
+                status, "/?view=hub",
+                dedupe_key=f"parcel-{parcel['id']}-{status}",
+            )
     return jsonify({"success": True, "updated": updated})
 
 
@@ -2813,6 +2838,193 @@ def api_hub_sleep():
     return jsonify({"success": True, "sleep": latest})
 
 
+# FP149: Web Push alerts + in-app alert centre. Pushes are
+# payload-free (see push_store.py): the service worker wakes and
+# reads the newest alert from GET /api/alerts with Richie's session
+# cookie, so notification text never leaves the PIN gate. Subscribe/
+# unsubscribe/test are PIN-gated mutations (guarded set above);
+# /api/alerts is PIN-gated like sleep/memories. The cron
+# alerts-check route evaluates time-based triggers (LFC kick-off
+# window, live LFC score changes, today's brief, new gigs) with
+# dedupe keys so each event alerts once.
+@app.route("/api/push/config", methods=["GET"])
+def api_push_config():
+    config = vapid_config()
+    return jsonify({
+        "success": True,
+        "configured": config["configured"],
+        "public_key": config["public"] if config["configured"] else None,
+    })
+
+
+@app.route("/api/push/subscribe", methods=["POST"])
+def api_push_subscribe():
+    store = push_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Push storage is not configured on this server."}), 503
+    try:
+        sub = validate_subscription(request.json or {})
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    try:
+        store.upsert_subscription(sub)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Push subscribe unavailable: {exc}"}), 503
+    return jsonify({"success": True, "configured": vapid_config()["configured"]})
+
+
+@app.route("/api/push/unsubscribe", methods=["POST"])
+def api_push_unsubscribe():
+    store = push_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Push storage is not configured on this server."}), 503
+    endpoint = str((request.json or {}).get("endpoint") or "").strip()
+    if not endpoint:
+        return jsonify({"success": False, "error": "endpoint is required."}), 400
+    try:
+        removed = store.remove_subscription(endpoint)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Push unsubscribe unavailable: {exc}"}), 503
+    return jsonify({"success": True, "removed": removed})
+
+
+@app.route("/api/push/test", methods=["POST"])
+def api_push_test():
+    # Test alerts bypass quiet hours (Richie tapped the button) but
+    # still record in the alert centre like any other alert.
+    result = record_and_dispatch(
+        "test", "Kaivor test notification",
+        "Push alerts are working. Eddie approves.", "/?view=hub",
+        bypass_quiet=True,
+    )
+    if result.get("error") == "push_not_configured":
+        return jsonify({"success": False, "error": "Push storage is not configured on this server."}), 503
+    return jsonify({"success": True, "sent": result["sent"],
+                    "skipped": result["skipped"],
+                    "vapid_configured": vapid_config()["configured"]})
+
+
+@app.route("/api/alerts", methods=["GET"])
+def api_alerts():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store = push_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Alerts are not configured on this server."}), 503
+    try:
+        alerts = store.list_alerts(limit=30)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Alerts unavailable: {exc}"}), 503
+    return jsonify({"success": True, "alerts": alerts})
+
+
+_ALERTS_CHECK_LOCK = threading.Lock()
+_ALERTS_CHECK_STATE = {"last_run": 0.0}
+_BRIEF_ALERT_URL = "https://kaivor-assistant-394400160142.europe-west2.run.app/latest-brief"
+
+
+def _run_alerts_check() -> dict:
+    """Evaluate time-based alert triggers once. Dedupe keys in the
+    alerts table make every event alert at most once, so this is
+    safe to call from cron and opportunistically from the app."""
+    fired = []
+    now = datetime.now(LONDON)
+    # LFC kick-off within the hour + live score changes.
+    try:
+        scores = get_scores()
+        fixture = ((scores.get("liverpool") or {}).get("next_fixture") or {})
+        kickoff_raw = str(fixture.get("date") or "")
+        if kickoff_raw:
+            kickoff = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
+            minutes = (kickoff - now).total_seconds() / 60
+            if 0 <= minutes <= 60:
+                label = f"{fixture.get('home_short') or fixture.get('home')} v {fixture.get('away_short') or fixture.get('away')}"
+                result = record_and_dispatch(
+                    "lfc", f"⚽ Kick-off soon: {label}",
+                    f"{fixture.get('competition') or 'Liverpool'} · "
+                    f"{kickoff.astimezone(LONDON).strftime('%H:%M')} today.",
+                    "/?view=hub",
+                    dedupe_key=f"lfc-kickoff-{kickoff_raw}",
+                )
+                if result.get("recorded"):
+                    fired.append("lfc-kickoff")
+        for match in (scores.get("premier_league") or []):
+            names = f"{match.get('home') or ''} {match.get('away') or ''}"
+            if match.get("state") != "in" or "Liverpool" not in names:
+                continue
+            score_label = (f"{match.get('home')} {match.get('home_score')}–"
+                           f"{match.get('away_score')} {match.get('away')}")
+            result = record_and_dispatch(
+                "lfc", f"⚽ {score_label}",
+                f"Live now{(' · ' + str(match.get('detail'))) if match.get('detail') else ''}.",
+                "/?view=hub",
+                dedupe_key=f"lfc-score-{now.date().isoformat()}-{score_label}",
+            )
+            if result.get("recorded"):
+                fired.append("lfc-score")
+    except Exception:
+        pass
+    # Today's brief, once it exists (assistant saves it ~06:00).
+    try:
+        if now.hour >= 5:
+            response = requests.get(_BRIEF_ALERT_URL, timeout=10)
+            if response.ok:
+                brief = response.json() or {}
+                stamp = str(brief.get("created_at") or brief.get("date") or "")
+                if stamp[:10] == now.date().isoformat():
+                    result = record_and_dispatch(
+                        "brief", "🌅 Your morning brief is ready",
+                        "Weather, headlines, football and Eddie's take.",
+                        "/?view=hub",
+                        dedupe_key=f"brief-{now.date().isoformat()}",
+                    )
+                    if result.get("recorded"):
+                        fired.append("brief")
+    except Exception:
+        pass
+    # New gigs from saved artists (dedupe stops repeats; cap per run).
+    try:
+        gigs_result = get_gigs(os.environ.get("KAIVOR_SKIDDLE_API_KEY"))
+        sent_gigs = 0
+        for gig in (gigs_result.get("gigs") or []):
+            if sent_gigs >= 3:
+                break
+            key = "gig-{}-{}-{}".format(
+                str(gig.get("artist") or "").lower(),
+                str(gig.get("event") or "").lower(),
+                gig.get("date") or "")
+            result = record_and_dispatch(
+                "gig", f"🎸 {gig.get('artist')} near you",
+                f"{gig.get('event') or 'Live'} · {gig.get('venue') or ''} · {gig.get('date') or ''}".strip(" ·"),
+                "/?view=hub", dedupe_key=key,
+            )
+            if result.get("recorded"):
+                fired.append("gig")
+                sent_gigs += 1
+    except Exception:
+        pass
+    return {"fired": fired}
+
+
+@app.route("/api/cron/alerts-check", methods=["GET", "POST"])
+def api_cron_alerts_check():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    return jsonify({"success": True, **_run_alerts_check()})
+
+
+def _opportunistic_alerts_check():
+    """Throttled background trigger evaluation when the app is used,
+    so kick-off/goal alerts also fire without an external cron."""
+    with _ALERTS_CHECK_LOCK:
+        if time.time() - _ALERTS_CHECK_STATE["last_run"] < 300:
+            return
+        _ALERTS_CHECK_STATE["last_run"] = time.time()
+    threading.Thread(target=lambda: _run_alerts_check(), daemon=True,
+                     name="kaivor-alerts-check").start()
+
+
 # FP139: prompt library for the chat section. The library is the
 # curated prompts.chat set, Richie's own prompts mined from his
 # Gemini/ChatGPT history, the official Gemini prompting-guide
@@ -2914,6 +3126,7 @@ def api_weather_warnings():
 @app.route("/api/football/scores", methods=["GET"])
 def api_football_scores():
     result = get_scores()
+    _opportunistic_alerts_check()
     return jsonify({"success": result.get("status") == "ok", **result})
 
 

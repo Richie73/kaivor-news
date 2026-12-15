@@ -1288,7 +1288,155 @@
 
         #offline-banner[style*="block"] { display:flex !important; }
 
-</style>
+
+        /* FP149: smart / push / today / fast-offline / fun.
+           Progressive enhancement; reduced-motion turns motion off. */
+        html[data-theme="ghost"] {
+            --bg:#07070c; --surface:#10101a; --surface-2:#171726; --surface-3:#212134;
+            --border:#2b2b44; --border-strong:#3d3d5c; --border-input:#4c4c70; --line:#1e1e30;
+            --text:#eceaf4; --text-bright:#ffffff; --text-2:#d8d4e8; --text-3:#bdb6d4;
+            --muted:#9a93b8; --faint:#7c7599;
+            --brand:#c9bdf2; --green:#c9bdf2; --green-bright:#ddd2ff; --green-soft:#ddd2ff;
+            --green-pale:#efeaff; --green-dark:#a78bfa; --on-brand:#17122b;
+            --glow-a:rgba(167,139,250,.18); --glow-b:rgba(232,228,242,.08);
+        }
+        html[data-theme="ghost"] .card h3, html[data-theme="ghost"] .hub-greeting {
+            letter-spacing:.02em; text-shadow:0 0 18px rgba(201,189,242,.35);
+        }
+        /* Eddie header badge */
+        #fp149-eddie { position:relative; display:inline-flex; align-items:center; justify-content:center;
+            width:34px; height:34px; margin-left:8px; border-radius:50%; flex:0 0 auto;
+            background:color-mix(in srgb, var(--brand) 18%, var(--surface-2));
+            border:1px solid color-mix(in srgb, var(--brand) 42%, var(--border));
+            font-size:17px; vertical-align:middle; }
+        #fp149-eddie .fp149-eddie-state { position:absolute; right:-7px; top:-9px; font-size:12px;
+            filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+        /* Alert bell + centre */
+        #fp149-bell { position:relative; }
+        #fp149-bell .fp149-badge { position:absolute; top:-5px; right:-5px; min-width:19px; height:19px;
+            padding:0 5px; border-radius:999px; background:#e05252; color:#fff; font-size:11px;
+            font-weight:800; display:none; align-items:center; justify-content:center;
+            border:2px solid var(--bg); }
+        #fp149-bell.has-unread .fp149-badge { display:inline-flex; }
+        #fp149-alerts { position:fixed; inset:0; z-index:2100; display:none;
+            background:rgba(0,0,0,.62); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+        #fp149-alerts.open { display:block; }
+        .fp149-alerts-sheet { position:absolute; left:0; right:0; bottom:0; max-height:82vh; overflow-y:auto;
+            background:linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, var(--brand) 7%), var(--bg) 200px);
+            border-radius:28px 28px 0 0; border-top:1px solid color-mix(in srgb, var(--brand) 35%, var(--border));
+            padding:18px 18px calc(24px + env(safe-area-inset-bottom, 0px));
+            max-width:640px; margin:0 auto; animation:fp143-sheet .45s var(--ease-spring) both; }
+        .fp149-alert-row { display:flex; gap:12px; width:100%; text-align:left; align-items:flex-start;
+            background:color-mix(in srgb, var(--surface) 88%, transparent);
+            border:1px solid var(--border); border-radius:var(--radius-md);
+            padding:12px 14px; margin:0 0 10px; color:var(--text); }
+        .fp149-alert-row.unread { border-color:color-mix(in srgb, var(--brand) 55%, var(--border)); }
+        .fp149-alert-ic { font-size:20px; flex:0 0 auto; }
+        .fp149-alert-row b { display:block; color:var(--text-bright); font-size:var(--text-md); }
+        .fp149-alert-row small { color:var(--muted); display:block; margin-top:2px; line-height:1.45; }
+        .fp149-alert-when { margin-left:auto; color:var(--faint); font-size:var(--text-xs);
+            font-weight:700; white-space:nowrap; }
+        /* Catch me up + smart cards */
+        .fp149-catch { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:8px; }
+        .fp149-catch div { background:color-mix(in srgb, var(--brand) 9%, var(--surface-2));
+            border:1px solid color-mix(in srgb, var(--brand) 22%, var(--border));
+            border-radius:var(--radius-md); padding:10px 6px; text-align:center; }
+        .fp149-catch b { display:block; font-size:21px; color:var(--text-bright); line-height:1.1; }
+        .fp149-catch span { font-size:var(--text-xs); color:var(--muted); font-weight:700; }
+        .fp149-why { display:inline-block; margin-top:9px; padding:4px 11px; border-radius:999px;
+            background:color-mix(in srgb, var(--brand) 16%, var(--surface));
+            border:1px solid color-mix(in srgb, var(--brand) 40%, var(--border));
+            color:var(--green-pale); font-size:var(--text-xs); font-weight:700; }
+        .fp149-pick h3 { margin:4px 0 5px; }
+        .fp149-pick p { margin:0; color:var(--muted); font-size:var(--text-sm); line-height:1.5; }
+        .fp149-follow-row { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left;
+            background:none; border:0; border-bottom:1px solid var(--line); border-radius:0;
+            padding:10px 2px; color:var(--text); }
+        .fp149-follow-row:last-child { border-bottom:0; }
+        .fp149-follow-row small { color:var(--muted); display:block; margin-top:2px; }
+        .fp149-unfollow { margin-left:auto; flex:0 0 auto; }
+        /* Unread dots on chips + cards */
+        .chip { position:relative; }
+        .chip .fp149-unread { display:inline-flex; align-items:center; justify-content:center;
+            min-width:18px; height:18px; padding:0 5px; margin-left:6px; border-radius:999px;
+            background:var(--brand); color:var(--on-brand); font-size:10.5px; font-weight:800;
+            vertical-align:2px; }
+        #articles-container .card .fp149-new-dot { display:inline-block; width:8px; height:8px;
+            border-radius:50%; background:var(--brand); margin-right:7px; vertical-align:2px;
+            box-shadow:0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent); }
+        .btn-follow.following { border-color:var(--brand); color:var(--text-bright);
+            background:color-mix(in srgb, var(--brand) 20%, var(--surface)); }
+        /* Today timeline */
+        .fp149-timeline { position:relative; padding-left:22px; margin-top:6px; }
+        .fp149-timeline:before { content:""; position:absolute; left:5px; top:8px; bottom:8px; width:2px;
+            border-radius:2px; background:linear-gradient(var(--brand), var(--line)); }
+        .fp149-tl-row { position:relative; padding:6px 0; font-size:var(--text-md); color:var(--text); }
+        .fp149-tl-row:before { content:""; position:absolute; left:-21px; top:13px; width:8px; height:8px;
+            border-radius:50%; background:var(--brand);
+            box-shadow:0 0 0 4px color-mix(in srgb, var(--brand) 24%, transparent); }
+        .fp149-tl-row time { color:var(--green-pale); font-weight:800; margin-right:9px;
+            font-size:var(--text-sm); font-variant-numeric:tabular-nums; }
+        .fp149-tl-row span { color:var(--muted); }
+        /* Hub customise */
+        body.fp149-editing #morning-hub-section .card { outline:2px dashed
+            color-mix(in srgb, var(--brand) 55%, transparent); outline-offset:-2px; }
+        .fp149-edit-bar { display:none; gap:6px; margin:0 0 10px; flex-wrap:wrap; }
+        body.fp149-editing .fp149-edit-bar { display:flex; }
+        .fp149-edit-bar button { padding:6px 12px; font-size:var(--text-sm); font-weight:700; }
+        .fp149-hidden-tile { display:none !important; }
+        html[data-density="compact"] .card { padding:12px 14px; }
+        html[data-density="compact"] #morning-hub-section.fp145-bento { gap:8px; }
+        html[data-density="compact"] .hub-list { line-height:1.45; }
+        html[data-textsize="s"] { --text-md:13px; --text-sm:12px; --text-base:14px; }
+        html[data-textsize="l"] { --text-md:16.5px; --text-sm:14.5px; --text-base:17.5px; }
+        html[data-fab-side="left"] #fp146-fab-wrap { right:auto !important;
+            left:calc(16px + env(safe-area-inset-left, 0px)) !important; align-items:flex-start !important; }
+        /* Settings rows */
+        .fp149-setting-row { display:flex; align-items:center; gap:12px; padding:10px 0;
+            border-bottom:1px solid var(--line); }
+        .fp149-setting-row:last-child { border-bottom:0; }
+        .fp149-setting-row .fp149-setting-text { flex:1; min-width:0; }
+        .fp149-setting-row b { color:var(--text-bright); display:block; }
+        .fp149-setting-row small { color:var(--muted); line-height:1.45; display:block; margin-top:2px; }
+        .fp149-switch { position:relative; width:52px; height:32px; flex:0 0 auto; border-radius:999px;
+            border:1px solid var(--border-strong); background:var(--surface-3); padding:0; cursor:pointer;
+            transition:background .25s var(--ease-out); }
+        .fp149-switch:after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px;
+            border-radius:50%; background:var(--muted); transition:transform .3s var(--ease-spring), background .25s; }
+        .fp149-switch[aria-checked="true"] { background:color-mix(in srgb, var(--brand) 55%, var(--surface-3));
+            border-color:var(--brand); }
+        .fp149-switch[aria-checked="true"]:after { transform:translateX(20px); background:var(--on-brand); }
+        .fp149-quiet { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+        .fp149-quiet label { color:var(--muted); font-size:var(--text-sm); font-weight:700; }
+        .fp149-quiet input[type="time"] { background:var(--surface-2); color:var(--text-bright);
+            border:1px solid var(--border-input); border-radius:12px; padding:8px 10px; font:inherit; }
+        .fp149-sub-row { display:flex; gap:8px; align-items:center; padding:8px 0;
+            border-bottom:1px solid var(--line); flex-wrap:wrap; }
+        .fp149-sub-row input { background:var(--surface-2); color:var(--text-bright);
+            border:1px solid var(--border-input); border-radius:10px; padding:7px 9px; font:inherit;
+            font-size:var(--text-sm); min-width:0; }
+        /* Snow */
+        #fp149-snow { position:fixed; inset:0; z-index:60; pointer-events:none; }
+        /* Reader resume pill */
+        #fp149-resume { position:sticky; top:10px; z-index:5; display:none; width:fit-content;
+            margin:0 auto 10px; padding:7px 15px; border-radius:999px; font-weight:700;
+            font-size:var(--text-sm); color:var(--on-brand);
+            background:linear-gradient(140deg, var(--green-bright), var(--brand));
+            box-shadow:var(--elev-2); }
+        #fp149-resume.show { display:block; animation:fp143-pop .45s var(--ease-spring) both; }
+        /* Deal code chip */
+        .fp149-code { display:inline-flex; gap:7px; align-items:center; margin-top:9px;
+            padding:8px 14px; border-radius:999px; font-weight:800; letter-spacing:.04em;
+            border:1.5px dashed color-mix(in srgb, var(--brand) 60%, var(--border));
+            background:color-mix(in srgb, var(--brand) 12%, var(--surface)); color:var(--text-bright); }
+        .fp149-code small { font-weight:700; color:var(--muted); letter-spacing:0; }
+        @media (prefers-reduced-motion: reduce) {
+            #fp149-snow { display:none; }
+            .fp149-alerts-sheet, #fp149-resume.show { animation:none; }
+            .fp149-switch, .fp149-switch:after { transition:none; }
+        }
+        html[data-reduce-motion="1"] #fp149-snow { display:none; }
+    </style>
 </head>
 <body>
 <!-- FP083: splash screen. Covers the first paint with the logo while the
@@ -6287,8 +6435,8 @@ document.addEventListener('DOMContentLoaded',()=>{
    data is unavailable rather than inventing it. */
 (function () {
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var THEMES = ['forest', 'anfield', 'led', 'newspaper'];
-    var THEME_ACCENT = {forest: 'sage', anfield: 'lfc', led: 'lfc', newspaper: 'amber'};
+    var THEMES = ['forest', 'anfield', 'led', 'newspaper', 'ghost'];
+    var THEME_ACCENT = {forest: 'sage', anfield: 'lfc', led: 'lfc', newspaper: 'amber', ghost: 'violet'};
 
     function lsGet(key, fallback) {
         try { var v = window.localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
@@ -6377,7 +6525,8 @@ document.addEventListener('DOMContentLoaded',()=>{
             ['forest', 'Forest', 'linear-gradient(140deg,#8fa98f,#223028)'],
             ['anfield', 'Anfield', 'linear-gradient(140deg,#e05252,#3d2127)'],
             ['led', 'Retro LED', 'linear-gradient(140deg,#ff3527,#140505)'],
-            ['newspaper', 'Newspaper', 'linear-gradient(140deg,#fffaf0,#d8c9a8)']
+            ['newspaper', 'Newspaper', 'linear-gradient(140deg,#fffaf0,#d8c9a8)'],
+            ['ghost', 'Ghost-dark', 'linear-gradient(140deg,#e8e4f2,#0a0a10)']
         ];
         var wrap = document.createElement('div');
         wrap.id = 'fp145-theme-picker';
@@ -8110,6 +8259,1516 @@ document.addEventListener('DOMContentLoaded',()=>{
             syncHubState();
             enhanceEmptyStates();
         }, 5000);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();
+</script>
+
+<script>
+/* FP149: smart, push alerts, today, fast/offline, fun.
+   Progressive enhancement over FP143-148: existing IDs, PIN gate,
+   reader, deep links and FP147 nav glyphs untouched. Every feature
+   no-ops honestly when its data is unavailable. */
+(function () {
+    'use strict';
+    var reduced = (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+        document.documentElement.getAttribute('data-reduce-motion') === '1';
+
+    function lsGet(key, fallback) {
+        try { var v = window.localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+        catch (e) { return fallback; }
+    }
+    function lsSet(key, value) {
+        try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+    function esc(text) {
+        return String(text === null || text === undefined ? '' : text)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function snack(text) { if (window.kaivorSnackbar) window.kaivorSnackbar(text); }
+    function cards() {
+        return Array.from(document.querySelectorAll('#articles-container .card[data-article-id]'));
+    }
+    function cardTitle(card) {
+        var h = card.querySelector('h3');
+        return h ? h.textContent.trim() : '';
+    }
+    function readIdSet() {
+        var list = lsGet('kaivor-read-ids', []);
+        return new Set((Array.isArray(list) ? list : []).map(String));
+    }
+
+    /* ================= Pack 1: Smart ================= */
+
+    /* ---- Last visit snapshot (catch-me-up) ---- */
+    var previousVisit = Number(lsGet('kaivor-last-visit', 0)) || 0;
+    lsSet('kaivor-last-visit-snapshot', previousVisit);
+    var visitSnapshotTaken = previousVisit > 0;
+    window.setTimeout(function () {
+        // Debounced: a quick refresh keeps the older snapshot so the
+        // catch-up card does not zero itself instantly.
+        if (Date.now() - previousVisit > 5 * 60 * 1000) {
+            lsSet('kaivor-last-visit', Date.now());
+        }
+    }, 4000);
+
+    /* ---- Affinity counters ---- */
+    function affinity() { return lsGet('kaivor-affinity', {cat: {}, source: {}}); }
+    function bumpAffinity(card, kind) {
+        if (!card) return;
+        var data = affinity();
+        var cat = card.getAttribute('data-category') || '';
+        var source = card.getAttribute('data-source') || '';
+        [['cat', cat], ['source', source]].forEach(function (pair) {
+            if (!pair[1]) return;
+            data[pair[0]][pair[1]] = data[pair[0]][pair[1]] || {save: 0, read: 0, dismiss: 0};
+            data[pair[0]][pair[1]][kind] = (data[pair[0]][pair[1]][kind] || 0) + 1;
+        });
+        lsSet('kaivor-affinity', data);
+    }
+    function affinityScore(card) {
+        var data = affinity();
+        var score = 0;
+        [['cat', card.getAttribute('data-category')], ['source', card.getAttribute('data-source')]]
+            .forEach(function (pair) {
+                var entry = pair[1] && data[pair[0]][pair[1]];
+                if (!entry) return;
+                score += (entry.save || 0) * 4 + (entry.read || 0) * 1.5 - (entry.dismiss || 0) * 3;
+            });
+        // Recency tie-break so fresh stories still surface.
+        var ts = Number(card.getAttribute('data-published-ts') || 0);
+        if (ts) score += Math.max(0, 3 - (Date.now() / 1000 - ts) / 86400);
+        var rel = Number(card.getAttribute('data-relevance-score') || 0);
+        score += rel / 50;
+        return score;
+    }
+    function affinityReason(card) {
+        var data = affinity();
+        var cat = card.getAttribute('data-category') || '';
+        var source = card.getAttribute('data-source') || '';
+        var catEntry = data.cat[cat] || {};
+        var srcEntry = data.source[source] || {};
+        if ((srcEntry.save || 0) >= 2) return 'Because you save ' + source + ' stories';
+        if ((catEntry.save || 0) >= 2) return 'Because you save ' + cat + ' stories';
+        if ((catEntry.read || 0) >= 3) return 'Because you read a lot of ' + cat;
+        if ((srcEntry.read || 0) >= 3) return 'Because you read ' + source + ' often';
+        return null;
+    }
+    function hasAffinity() {
+        var data = affinity();
+        return Object.keys(data.cat).length > 0 || Object.keys(data.source).length > 0;
+    }
+
+    /* ---- For You chip + view ---- */
+    var forYouActive = false;
+    window.fp149ForYou = function (chip) {
+        var allChip = document.querySelector('.chips .chip');
+        if (typeof filterCategory === 'function' && allChip) filterCategory('All', allChip);
+        document.querySelectorAll('.chips .chip').forEach(function (c) {
+            c.classList.toggle('active', c === chip);
+        });
+        forYouActive = true;
+        var container = document.getElementById('articles-container');
+        var pool = cards().filter(function (card) {
+            return !card.classList.contains('fp145-dismissed') &&
+                card.getAttribute('data-category') !== 'Deals';
+        });
+        pool.sort(function (a, b) { return affinityScore(b) - affinityScore(a); });
+        pool.forEach(function (card) { container.appendChild(card); });
+        cards().forEach(function (card) { card.style.display = 'none'; });
+        pool.slice(0, 50).forEach(function (card) { card.style.display = 'block'; });
+        var title = document.getElementById('section-title');
+        if (title) title.textContent = 'For You';
+        var status = document.getElementById('status');
+        if (status) status.textContent = hasAffinity()
+            ? 'Ranked from what you save, read and dismiss — on this phone only.'
+            : 'Save, read or dismiss a few stories and this feed learns your taste.';
+        var more = document.getElementById('news-load-more');
+        if (more) more.style.display = 'none';
+        window.scrollTo({top: 0, behavior: reduced ? 'auto' : 'smooth'});
+    };
+    function buildForYouChip() {
+        var rail = document.querySelector('.chips');
+        if (!rail || document.getElementById('fp149-foryou-chip')) return;
+        var chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.id = 'fp149-foryou-chip';
+        chip.setAttribute('data-nav', 'news');
+        chip.setAttribute('role', 'button');
+        chip.setAttribute('tabindex', '0');
+        chip.innerHTML = '<span class="fp144-chip-icon" aria-hidden="true">✨</span>For You';
+        chip.addEventListener('click', function () { window.fp149ForYou(chip); });
+        rail.insertBefore(chip, rail.children[1] || null);
+    }
+
+    /* ---- Follow a story ---- */
+    var STOPWORDS = {the:1, and:1, for:1, with:1, from:1, that:1, this:1, after:1, over:1,
+        into:1, will:1, says:1, said:1, have:1, been:1, were:1, more:1, than:1, when:1,
+        what:1, your:1, about:1, could:1, would:1, their:1, there:1, first:1, news:1};
+    function keywordsFromTitle(title) {
+        var words = String(title || '').toLowerCase().replace(/[^a-z0-9\s-]/g, ' ')
+            .split(/\s+/).filter(function (w) { return w.length >= 4 && !STOPWORDS[w]; });
+        var seen = {}, out = [];
+        words.forEach(function (w) { if (!seen[w]) { seen[w] = 1; out.push(w); } });
+        return out.slice(0, 5);
+    }
+    function followedTopics() { return lsGet('kaivor-followed', []); }
+    function isFollowing(card) {
+        var id = String(card.getAttribute('data-article-id') || '');
+        return followedTopics().some(function (t) { return t.id === id; });
+    }
+    window.fp149ToggleFollow = function (button) {
+        var card = button.closest('.card[data-article-id]');
+        if (!card) return;
+        var id = String(card.getAttribute('data-article-id') || '');
+        var topics = followedTopics();
+        if (topics.some(function (t) { return t.id === id; })) {
+            topics = topics.filter(function (t) { return t.id !== id; });
+            snack('Stopped following that story');
+        } else {
+            topics.unshift({
+                id: id, title: cardTitle(card),
+                keywords: keywordsFromTitle(cardTitle(card)),
+                since: Date.now()
+            });
+            topics = topics.slice(0, 12);
+            snack('Following — updates will appear on your Hub ✓');
+        }
+        lsSet('kaivor-followed', topics);
+        refreshFollowButtons();
+        renderFollowingCard();
+    };
+    function refreshFollowButtons() {
+        document.querySelectorAll('.btn-follow').forEach(function (btn) {
+            var card = btn.closest('.card[data-article-id]');
+            if (!card) return;
+            var on = isFollowing(card);
+            btn.classList.toggle('following', on);
+            btn.textContent = on ? 'Following ✓' : 'Follow story';
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+    function addFollowButtons() {
+        cards().forEach(function (card) {
+            var group = card.querySelector('.btn-group');
+            if (!group || group.querySelector('.btn-follow')) return;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn-secondary btn-follow';
+            btn.textContent = 'Follow story';
+            btn.setAttribute('aria-pressed', 'false');
+            btn.addEventListener('click', function () { window.fp149ToggleFollow(btn); });
+            group.appendChild(btn);
+        });
+        refreshFollowButtons();
+    }
+    function followingMatches(topic) {
+        return cards().filter(function (card) {
+            if (String(card.getAttribute('data-article-id')) === topic.id) return false;
+            var hay = (cardTitle(card) + ' ' +
+                ((card.querySelector('.article-description') || {}).textContent || '')).toLowerCase();
+            var hits = topic.keywords.filter(function (k) { return hay.indexOf(k) >= 0; }).length;
+            return hits >= Math.min(2, topic.keywords.length);
+        }).sort(function (a, b) {
+            return Number(b.getAttribute('data-published-ts') || 0) -
+                   Number(a.getAttribute('data-published-ts') || 0);
+        }).slice(0, 4);
+    }
+
+    /* ---- Unread dots + counts ---- */
+    function refreshUnread() {
+        var seen = readIdSet();
+        var counts = {};
+        cards().forEach(function (card) {
+            var id = String(card.getAttribute('data-article-id') || '');
+            var unread = id && !seen.has(id);
+            var cat = card.getAttribute('data-category') || '';
+            if (unread && cat) counts[cat] = (counts[cat] || 0) + 1;
+            var title = card.querySelector('h3');
+            var dot = card.querySelector('.fp149-new-dot');
+            if (unread && title && !dot) {
+                dot = document.createElement('span');
+                dot.className = 'fp149-new-dot';
+                dot.setAttribute('aria-label', 'Unread');
+                title.insertBefore(dot, title.firstChild);
+            } else if (!unread && dot) {
+                dot.remove();
+            }
+        });
+        document.querySelectorAll('.chips .chip').forEach(function (chip) {
+            var onclick = chip.getAttribute('onclick') || '';
+            var match = onclick.match(/filterCategory\('([^']+)'/);
+            var badge = chip.querySelector('.fp149-unread');
+            var count = match ? (counts[match[1]] || 0) : 0;
+            if (match && match[1] === 'All') {
+                count = Object.keys(counts).reduce(function (sum, k) {
+                    return k === 'Deals' || k === 'Media' ? sum : sum + counts[k];
+                }, 0);
+            }
+            if (count > 0) {
+                if (!badge) {
+                    badge = document.createElement('span');
+                    badge.className = 'fp149-unread';
+                    chip.appendChild(badge);
+                }
+                badge.textContent = count > 99 ? '99+' : String(count);
+            } else if (badge) {
+                badge.remove();
+            }
+        });
+    }
+
+    /* ---- Reader resume ---- */
+    var readerArticleKey = null;
+    function readerProgressStore() { return lsGet('kaivor-reader-progress', {}); }
+    function setupReaderResume() {
+        var overlay = document.getElementById('reader-overlay');
+        var sheet = overlay && overlay.querySelector('.reader-sheet');
+        var body = document.getElementById('reader-body');
+        if (!overlay || !sheet || !body || sheet.dataset.fp149Resume) return;
+        sheet.dataset.fp149Resume = '1';
+        var pill = document.createElement('div');
+        pill.id = 'fp149-resume';
+        pill.textContent = '↩ Resumed where you left off';
+        sheet.insertBefore(pill, sheet.children[1] || null);
+        var saveTimer = null;
+        sheet.addEventListener('scroll', function () {
+            if (!readerArticleKey || !overlay.classList.contains('open')) return;
+            window.clearTimeout(saveTimer);
+            saveTimer = window.setTimeout(function () {
+                var max = sheet.scrollHeight - sheet.clientHeight;
+                if (max <= 0) return;
+                var ratio = sheet.scrollTop / max;
+                var store = readerProgressStore();
+                if (ratio > 0.03 && ratio < 0.97) store[readerArticleKey] = ratio;
+                else delete store[readerArticleKey];
+                var keys = Object.keys(store);
+                if (keys.length > 60) delete store[keys[0]];
+                lsSet('kaivor-reader-progress', store);
+            }, 250);
+        }, {passive: true});
+        var restore = function () {
+            if (!overlay.classList.contains('open')) { pill.classList.remove('show'); return; }
+            var link = document.getElementById('reader-chrome-link');
+            readerArticleKey = link ? link.href : null;
+            var ratio = readerArticleKey ? readerProgressStore()[readerArticleKey] : null;
+            if (ratio && body.textContent.length > 200) {
+                var max = sheet.scrollHeight - sheet.clientHeight;
+                if (max > 0) {
+                    sheet.scrollTop = Math.round(max * ratio);
+                    pill.classList.add('show');
+                    window.setTimeout(function () { pill.classList.remove('show'); }, 3200);
+                }
+            }
+        };
+        if (window.MutationObserver) {
+            new MutationObserver(function () { window.setTimeout(restore, 120); })
+                .observe(body, {childList: true});
+            new MutationObserver(function () {
+                if (!overlay.classList.contains('open')) pill.classList.remove('show');
+            }).observe(overlay, {attributes: true, attributeFilter: ['class']});
+        }
+    }
+
+    window.fp149AffinityScore = affinityScore;
+    window.fp149AffinityReason = affinityReason;
+    window.fp149FollowingMatches = followingMatches;
+    window.fp149RefreshFollowButtons = refreshFollowButtons;
+    window.fp149BuildSmart = function () {
+        buildForYouChip(); addFollowButtons(); refreshUnread(); setupReaderResume();
+    };
+
+    /* ---- Affinity event capture ---- */
+    function captureAffinity() {
+        document.addEventListener('click', function (event) {
+            var card = event.target.closest('#articles-container .card[data-article-id]');
+            if (!card) return;
+            if (event.target.closest('h3 a')) bumpAffinity(card, 'read');
+            var save = event.target.closest('.btn-save');
+            if (save) {
+                var wasSaved = save.classList.contains('saved');
+                var tries = 0;
+                var poll = window.setInterval(function () {
+                    tries += 1;
+                    if (save.classList.contains('saved') !== wasSaved) {
+                        window.clearInterval(poll);
+                        if (save.classList.contains('saved')) bumpAffinity(card, 'save');
+                    } else if (tries > 30) window.clearInterval(poll);
+                }, 150);
+            }
+            if (event.target.closest('h3 a,.btn-link')) {
+                window.setTimeout(refreshUnread, 300);
+            }
+        }, {passive: true});
+        // Dismissals arrive via swipe (FP145 class) — observe once.
+        var container = document.getElementById('articles-container');
+        if (container && window.MutationObserver) {
+            new MutationObserver(function (mutations) {
+                mutations.forEach(function (m) {
+                    var card = m.target;
+                    if (card.classList && card.classList.contains('fp145-dismissed') &&
+                        !card.dataset.fp149DismissCounted) {
+                        card.dataset.fp149DismissCounted = '1';
+                        bumpAffinity(card, 'dismiss');
+                    }
+                    if (card.classList && !card.classList.contains('fp145-dismissed')) {
+                        delete card.dataset.fp149DismissCounted;
+                    }
+                });
+            }).observe(container, {attributes: true, subtree: true, attributeFilter: ['class']});
+        }
+    }
+    function initSmart() {
+        buildForYouChip();
+        addFollowButtons();
+        refreshUnread();
+        setupReaderResume();
+        captureAffinity();
+        var container = document.getElementById('articles-container');
+        if (container && window.MutationObserver) {
+            var timer = null;
+            new MutationObserver(function () {
+                window.clearTimeout(timer);
+                timer = window.setTimeout(function () {
+                    addFollowButtons(); refreshUnread();
+                }, 400);
+            }).observe(container, {childList: true});
+        }
+        document.addEventListener('click', function (e) {
+            if (e.target.closest('.chip,.nav-item') &&
+                !e.target.closest('#fp149-foryou-chip')) {
+                forYouActive = false;
+            }
+        }, {passive: true});
+        void forYouActive;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSmart);
+    else initSmart();
+})();
+</script>
+<script>
+/* FP149 part 2: Hub smart cards, Today, customise, notifications,
+   alert centre, settings, fun, fast/offline touches. Shares the
+   page with part 1 through window.fp149* helpers below. */
+(function () {
+    'use strict';
+    var reduced = (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+        document.documentElement.getAttribute('data-reduce-motion') === '1';
+    function lsGet(key, fallback) {
+        try { var v = window.localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+        catch (e) { return fallback; }
+    }
+    function lsSet(key, value) {
+        try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+    function esc(text) {
+        return String(text === null || text === undefined ? '' : text)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function snack(text) { if (window.kaivorSnackbar) window.kaivorSnackbar(text); }
+    function cards() {
+        return Array.from(document.querySelectorAll('#articles-container .card[data-article-id]'));
+    }
+    function todayStr(d) {
+        d = d || new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+            '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function hubSection() { return document.getElementById('morning-hub-section'); }
+    function makeHubCard(id, half, html) {
+        var card = document.getElementById(id);
+        if (!card) {
+            card = document.createElement('div');
+            card.className = 'card' + (half ? ' fp145-half' : '');
+            card.id = id;
+            card.innerHTML = html;
+        }
+        return card;
+    }
+    function insertAfterGreeting(card) {
+        var section = hubSection();
+        if (!section || card.parentNode === section) return;
+        var greeting = section.querySelector('.card');
+        if (greeting && greeting.nextSibling) section.insertBefore(card, greeting.nextSibling);
+        else section.appendChild(card);
+    }
+
+    /* ---------- Catch me up + Eddie's pick + Following ---------- */
+    function buildCatchCard() {
+        var previous = Number(lsGet('kaivor-last-visit-snapshot', 0)) || 0;
+        var card = makeHubCard('fp149-catch-card', false,
+            '<div class="fp145-bento-k">👋 Catch me up</div><div id="fp149-catch-body"></div>');
+        insertAfterGreeting(card);
+        var body = document.getElementById('fp149-catch-body');
+        var all = cards();
+        var fresh = previous ? all.filter(function (c) {
+            return Number(c.getAttribute('data-published-ts') || 0) * 1000 > previous;
+        }) : [];
+        var byCat = {};
+        fresh.forEach(function (c) {
+            var cat = c.getAttribute('data-category') || 'News';
+            byCat[cat] = (byCat[cat] || 0) + 1;
+        });
+        var topCats = Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; }).slice(0, 2);
+        var hits = (window.fp145ShoppingItems || []).filter(function (item) {
+            return !item.bought && item.price !== null && item.price !== undefined &&
+                item.target_price !== null && item.target_price !== undefined &&
+                Number(item.price) <= Number(item.target_price);
+        }).length;
+        var ago = '';
+        if (previous) {
+            var mins = Math.max(1, Math.round((Date.now() - previous) / 60000));
+            ago = mins < 60 ? mins + ' min ago'
+                : mins < 1440 ? Math.round(mins / 60) + 'h ago'
+                : Math.round(mins / 1440) + 'd ago';
+        }
+        var cells = [
+            [previous ? fresh.length : all.length, previous ? 'new stories' : 'stories loaded'],
+            [topCats[0] ? byCat[topCats[0]] : 0, topCats[0] || '—'],
+            [topCats[1] ? byCat[topCats[1]] : 0, topCats[1] || '—'],
+            [hits, hits === 1 ? 'price at target' : 'prices at target']
+        ];
+        body.innerHTML =
+            '<div class="fp145-bento-sub">' + (previous
+                ? 'Since you last looked · ' + esc(ago)
+                : 'Welcome back — here is where things stand.') + '</div>' +
+            '<div class="fp149-catch">' + cells.map(function (cell) {
+                return '<div><b>' + cell[0] + '</b><span>' + esc(cell[1]) + '</span></div>';
+            }).join('') + '</div>';
+    }
+    function buildPickCard() {
+        var card = makeHubCard('fp149-pick-card', false,
+            '<div class="fp145-bento-k">🎩 Eddie’s pick for you</div><div id="fp149-pick-body"></div>');
+        var catchCard = document.getElementById('fp149-catch-card');
+        var section = hubSection();
+        if (section && card.parentNode !== section) {
+            if (catchCard && catchCard.nextSibling) section.insertBefore(card, catchCard.nextSibling);
+            else insertAfterGreeting(card);
+        }
+        var body = document.getElementById('fp149-pick-body');
+        var pool = cards().filter(function (c) {
+            return !c.classList.contains('fp145-dismissed') &&
+                c.getAttribute('data-category') !== 'Deals' &&
+                c.getAttribute('data-category') !== 'Media';
+        });
+        if (!pool.length) {
+            body.innerHTML = '<div class="fp145-bento-sub">No stories loaded yet.</div>';
+            return;
+        }
+        var scored = pool.map(function (c) {
+            return {card: c, score: window.fp149AffinityScore ? window.fp149AffinityScore(c) : 0};
+        }).sort(function (a, b) { return b.score - a.score; });
+        var pick = scored[0].card;
+        var title = (pick.querySelector('h3') || {}).textContent || '';
+        var desc = (pick.querySelector('.article-description') || {}).textContent || '';
+        var reason = window.fp149AffinityReason ? window.fp149AffinityReason(pick) : null;
+        body.innerHTML = '<div class="fp149-pick"><h3>' + esc(title.trim()) + '</h3>' +
+            (desc ? '<p>' + esc(desc.trim().slice(0, 220)) + '</p>' : '') +
+            '<span class="fp149-why">' + esc(reason || 'Top story right now — save stories and this gets personal') + '</span>' +
+            '<div style="margin-top:10px"><button type="button" class="btn-primary" id="fp149-pick-open">Read it</button></div></div>';
+        var open = document.getElementById('fp149-pick-open');
+        if (open) open.addEventListener('click', function () {
+            if (typeof openReaderFromCard === 'function') openReaderFromCard(pick);
+        });
+    }
+    function renderFollowingCard() {
+        var topics = lsGet('kaivor-followed', []);
+        var existing = document.getElementById('fp149-following-card');
+        if (!topics.length) { if (existing) existing.remove(); return; }
+        var card = makeHubCard('fp149-following-card', false,
+            '<div class="fp145-bento-k">🧵 Following</div><div id="fp149-following-body"></div>');
+        var pick = document.getElementById('fp149-pick-card');
+        var section = hubSection();
+        if (section && card.parentNode !== section) {
+            if (pick && pick.nextSibling) section.insertBefore(card, pick.nextSibling);
+            else insertAfterGreeting(card);
+        }
+        var body = document.getElementById('fp149-following-body');
+        var html = '';
+        topics.forEach(function (topic) {
+            var matches = window.fp149FollowingMatches ? window.fp149FollowingMatches(topic) : [];
+            html += '<div style="margin:8px 0 2px"><strong style="color:var(--text-bright)">' +
+                esc(topic.title) + '</strong> ' +
+                '<button type="button" class="btn-secondary fp149-unfollow" data-unfollow="' +
+                esc(topic.id) + '">Unfollow</button></div>';
+            if (!matches.length) {
+                html += '<div class="fp145-bento-sub">No newer matching stories yet.</div>';
+            } else {
+                html += matches.map(function (m) {
+                    var t = (m.querySelector('h3') || {}).textContent || '';
+                    var when = Number(m.getAttribute('data-published-ts') || 0);
+                    var label = when ? new Date(when * 1000).toLocaleString('en-GB',
+                        {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+                    return '<button type="button" class="fp149-follow-row" data-open-id="' +
+                        esc(m.getAttribute('data-article-id')) + '"><span>' + esc(t.trim()) +
+                        '<small>' + esc(m.getAttribute('data-source') || '') +
+                        (label ? ' · ' + esc(label) : '') + '</small></span></button>';
+                }).join('');
+            }
+        });
+        body.innerHTML = html;
+        body.querySelectorAll('[data-unfollow]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                lsSet('kaivor-followed', lsGet('kaivor-followed', []).filter(function (t) {
+                    return t.id !== btn.getAttribute('data-unfollow');
+                }));
+                snack('Stopped following that story');
+                renderFollowingCard();
+                if (window.fp149RefreshFollowButtons) window.fp149RefreshFollowButtons();
+            });
+        });
+        body.querySelectorAll('[data-open-id]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var target = cards().filter(function (c) {
+                    return String(c.getAttribute('data-article-id')) === btn.getAttribute('data-open-id');
+                })[0];
+                if (target && typeof openReaderFromCard === 'function') openReaderFromCard(target);
+            });
+        });
+    }
+    window.fp149RenderFollowing = renderFollowingCard;
+
+    /* ---------- Today timeline + money + reading tiles ---------- */
+    function usualAlarm() {
+        var day = new Date().getDay();
+        return (day === 0 || day === 6) ? '07:00' : '05:00';
+    }
+    async function buildTodayCard() {
+        var card = makeHubCard('fp149-today-card', false,
+            '<div class="fp145-bento-k">🗓️ Today</div><div id="fp149-today-body">' +
+            '<div class="fp145-bento-sub">Putting your day together…</div></div>');
+        var following = document.getElementById('fp149-following-card');
+        var pick = document.getElementById('fp149-pick-card');
+        var section = hubSection();
+        if (section && card.parentNode !== section) {
+            var anchor = following || pick;
+            if (anchor && anchor.nextSibling) section.insertBefore(card, anchor.nextSibling);
+            else insertAfterGreeting(card);
+        }
+        var rows = [];
+        var sleepText = '';
+        try {
+            var sres = await fetch('/api/hub/sleep', {cache: 'no-store'});
+            if (sres.ok) {
+                var sdata = await sres.json();
+                if (sdata.sleep && sdata.sleep.duration_minutes) {
+                    var mins = Number(sdata.sleep.duration_minutes);
+                    sleepText = 'slept ' + Math.floor(mins / 60) + 'h' +
+                        String(mins % 60).padStart(2, '0');
+                }
+            }
+        } catch (e) {}
+        rows.push({time: usualAlarm(), label: 'Alarm', detail: sleepText});
+        var briefReady = false;
+        try {
+            var bres = await fetch('https://kaivor-assistant-394400160142.europe-west2.run.app/latest-brief', {cache: 'no-store'});
+            var bdata = await bres.json();
+            var brief = bdata && bdata.brief;
+            briefReady = !!(brief && brief.created_at &&
+                todayStr(new Date(brief.created_at)) === todayStr());
+        } catch (e) {}
+        rows.push({time: '06:00', label: briefReady ? 'Brief ready' : 'Brief',
+            detail: briefReady ? 'Eddie’s take inside' : 'not landed yet'});
+        var weatherText = ((document.getElementById('hub-weather') || {}).textContent || '')
+            .replace(/\s+/g, ' ').trim();
+        if (weatherText && !/loading/i.test(weatherText)) {
+            rows.push({time: 'Now', label: 'Puddington weather', detail: weatherText.slice(0, 90)});
+        }
+        var lfc = window.fp145Liverpool;
+        if (lfc && lfc.next_fixture) {
+            var n = lfc.next_fixture;
+            var kickoff = new Date(n.date);
+            if (todayStr(kickoff) === todayStr()) {
+                rows.push({
+                    time: kickoff.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}),
+                    label: n.home_short + ' v ' + n.away_short, detail: n.competition
+                });
+            }
+        }
+        try {
+            var pres = await fetch('/api/parcels', {cache: 'no-store'});
+            var pdata = await pres.json();
+            (pdata.parcels || []).filter(function (p) {
+                return /out for delivery|due today|arriving today/i.test(String(p.status || ''));
+            }).slice(0, 2).forEach(function (p) {
+                rows.push({time: 'Today', label: '📦 ' + (p.name || 'Parcel'),
+                    detail: p.status || p.carrier || ''});
+            });
+        } catch (e) {}
+        try {
+            var tres = await fetch('/api/todoist/tasks', {cache: 'no-store'});
+            var tdata = await tres.json();
+            var dueToday = (tdata.tasks || []).filter(function (t) {
+                return String(t.due_date || '').slice(0, 10) <= todayStr();
+            });
+            if (dueToday.length) {
+                rows.push({time: 'Tasks', label: dueToday.length +
+                    (dueToday.length === 1 ? ' task due' : ' tasks due'),
+                    detail: String(dueToday[0].content || '').slice(0, 60)});
+            }
+        } catch (e) {}
+        var book = await currentBook();
+        rows.push({time: '21:30', label: 'Wind down',
+            detail: book ? book.title : 'lights low, phone down'});
+        rows.sort(function (a, b) {
+            var rank = function (t) {
+                if (/^\d\d:\d\d$/.test(t)) return t;
+                return t === 'Now' ? '12:00' : '18:00';
+            };
+            return rank(a.time) < rank(b.time) ? -1 : 1;
+        });
+        var body = document.getElementById('fp149-today-body');
+        if (body) {
+            body.innerHTML = '<div class="fp149-timeline">' + rows.map(function (row) {
+                return '<div class="fp149-tl-row"><time>' + esc(row.time) + '</time>' +
+                    esc(row.label) + (row.detail ? ' <span>· ' + esc(row.detail) + '</span>' : '') +
+                    '</div>';
+            }).join('') + '</div>';
+        }
+        renderReadingTile(book);
+    }
+    var cachedBook = undefined;
+    async function currentBook() {
+        if (cachedBook !== undefined) return cachedBook;
+        try {
+            var res = await fetch('/api/reading/hardcover/shelves', {cache: 'no-store'});
+            if (!res.ok) { cachedBook = null; return null; }
+            var data = await res.json();
+            var shelf = (data.shelves && data.shelves.currently_reading) || [];
+            cachedBook = shelf[0] || null;
+        } catch (e) { cachedBook = null; }
+        return cachedBook;
+    }
+    function streakFrom(days) {
+        if (!Array.isArray(days) || !days.length) return 0;
+        var set = {};
+        days.forEach(function (d) { set[d] = 1; });
+        var streak = 0;
+        var cursor = new Date();
+        if (!set[todayStr(cursor)]) cursor.setDate(cursor.getDate() - 1);
+        while (set[todayStr(cursor)]) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
+        return streak;
+    }
+    function renderReadingTile(book) {
+        var section = hubSection();
+        if (!section) return;
+        var card = makeHubCard('fp149-reading-card', true,
+            '<div class="fp145-bento-k">📖 Reading</div><div id="fp149-reading-body"></div>');
+        var money = document.getElementById('fp149-money-card');
+        if (card.parentNode !== section) {
+            if (money) section.insertBefore(card, money);
+            else section.appendChild(card);
+        }
+        var body = document.getElementById('fp149-reading-body');
+        var streak = streakFrom(lsGet('kaivor-reading-days', []));
+        if (!book) {
+            body.innerHTML = '<div class="fp145-bento-sub">Unlock Reading to see your current book.' +
+                (streak ? '<br>Reading streak: ' + streak + (streak === 1 ? ' day' : ' days') + '.' : '') +
+                '</div>';
+            return;
+        }
+        body.innerHTML = '<div style="font-weight:800;color:var(--text-bright);font-size:17px;line-height:1.3">' +
+            esc(book.title) + '</div>' +
+            '<div class="fp145-bento-sub">' + esc(book.author || '') +
+            (book.pages ? ' · ' + book.pages + ' pages' : '') + '</div>' +
+            (streak ? '<div class="fp145-bento-sub">🔥 ' + streak +
+                (streak === 1 ? ' day' : ' days') + ' reading streak</div>' : '') +
+            '<div class="fp145-bento-sub">Progress syncs from Hardcover — no invented finish dates here.</div>';
+    }
+    var DEFAULT_SUBS = [
+        {name: 'NYT Games', amount: 0.69, next: '2027-01-10', note: 'monthly'},
+        {name: 'FluidCast Pro', amount: 2.49, next: '2026-12-24', note: 'monthly'},
+        {name: 'NYT (PayPal)', amount: 3.00, next: '2027-01-12', note: 'monthly, product TBC'},
+        {name: 'The Times Digital', amount: 30.00, next: '2027-03-12', note: '£1 intro ends — cancel before this'}
+    ];
+    function subscriptions() {
+        var subs = lsGet('kaivor-subscriptions', null);
+        if (!Array.isArray(subs)) { subs = DEFAULT_SUBS.slice(); lsSet('kaivor-subscriptions', subs); }
+        return subs;
+    }
+    function nextCharge() {
+        var now = new Date(); now.setHours(0, 0, 0, 0);
+        var upcoming = subscriptions().map(function (sub) {
+            var when = new Date(sub.next + 'T12:00:00');
+            return {sub: sub, when: when, days: Math.round((when - now) / 86400000)};
+        }).filter(function (entry) { return !isNaN(entry.when) && entry.days >= 0; })
+          .sort(function (a, b) { return a.days - b.days; });
+        return upcoming[0] || null;
+    }
+    function renderMoneyTile() {
+        var section = hubSection();
+        if (!section) return;
+        var card = makeHubCard('fp149-money-card', true,
+            '<div class="fp145-bento-k">💷 Money</div><div id="fp149-money-body"></div>');
+        if (card.parentNode !== section) section.appendChild(card);
+        var body = document.getElementById('fp149-money-body');
+        var next = nextCharge();
+        var below = 0;
+        (window.fp145ShoppingItems || []).forEach(function (item) {
+            if (!item.bought && item.price !== null && item.price !== undefined &&
+                item.target_price !== null && item.target_price !== undefined &&
+                Number(item.price) < Number(item.target_price)) {
+                below += Number(item.target_price) - Number(item.price);
+            }
+        });
+        var html = '';
+        if (next) {
+            html += '<div style="font-weight:800;color:var(--text-bright);font-size:17px">' +
+                esc(next.sub.name) + ' · £' + Number(next.sub.amount).toFixed(2) + '</div>' +
+                '<div class="fp145-bento-sub">' +
+                (next.days === 0 ? 'due today' : next.days === 1 ? 'due tomorrow'
+                    : 'due in ' + next.days + ' days') +
+                ' · ' + esc(next.when.toLocaleDateString('en-GB',
+                    {day: 'numeric', month: 'short', year: 'numeric'})) +
+                (next.sub.note ? '<br>' + esc(next.sub.note) : '') + '</div>';
+        } else {
+            html += '<div class="fp145-bento-sub">No upcoming charges in your list.</div>';
+        }
+        if (below > 0) {
+            html += '<div class="fp145-bento-sub">🎯 Watchlist is £' + below.toFixed(2) +
+                ' below target in total.</div>';
+        }
+        html += '<div class="fp145-bento-sub">Edit the list in Settings → Money.</div>';
+        body.innerHTML = html;
+    }
+
+    /* ---------- Customise Hub ---------- */
+    function hubTiles() {
+        var section = hubSection();
+        if (!section) return [];
+        return Array.from(section.querySelectorAll(':scope > .card'));
+    }
+    function tileKey(card, index) {
+        if (card.id) return card.id;
+        var h = card.querySelector('h3');
+        return 'tile-' + (h ? h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') : index);
+    }
+    function applyHubLayout() {
+        var section = hubSection();
+        if (!section) return;
+        var layout = lsGet('kaivor-hub-layout', {order: [], hidden: []});
+        var tiles = hubTiles();
+        tiles.forEach(function (card, i) { card.dataset.fp149Key = tileKey(card, i); });
+        var byKey = {};
+        tiles.forEach(function (card) { byKey[card.dataset.fp149Key] = card; });
+        (layout.order || []).forEach(function (key) {
+            if (byKey[key]) section.appendChild(byKey[key]);
+        });
+        tiles.forEach(function (card) {
+            card.classList.toggle('fp149-hidden-tile',
+                (layout.hidden || []).indexOf(card.dataset.fp149Key) >= 0 &&
+                !document.body.classList.contains('fp149-editing'));
+            card.style.opacity = (layout.hidden || []).indexOf(card.dataset.fp149Key) >= 0 &&
+                document.body.classList.contains('fp149-editing') ? '0.45' : '';
+        });
+        ensureEditBars();
+    }
+    function saveHubLayout() {
+        var tiles = hubTiles();
+        var layout = lsGet('kaivor-hub-layout', {order: [], hidden: []});
+        layout.order = tiles.map(function (card) { return card.dataset.fp149Key; });
+        lsSet('kaivor-hub-layout', layout);
+    }
+    function ensureEditBars() {
+        hubTiles().forEach(function (card) {
+            if (card.querySelector(':scope > .fp149-edit-bar')) return;
+            var bar = document.createElement('div');
+            bar.className = 'fp149-edit-bar';
+            bar.innerHTML = '<button type="button" data-move="-1">↑ Up</button>' +
+                '<button type="button" data-move="1">↓ Down</button>' +
+                '<button type="button" data-hide="1">Hide/show</button>';
+            bar.addEventListener('click', function (event) {
+                var btn = event.target.closest('button');
+                if (!btn) return;
+                var section = hubSection();
+                if (btn.hasAttribute('data-move')) {
+                    var dir = Number(btn.getAttribute('data-move'));
+                    if (dir < 0 && card.previousElementSibling) {
+                        section.insertBefore(card, card.previousElementSibling);
+                    } else if (dir > 0 && card.nextElementSibling) {
+                        section.insertBefore(card.nextElementSibling, card);
+                    }
+                    saveHubLayout();
+                } else {
+                    var layout = lsGet('kaivor-hub-layout', {order: [], hidden: []});
+                    var key = card.dataset.fp149Key;
+                    var idx = (layout.hidden || []).indexOf(key);
+                    if (idx >= 0) layout.hidden.splice(idx, 1);
+                    else layout.hidden = (layout.hidden || []).concat([key]);
+                    lsSet('kaivor-hub-layout', layout);
+                    applyHubLayout();
+                }
+            });
+            card.insertBefore(bar, card.firstChild);
+        });
+    }
+    window.fp149ToggleHubEdit = function () {
+        var editing = document.body.classList.toggle('fp149-editing');
+        applyHubLayout();
+        snack(editing ? 'Edit mode: move or hide Hub tiles, then tap Done'
+                      : 'Hub layout saved ✓');
+        var btn = document.getElementById('fp149-edit-hub-btn');
+        if (btn) btn.textContent = editing ? '✓ Done editing' : '✏️ Customise Hub';
+    };
+    function buildCustomiseButton() {
+        var section = hubSection();
+        if (!section || document.getElementById('fp149-edit-hub-btn')) return;
+        var greeting = section.querySelector('.card');
+        if (!greeting) return;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'fp149-edit-hub-btn';
+        btn.textContent = '✏️ Customise Hub';
+        btn.style.marginTop = 'var(--space-sm)';
+        btn.style.marginLeft = '8px';
+        btn.addEventListener('click', window.fp149ToggleHubEdit);
+        greeting.appendChild(btn);
+    }
+    function applyDisplaySettings() {
+        var display = lsGet('kaivor-display', {density: 'comfortable', text: 'm', fab: 'right'});
+        document.documentElement.setAttribute('data-density', display.density || 'comfortable');
+        document.documentElement.setAttribute('data-textsize', display.text || 'm');
+        document.documentElement.setAttribute('data-fab-side', display.fab || 'right');
+    }
+
+    /* ---------- Alert centre ---------- */
+    var ALERT_ICONS = {price: '🎯', lfc: '⚽', parcel: '📦', brief: '🌅', gig: '🎸', test: '🔔'};
+    function alertReadIds() { return lsGet('kaivor-alerts-read', []); }
+    async function fetchAlerts() {
+        try {
+            var res = await fetch('/api/alerts', {cache: 'no-store'});
+            if (!res.ok) return null;
+            var data = await res.json();
+            return data.alerts || [];
+        } catch (e) { return null; }
+    }
+    async function refreshBell() {
+        var bell = document.getElementById('fp149-bell');
+        if (!bell) return;
+        var alerts = await fetchAlerts();
+        if (!alerts) { bell.classList.remove('has-unread'); return; }
+        var read = alertReadIds();
+        var unread = alerts.filter(function (a) { return read.indexOf(a.id) < 0; }).length;
+        bell.classList.toggle('has-unread', unread > 0);
+        var badge = bell.querySelector('.fp149-badge');
+        if (badge) badge.textContent = unread > 99 ? '99+' : String(unread);
+        bell.setAttribute('aria-label', unread ? 'Alerts, ' + unread + ' unread' : 'Alerts');
+    }
+    async function openAlertCentre() {
+        var overlay = document.getElementById('fp149-alerts');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'fp149-alerts';
+            overlay.setAttribute('role', 'dialog');
+            overlay.setAttribute('aria-label', 'Alert centre');
+            overlay.innerHTML = '<div class="fp149-alerts-sheet">' +
+                '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">' +
+                '<h2 style="margin:0;font-size:22px;color:var(--text-bright)">🔔 Alerts</h2>' +
+                '<button type="button" class="btn-secondary" id="fp149-alerts-close" ' +
+                'style="margin-left:auto">Close</button></div>' +
+                '<div id="fp149-alerts-list"><div class="fp145-bento-sub">Loading alerts…</div></div></div>';
+            overlay.addEventListener('click', function (event) {
+                if (event.target === overlay) overlay.classList.remove('open');
+            });
+            document.body.appendChild(overlay);
+            document.getElementById('fp149-alerts-close').addEventListener('click', function () {
+                overlay.classList.remove('open');
+            });
+        }
+        overlay.classList.add('open');
+        var list = document.getElementById('fp149-alerts-list');
+        var alerts = await fetchAlerts();
+        if (alerts === null) {
+            list.innerHTML = '<div class="fp145-bento-sub">Unlock Reading to see your alerts — ' +
+                'they live behind the same PIN.</div>';
+            return;
+        }
+        var read = alertReadIds();
+        if (!alerts.length) {
+            list.innerHTML = '<div class="fp145-bento-sub">No alerts yet. Price drops, kick-offs, ' +
+                'parcels, briefs and gigs will land here.</div>';
+            return;
+        }
+        list.innerHTML = alerts.map(function (alert) {
+            var when = alert.created_at ? new Date(alert.created_at) : null;
+            var label = when && !isNaN(when) ? when.toLocaleString('en-GB',
+                {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+            return '<button type="button" class="fp149-alert-row' +
+                (read.indexOf(alert.id) < 0 ? ' unread' : '') + '" data-url="' +
+                esc(alert.url || '/?view=hub') + '">' +
+                '<span class="fp149-alert-ic" aria-hidden="true">' +
+                (ALERT_ICONS[alert.type] || '🔔') + '</span>' +
+                '<span><b>' + esc(alert.title) + '</b>' +
+                (alert.body ? '<small>' + esc(alert.body) + '</small>' : '') + '</span>' +
+                '<span class="fp149-alert-when">' + esc(label) + '</span></button>';
+        }).join('');
+        list.querySelectorAll('.fp149-alert-row').forEach(function (row) {
+            row.addEventListener('click', function () {
+                overlay.classList.remove('open');
+                var url = row.getAttribute('data-url') || '/?view=hub';
+                if (url.indexOf('view=hub') >= 0) {
+                    var nav = document.getElementById('nav-hub');
+                    if (nav && typeof showMorningHub === 'function') showMorningHub(nav);
+                } else {
+                    window.location.href = url;
+                }
+            });
+        });
+        lsSet('kaivor-alerts-read',
+            alerts.map(function (a) { return a.id; }).concat(read).slice(0, 200));
+        window.setTimeout(refreshBell, 400);
+    }
+    function buildBell() {
+        var header = document.querySelector('header');
+        var settings = document.getElementById('settings-btn');
+        if (!header || document.getElementById('fp149-bell')) return;
+        var bell = document.createElement('button');
+        bell.type = 'button';
+        bell.id = 'fp149-bell';
+        bell.className = 'install-app';
+        bell.innerHTML = '🔔<span class="fp149-badge" aria-hidden="true"></span>';
+        bell.setAttribute('aria-label', 'Alerts');
+        bell.addEventListener('click', openAlertCentre);
+        if (settings) header.insertBefore(bell, settings);
+        else header.appendChild(bell);
+        refreshBell();
+        window.setInterval(refreshBell, 5 * 60 * 1000);
+    }
+
+    /* ---------- Push client ---------- */
+    function pushPrefs() {
+        return lsGet('kaivor-push-prefs', {
+            prefs: {price: true, lfc: true, parcel: true, brief: true, gig: true},
+            quiet_start: '21:30', quiet_end: '05:00'
+        });
+    }
+    function urlBase64ToUint8(base64) {
+        var padding = '='.repeat((4 - base64.length % 4) % 4);
+        var raw = window.atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
+        var out = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out;
+    }
+    async function currentSubscription() {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+        var registration = await navigator.serviceWorker.ready;
+        return registration.pushManager.getSubscription();
+    }
+    async function syncSubscriptionToServer(subscription) {
+        var settings = pushPrefs();
+        var res = await fetch('/api/push/subscribe', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                subscription: subscription.toJSON(),
+                prefs: settings.prefs,
+                quiet_start: settings.quiet_start,
+                quiet_end: settings.quiet_end
+            })
+        });
+        if (res.status === 401 || res.status === 503) {
+            throw new Error('Unlock Reading first (same PIN), then enable notifications.');
+        }
+        if (!res.ok) throw new Error('Kaivor could not save the subscription.');
+    }
+    window.fp149EnablePush = async function (button) {
+        var status = document.getElementById('fp149-push-status');
+        var say = function (text) { if (status) status.textContent = text; };
+        try {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window) ||
+                !('Notification' in window)) {
+                say('This browser does not support push notifications. The alert centre still works.');
+                return;
+            }
+            if (button) button.disabled = true;
+            say('Asking your phone for permission…');
+            var permission = await Notification.requestPermission();
+            if (permission !== 'granted') {
+                say('Permission not granted — no notifications will be sent. ' +
+                    'You can allow them later in Chrome site settings.');
+                return;
+            }
+            var configRes = await fetch('/api/push/config', {cache: 'no-store'});
+            var config = await configRes.json();
+            if (!config.configured || !config.public_key) {
+                say('Push is not configured on the server yet. The alert centre still works.');
+                return;
+            }
+            var registration = await navigator.serviceWorker.ready;
+            var subscription = await registration.pushManager.getSubscription();
+            if (!subscription) {
+                subscription = await registration.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlBase64ToUint8(config.public_key)
+                });
+            }
+            await syncSubscriptionToServer(subscription);
+            say('Notifications on ✓ — send yourself a test below.');
+            snack('Notifications on ✓');
+            renderNotificationSettings();
+        } catch (error) {
+            say(error && error.message ? error.message : 'Could not enable notifications.');
+        } finally {
+            if (button) button.disabled = false;
+        }
+    };
+    window.fp149DisablePush = async function () {
+        var status = document.getElementById('fp149-push-status');
+        try {
+            var subscription = await currentSubscription();
+            if (subscription) {
+                await fetch('/api/push/unsubscribe', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({endpoint: subscription.endpoint})
+                }).catch(function () {});
+                await subscription.unsubscribe();
+            }
+            if (status) status.textContent = 'Notifications off on this phone. The alert centre still works.';
+            renderNotificationSettings();
+        } catch (error) {
+            if (status) status.textContent = 'Could not switch notifications off.';
+        }
+    };
+    window.fp149TestPush = async function (button) {
+        var status = document.getElementById('fp149-push-status');
+        try {
+            if (button) button.disabled = true;
+            var res = await fetch('/api/push/test', {method: 'POST'});
+            var data = await res.json().catch(function () { return {}; });
+            if (res.status === 401 || res.status === 503) {
+                if (status) status.textContent = 'Unlock Reading first (same PIN), then test.';
+                return;
+            }
+            if (status) {
+                status.textContent = data.sent > 0
+                    ? 'Test sent — it should land on your phone in a moment.'
+                    : 'Test recorded in the alert centre, but no phone subscription received it yet. ' +
+                      'Tap “Enable notifications” first.';
+            }
+            refreshBell();
+        } catch (error) {
+            if (status) status.textContent = 'Test failed — check your connection.';
+        } finally {
+            if (button) button.disabled = false;
+        }
+    };
+    window.fp149SavePushPrefs = async function () {
+        var settings = pushPrefs();
+        document.querySelectorAll('[data-push-pref]').forEach(function (toggle) {
+            settings.prefs[toggle.getAttribute('data-push-pref')] =
+                toggle.getAttribute('aria-checked') === 'true';
+        });
+        var start = document.getElementById('fp149-quiet-start');
+        var end = document.getElementById('fp149-quiet-end');
+        if (start && start.value) settings.quiet_start = start.value;
+        if (end && end.value) settings.quiet_end = end.value;
+        lsSet('kaivor-push-prefs', settings);
+        try {
+            var subscription = await currentSubscription();
+            if (subscription) await syncSubscriptionToServer(subscription);
+            snack('Notification choices saved ✓');
+        } catch (error) {
+            snack('Saved on this phone — unlock Reading to sync them');
+        }
+    };
+
+    /* ---------- Settings: notifications / money / display / fun ---------- */
+    function switchRow(key, title, detail, on) {
+        return '<div class="fp149-setting-row"><div class="fp149-setting-text"><b>' + title +
+            '</b><small>' + detail + '</small></div>' +
+            '<button type="button" class="fp149-switch" role="switch" data-push-pref="' + key +
+            '" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + title + '"></button></div>';
+    }
+    async function renderNotificationSettings() {
+        var slot = document.getElementById('fp149-notifications-body');
+        if (!slot) return;
+        var settings = pushPrefs();
+        var supported = ('serviceWorker' in navigator) && ('PushManager' in window) &&
+            ('Notification' in window);
+        var permission = supported ? Notification.permission : 'unsupported';
+        var subscription = supported ? await currentSubscription().catch(function () { return null; }) : null;
+        var stateText = !supported
+            ? 'This browser cannot do push. The 🔔 alert centre still collects everything.'
+            : subscription
+                ? 'On for this phone. Choose what buzzes you below — quiet hours keep nights silent.'
+                : permission === 'denied'
+                    ? 'Blocked in Chrome site settings. Allow notifications for Kaivor there, then come back.'
+                    : 'Off. One tap, one permission prompt — nothing is sent until you say yes.';
+        slot.innerHTML =
+            '<p class="evidence-note">' + esc(stateText) + '</p>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">' +
+            (subscription
+                ? '<button type="button" class="btn-secondary" onclick="fp149DisablePush()">Turn off on this phone</button>'
+                : '<button type="button" class="btn-primary" onclick="fp149EnablePush(this)">Enable notifications</button>') +
+            '<button type="button" class="btn-secondary" onclick="fp149TestPush(this)">Send test notification</button></div>' +
+            '<div id="fp149-push-status" class="evidence-note" role="status"></div>' +
+            switchRow('price', '🎯 Price drops', 'A watchlist item hits your target.', settings.prefs.price) +
+            switchRow('lfc', '⚽ Liverpool', 'Kick-off within the hour, and live score changes.', settings.prefs.lfc) +
+            switchRow('parcel', '📦 Parcels', 'A tracked parcel gets a new scan.', settings.prefs.parcel) +
+            switchRow('brief', '🌅 Morning brief', 'When today’s brief lands, about 06:00.', settings.prefs.brief) +
+            switchRow('gig', '🎸 Gigs', 'A saved artist announces a gig near you.', settings.prefs.gig) +
+            '<div class="settings-label" style="margin-top:14px;">Quiet hours</div>' +
+            '<div class="fp149-quiet"><label>From <input type="time" id="fp149-quiet-start" value="' +
+            esc(settings.quiet_start) + '"></label>' +
+            '<label>until <input type="time" id="fp149-quiet-end" value="' +
+            esc(settings.quiet_end) + '"></label>' +
+            '<button type="button" class="btn-secondary" onclick="fp149SavePushPrefs()">Save choices</button></div>' +
+            '<p class="evidence-note">Alerts still collect in the 🔔 centre during quiet hours — ' +
+            'they just do not buzz. Test notifications always come through.</p>';
+        slot.querySelectorAll('.fp149-switch').forEach(function (toggle) {
+            toggle.addEventListener('click', function () {
+                var on = toggle.getAttribute('aria-checked') === 'true';
+                toggle.setAttribute('aria-checked', on ? 'false' : 'true');
+                window.fp149SavePushPrefs();
+            });
+        });
+    }
+    function renderMoneySettings() {
+        var slot = document.getElementById('fp149-money-body-settings');
+        if (!slot) return;
+        var subs = subscriptions();
+        slot.innerHTML = subs.map(function (sub, i) {
+            return '<div class="fp149-sub-row" data-sub-index="' + i + '">' +
+                '<input data-field="name" value="' + esc(sub.name) + '" aria-label="Name" style="flex:2">' +
+                '<input data-field="amount" type="number" step="0.01" min="0" value="' +
+                esc(sub.amount) + '" aria-label="Amount in pounds" style="flex:1">' +
+                '<input data-field="next" type="date" value="' + esc(sub.next) +
+                '" aria-label="Next charge date" style="flex:1.4">' +
+                '<button type="button" class="btn-secondary" data-remove-sub="' + i + '">Remove</button></div>';
+        }).join('') +
+            '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
+            '<button type="button" class="btn-secondary" id="fp149-sub-add">＋ Add subscription</button>' +
+            '<button type="button" class="btn-primary" id="fp149-sub-save">Save list</button></div>' +
+            '<p class="evidence-note">Seeded from your December subscription audit — edit freely. ' +
+            'Stored on this phone only; Kaivor never pays anything.</p>';
+        slot.querySelectorAll('[data-remove-sub]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var list = subscriptions();
+                list.splice(Number(btn.getAttribute('data-remove-sub')), 1);
+                lsSet('kaivor-subscriptions', list);
+                renderMoneySettings(); renderMoneyTile();
+            });
+        });
+        var add = document.getElementById('fp149-sub-add');
+        if (add) add.addEventListener('click', function () {
+            var list = subscriptions();
+            list.push({name: 'New subscription', amount: 0, next: todayStr(), note: ''});
+            lsSet('kaivor-subscriptions', list);
+            renderMoneySettings();
+        });
+        var save = document.getElementById('fp149-sub-save');
+        if (save) save.addEventListener('click', function () {
+            var list = [];
+            slot.querySelectorAll('.fp149-sub-row').forEach(function (row) {
+                var get = function (field) {
+                    var input = row.querySelector('[data-field="' + field + '"]');
+                    return input ? input.value.trim() : '';
+                };
+                if (get('name')) {
+                    list.push({name: get('name'), amount: Number(get('amount')) || 0,
+                        next: get('next') || todayStr(), note: ''});
+                }
+            });
+            lsSet('kaivor-subscriptions', list);
+            renderMoneyTile();
+            snack('Subscription list saved ✓');
+        });
+    }
+    function segRow(label, group, choices, current, handler) {
+        return '<div class="settings-label" style="margin-top:14px;">' + label + '</div>' +
+            '<div class="fp146-seg" role="group" aria-label="' + label + '">' +
+            choices.map(function (c) {
+                return '<button type="button" data-' + group + '-choice="' + c[0] +
+                    '" aria-pressed="' + (c[0] === current ? 'true' : 'false') +
+                    '">' + c[1] + '</button>';
+            }).join('') + '</div>';
+    }
+    window.fp149SetDisplay = function (key, value) {
+        var display = lsGet('kaivor-display', {density: 'comfortable', text: 'm', fab: 'right'});
+        display[key] = value;
+        lsSet('kaivor-display', display);
+        applyDisplaySettings();
+        renderSettingsCards();
+    };
+    window.fp149SetSnow = function (on) {
+        lsSet('kaivor-snow', !!on);
+        syncSnow();
+        renderSettingsCards();
+    };
+    function renderSettingsCards() {
+        var container = document.getElementById('articles-container');
+        if (!container || !container.querySelector('[data-category="Settings"]')) return;
+        if (document.getElementById('fp149-settings-cards')) return;
+        var display = lsGet('kaivor-display', {density: 'comfortable', text: 'm', fab: 'right'});
+        var snowOn = lsGet('kaivor-snow', null);
+        if (snowOn === null) snowOn = new Date().getMonth() === 11;
+        var wrap = document.createElement('div');
+        wrap.id = 'fp149-settings-cards';
+        wrap.innerHTML =
+            '<div class="card" data-category="Settings"><h3>🔔 Notifications</h3>' +
+            '<div id="fp149-notifications-body"><div class="fp145-bento-sub">Checking this phone…</div></div></div>' +
+            '<div class="card" data-category="Settings"><h3>💷 Money</h3>' +
+            '<div id="fp149-money-body-settings"></div></div>' +
+            '<div class="card" data-category="Settings"><h3>🪟 Display &amp; Hub</h3>' +
+            segRow('Density', 'density', [['comfortable', 'Comfortable'], ['compact', 'Compact']],
+                display.density, "fp149SetDisplay('density'") +
+            segRow('Text size', 'text', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']],
+                display.text, "fp149SetDisplay('text'") +
+            segRow('Quick-actions button', 'fab', [['right', 'Right-handed'], ['left', 'Left-handed']],
+                display.fab, "fp149SetDisplay('fab'") +
+            '<div class="settings-label" style="margin-top:14px;">Hub layout</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button type="button" class="btn-secondary" id="fp149-reset-hub">Reset Hub layout</button></div>' +
+            '<p class="evidence-note">Reorder or hide Hub tiles with “Customise Hub” on the Hub itself.</p></div>' +
+            '<div class="card" data-category="Settings"><h3>❄️ Seasonal</h3>' +
+            '<div class="fp149-setting-row"><div class="fp149-setting-text"><b>December snow</b>' +
+            '<small>Subtle falling snow. Off automatically with reduced motion.</small></div>' +
+            '<button type="button" class="fp149-switch" role="switch" id="fp149-snow-switch" ' +
+            'aria-checked="' + (snowOn ? 'true' : 'false') + '" aria-label="December snow"></button></div>' +
+            '<p class="evidence-note">Ghost-dark lives with the other themes in Appearance above. ' +
+            'Eddie wears a scarf on matchdays and dozes after 21:30.</p></div>';
+        container.appendChild(wrap);
+        // Segmented display controls get real listeners (no inline JS).
+        wrap.querySelectorAll('[data-density-choice],[data-text-choice],[data-fab-choice]')
+            .forEach(function (btn) {
+                btn.removeAttribute('onclick');
+                btn.addEventListener('click', function () {
+                    var key = btn.hasAttribute('data-density-choice') ? 'density'
+                        : btn.hasAttribute('data-text-choice') ? 'text' : 'fab';
+                    window.fp149SetDisplay(key, btn.getAttribute('data-' + key + '-choice'));
+                });
+            });
+        var snowSwitch = document.getElementById('fp149-snow-switch');
+        if (snowSwitch) snowSwitch.addEventListener('click', function () {
+            window.fp149SetSnow(snowSwitch.getAttribute('aria-checked') !== 'true');
+        });
+        var reset = document.getElementById('fp149-reset-hub');
+        if (reset) reset.addEventListener('click', function () {
+            lsSet('kaivor-hub-layout', {order: [], hidden: []});
+            snack('Hub layout reset — reopen the Hub to see it');
+        });
+        renderNotificationSettings();
+        renderMoneySettings();
+    }
+
+    /* ---------- Fun: snow + Eddie badge ---------- */
+    var snowFrame = null;
+    function syncSnow() {
+        var existing = document.getElementById('fp149-snow');
+        var snowOn = lsGet('kaivor-snow', null);
+        if (snowOn === null) snowOn = new Date().getMonth() === 11;
+        if (!snowOn || reduced) {
+            if (existing) existing.remove();
+            if (snowFrame) cancelAnimationFrame(snowFrame);
+            snowFrame = null;
+            return;
+        }
+        if (existing) return;
+        var canvas = document.createElement('canvas');
+        canvas.id = 'fp149-snow';
+        canvas.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(canvas);
+        var ctx = canvas.getContext('2d');
+        var flakes = [];
+        var resize = function () {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        };
+        resize();
+        window.addEventListener('resize', resize);
+        for (var i = 0; i < 70; i++) {
+            flakes.push({
+                x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+                r: 1 + Math.random() * 2.4, speed: 0.35 + Math.random() * 0.9,
+                drift: Math.random() * Math.PI * 2
+            });
+        }
+        var tick = function () {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+            flakes.forEach(function (flake) {
+                flake.y += flake.speed;
+                flake.drift += 0.008;
+                flake.x += Math.sin(flake.drift) * 0.35;
+                if (flake.y > canvas.height + 4) { flake.y = -4; flake.x = Math.random() * canvas.width; }
+                ctx.beginPath();
+                ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            snowFrame = requestAnimationFrame(tick);
+        };
+        tick();
+    }
+    function buildEddieBadge() {
+        var header = document.querySelector('header > div');
+        if (!header || document.getElementById('fp149-eddie')) return;
+        var badge = document.createElement('span');
+        badge.id = 'fp149-eddie';
+        badge.setAttribute('role', 'img');
+        header.appendChild(badge);
+        var render = function () {
+            var now = new Date();
+            var hour = now.getHours() + now.getMinutes() / 60;
+            var asleep = hour >= 21.5 || hour < 5;
+            var matchday = document.documentElement.getAttribute('data-matchday') === '1';
+            var state = asleep ? '💤' : matchday ? '🧣' : '';
+            badge.innerHTML = '🤘' + (state
+                ? '<span class="fp149-eddie-state" aria-hidden="true">' + state + '</span>' : '');
+            badge.setAttribute('aria-label', asleep ? 'Eddie is dozing'
+                : matchday ? 'Eddie in his Liverpool scarf' : 'Eddie');
+            badge.title = badge.getAttribute('aria-label');
+        };
+        render();
+        window.setInterval(render, 5 * 60 * 1000);
+        if (window.MutationObserver) {
+            new MutationObserver(render).observe(document.documentElement,
+                {attributes: true, attributeFilter: ['data-matchday']});
+        }
+    }
+
+    /* ---------- Deals: code copy + biggest-drop sort ---------- */
+    function dealDrop(card) {
+        var text = card.textContent || '';
+        var was = text.match(/was\s*£\s*([\d,]+(?:\.\d{1,2})?)/i);
+        var prices = Array.from(text.matchAll(/£\s*([\d,]+(?:\.\d{1,2})?)/g))
+            .map(function (m) { return parseFloat(m[1].replace(/,/g, '')); })
+            .filter(function (n) { return n > 0; });
+        if (!prices.length) return 0;
+        var now = Math.min.apply(null, prices);
+        if (was) return Math.max(0, parseFloat(was[1].replace(/,/g, '')) - now);
+        var pct = text.match(/(\d{1,2})\s*%\s*off/i);
+        if (pct && now) {
+            var full = now / (1 - Number(pct[1]) / 100);
+            return Math.max(0, full - now);
+        }
+        return 0;
+    }
+    function enhanceDeals() {
+        var dealCards = cards().filter(function (c) {
+            return c.getAttribute('data-category') === 'Deals';
+        });
+        dealCards.forEach(function (card) {
+            if (card.dataset.fp149Deal) return;
+            card.dataset.fp149Deal = '1';
+            var text = ((card.querySelector('h3') || {}).textContent || '') + ' ' +
+                ((card.querySelector('.article-description') || {}).textContent || '');
+            var codeMatch = text.match(/(?:code|voucher|promo(?:tion)? code)[:\s]+([A-Z0-9][A-Z0-9-]{3,19})/i);
+            var expiryMatch = text.match(/(?:ends|expires|until)\s+(\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)/i);
+            if (!codeMatch && !expiryMatch) return;
+            var anchor = card.querySelector('.btn-group');
+            if (!anchor) return;
+            if (codeMatch) {
+                var chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'fp149-code';
+                chip.innerHTML = '🏷️ ' + esc(codeMatch[1].toUpperCase()) +
+                    '<small>tap to copy' + (expiryMatch ? ' · ends ' + esc(expiryMatch[1]) : '') + '</small>';
+                chip.addEventListener('click', function () {
+                    var code = codeMatch[1].toUpperCase();
+                    var done = function () { snack('Code ' + code + ' copied ✓'); };
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(code).then(done).catch(function () {
+                            snack('Code is ' + code);
+                        });
+                    } else snack('Code is ' + code);
+                });
+                anchor.before(chip);
+            } else if (expiryMatch) {
+                var note = document.createElement('div');
+                note.className = 'fp145-bento-sub';
+                note.textContent = '⏳ Ends ' + expiryMatch[1];
+                anchor.before(note);
+            }
+        });
+        var bar = document.getElementById('fp145-deals-bar');
+        if (bar && !document.getElementById('fp149-deals-sort')) {
+            var anyDrop = dealCards.some(function (c) { return dealDrop(c) > 0; });
+            if (anyDrop) {
+                var sortBtn = document.createElement('button');
+                sortBtn.type = 'button';
+                sortBtn.id = 'fp149-deals-sort';
+                sortBtn.className = 'btn-secondary';
+                sortBtn.textContent = '⬇ Biggest drop first';
+                sortBtn.addEventListener('click', function () {
+                    var container = document.getElementById('articles-container');
+                    dealCards.sort(function (a, b) { return dealDrop(b) - dealDrop(a); });
+                    dealCards.forEach(function (card) { container.appendChild(card); });
+                    snack('Deals sorted by biggest genuine drop');
+                });
+                bar.appendChild(sortBtn);
+            }
+        }
+    }
+
+    /* ---------- Fast: lazy images + Reading prefetch ---------- */
+    function fastTouches() {
+        document.querySelectorAll('img:not([loading])').forEach(function (img) {
+            img.loading = 'lazy';
+            img.decoding = 'async';
+        });
+        var prefetch = function () {
+            if (document.querySelector('link[rel="prefetch"][href="/reading"]')) return;
+            var link = document.createElement('link');
+            link.rel = 'prefetch';
+            link.href = '/reading';
+            document.head.appendChild(link);
+        };
+        if ('requestIdleCallback' in window) requestIdleCallback(prefetch, {timeout: 4000});
+        else window.setTimeout(prefetch, 2500);
+    }
+
+    /* ---------- Hub orchestration + init ---------- */
+    var hubBuilt = false;
+    function buildHubSmart() {
+        buildCatchCard();
+        buildPickCard();
+        renderFollowingCard();
+        buildTodayCard();
+        renderMoneyTile();
+        buildCustomiseButton();
+        applyHubLayout();
+        hubBuilt = true;
+    }
+    function init() {
+        applyDisplaySettings();
+        buildBell();
+        buildEddieBadge();
+        syncSnow();
+        fastTouches();
+        enhanceDeals();
+        var section = hubSection();
+        if (section && window.MutationObserver) {
+            new MutationObserver(function () {
+                var open = section.style.display === 'grid' || section.style.display === 'block';
+                if (open) window.setTimeout(buildHubSmart, 60);
+            }).observe(section, {attributes: true, attributeFilter: ['style', 'class']});
+        }
+        document.addEventListener('click', function (event) {
+            if (event.target.closest('#settings-btn')) {
+                window.setTimeout(renderSettingsCards, 200);
+                window.setTimeout(renderSettingsCards, 700);
+            }
+            if (event.target.closest('#nav-hub')) {
+                window.setTimeout(buildHubSmart, 250);
+            }
+            if (event.target.closest('.chip')) {
+                window.setTimeout(enhanceDeals, 250);
+            }
+        }, {passive: true});
+        var container = document.getElementById('articles-container');
+        if (container && window.MutationObserver) {
+            var timer = null;
+            new MutationObserver(function () {
+                window.clearTimeout(timer);
+                timer = window.setTimeout(function () {
+                    enhanceDeals(); fastTouches();
+                    if (hubBuilt) { buildCatchCard(); buildPickCard(); renderFollowingCard(); }
+                }, 500);
+            }).observe(container, {childList: true});
+        }
+        void hubBuilt;
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();

@@ -94,6 +94,7 @@ html[data-theme="newspaper"]{color-scheme:light;--bg:#f3ead9;--panel:#fffaf0;--p
 html[data-theme="newspaper"] body{font-family:Georgia,'Times New Roman',serif}
 html[data-theme="newspaper"] header{background:rgba(243,234,217,.9)}
 html[data-theme="newspaper"] .note{background:#f7efdd}
+html[data-theme="ghost"]{--bg:#07070c;--panel:#10101a;--panel2:#171726;--line:#2b2b44;--muted:#9a93b8;--text:#eceaf4;--accent:#c9bdf2;--brand:#c9bdf2;--on-brand:#17122b;--glow-a:rgba(167,139,250,.18);--glow-b:rgba(232,228,242,.08)}
 .shelf-books{perspective:900px}
 .shelf-book{transform-style:preserve-3d;transition:transform .35s var(--ease-spring),box-shadow .35s}
 .shelf-book img,.search-result img{box-shadow:6px 8px 18px rgba(0,0,0,.45),inset 3px 0 0 rgba(255,255,255,.18);transform:rotateY(-14deg);transition:transform .4s var(--ease-spring)}
@@ -678,7 +679,7 @@ loadDashboard().catch(error=>showMessage(error.message,true));
    such, not a claim about actual reading) and tilt shelf covers
    in 3D under the finger/mouse. */
 (function () {
-    var themes = ['forest', 'anfield', 'led', 'newspaper'];
+    var themes = ['forest', 'anfield', 'led', 'newspaper', 'ghost'];
     var theme = null;
     try { theme = window.localStorage.getItem('kaivor-theme'); } catch (e) {}
     if (themes.indexOf(theme) < 0) {
