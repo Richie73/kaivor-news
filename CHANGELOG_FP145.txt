@@ -123,6 +123,20 @@ Tests
 - Local smoke: /, /reading, /api/health 200; sleep-sync 401
   unauthenticated; FP145 markers present.
 
-Live verification
------------------
-(to be filled in after deploy)
+Live verification (15 Dec 2026)
+------------------------------
+- Commit 59a56df00af88e233c3c57576d9496c3df55479c pushed to
+  Richie73/kaivor-news main and read back from GitHub.
+- Cloud Run revision kaivor-news-00019-2tt serving 100% of
+  traffic (image tag 59a56df, --image only deploy).
+- /api/health 200, homepage 200 with FP145 markers (live pill,
+  Daily Kaivor masthead, themes, bedside), /reading 200.
+- /api/football/scores live: liverpool form W D W L D, next
+  fixture Liverpool v AFC Bournemouth (Carabao Cup,
+  2026-12-16T20:00Z).
+- POST /api/cron/sleep-sync unauthenticated: 401.
+  GET /api/hub/sleep unauthenticated: 401 (PIN-gated).
+- Sleep seeded by running health_sync.py once: last night
+  (ending 15 Dec 2026) 409 minutes asleep, 1 session; stored in
+  the new RLS-enabled sleep_summaries table. Parent to schedule
+  the daily sync.
