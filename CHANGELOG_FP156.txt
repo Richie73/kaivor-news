@@ -43,4 +43,9 @@ suites 127 passed total (FP149 SW version assertion updated for the
 intentional cache bump). JS node --check clean on both templates.
 Local smoke: /, /reading, /api/health 200 with FP156 markers.
 
-Live verification: pending push/deploy.
+Live verification (16 Dec 2026, commit 7a8b5f8, Cloud Run rev
+kaivor-news-00030-bn9, --image only): homepage/reading/health 200,
+FP156 markers + nav glyphs in served HTML, /api/hub/sleep 401
+without PIN session, /api/parcels shows last_checked_at + stale
+flag live (Distillers parcel correctly flagged stale, blank status,
+never checked).
