@@ -1867,6 +1867,10 @@
             <div id="hub-todoist" class="hub-list">Loading Todoist…</div>
         </div>
         <div class="card">
+            <h3>🧾 CIS Tracker</h3>
+            <div id="hub-cis" class="hub-list">Loading CIS tracker…</div>
+        </div>
+        <div class="card">
             <h3>🚗 Travel</h3>
             <div id="hub-travel" class="hub-list">Loading travel…</div>
         </div>
@@ -4860,6 +4864,7 @@ function renderMorningHub() {
     loadMorningHubReceipts();
     loadMorningHubTodoist();
     loadMorningHubTravel();
+    loadMorningHubCis();
     loadMorningHubWarnings();
 }
 
@@ -5384,6 +5389,30 @@ async function loadMorningHubReceipts() {
             : 'No receipts saved yet — tap Scan a receipt in Saved.';
     } catch (error) {
         el.textContent = 'Receipts unavailable — check your connection and try again.';
+    }
+}
+
+// FP158: CIS tracker Hub card. PIN-gated API: when locked the card
+// simply links to /cis, which routes through the Reading unlock.
+async function loadMorningHubCis() {
+    const el = document.getElementById('hub-cis');
+    if (!el) return;
+    try {
+        const result = await (await fetch('/api/cis')).json();
+        if (!result.success) {
+            el.innerHTML = '<div class="hub-market"><a href="/cis">Open CIS tracker →</a></div>';
+            return;
+        }
+        const entries = result.entries || [];
+        const miles = entries.filter(e => e.kind === 'mileage').reduce((s, e) => s + (+e.miles || 0), 0);
+        const expenses = entries.filter(e => e.kind === 'expense').reduce((s, e) => s + (+e.amount || 0), 0);
+        el.innerHTML = entries.length
+            ? '<div class="hub-market"><span>' + miles.toLocaleString() + ' business miles · £' + expenses.toFixed(2) + ' expenses logged</span></div>'
+              + '<div class="hub-market"><a href="/cis">Open CIS tracker →</a></div>'
+            : 'Nothing logged yet — mileage, expenses and CIS pay for quarterly MTD.'
+              + '<div class="hub-market"><a href="/cis">Open CIS tracker →</a></div>';
+    } catch (e) {
+        el.innerHTML = '<div class="hub-market"><a href="/cis">Open CIS tracker →</a></div>';
     }
 }
 

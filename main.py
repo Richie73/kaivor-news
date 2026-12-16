@@ -69,6 +69,7 @@ from push_store import (
     vapid_config,
 )
 from prompts_store import prompts_store_or_none
+from cis_store import CATEGORIES as CIS_CATEGORIES, KINDS as CIS_KINDS, cis_store_or_none
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
 from core.ai.request import AIRequest
@@ -109,6 +110,8 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_ai_brief",
     "api_ask_ai",
     "api_chat",
+    "api_cis_add",
+    "api_cis_remove",
     "api_finance_refresh",
     "api_memories_add",
     "api_memories_remove",
@@ -3061,6 +3064,103 @@ def _opportunistic_alerts_check():
 # seed POST is authorised by the shared KAIVOR_CRON_TOKEN, like the
 # Todoist sync, and upserts by id so re-seeding never wipes a
 # custom prompt Richie saved.
+# FP158: CIS mileage & expenses tracker. Private financial data, so
+# the page and every API route require the unlocked PIN session
+# (same gate as Reading/Memories); POST/DELETE also sit in
+# _GUARDED_MUTATION_ENDPOINTS. Storage: public.cis_entries via
+# cis_store (self-creating table, RLS on, no policies).
+@app.route("/cis")
+def cis_page():
+    denied = check_mutation_access()
+    if denied is not None:
+        from flask import redirect
+        return redirect("/reading")
+    return render_template("cis.html")
+
+
+def _cis_number(value, field, required=False):
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return (None, f"{field} is required.") if required else (None, None)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None, f"{field} must be a number."
+    if number < 0 or number > 9999999.99:
+        return None, f"{field} is out of range."
+    return round(number, 2), None
+
+
+@app.route("/api/cis", methods=["GET"])
+def api_cis():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store = cis_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "CIS tracker is not configured on this server."}), 503
+    try:
+        return jsonify({"success": True, "entries": store.list_entries()})
+    except Exception:
+        return jsonify({"success": False, "error": "CIS tracker storage is unavailable right now."}), 503
+
+
+@app.route("/api/cis", methods=["POST"])
+def api_cis_add():
+    store = cis_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "CIS tracker is not configured on this server."}), 503
+    data = request.json or {}
+    kind = str(data.get("kind") or "").strip()
+    if kind not in CIS_KINDS:
+        return jsonify({"success": False, "error": "Choose mileage, expense or CIS pay."}), 400
+    entry_date = _valid_due_date(data.get("entry_date"))
+    if not entry_date:
+        return jsonify({"success": False, "error": "A valid date is required."}), 400
+    entry = {"kind": kind, "entry_date": entry_date, "category": "",
+             "label": str(data.get("label") or "").strip()[:200],
+             "detail": str(data.get("detail") or "").strip()[:500],
+             "miles": None, "amount": None, "gross": None,
+             "cis_deducted": None, "net": None,
+             "receipt_ref": str(data.get("receipt_ref") or "").strip()[:500]}
+    if kind == "mileage":
+        entry["miles"], err = _cis_number(data.get("miles"), "Miles", required=True)
+        if err or not entry["miles"]:
+            return jsonify({"success": False, "error": err or "Miles must be above zero."}), 400
+    elif kind == "expense":
+        category = str(data.get("category") or "other").strip()
+        entry["category"] = category if category in CIS_CATEGORIES else "other"
+        entry["amount"], err = _cis_number(data.get("amount"), "Amount", required=True)
+        if err:
+            return jsonify({"success": False, "error": err}), 400
+    else:
+        for field, label, req in (("gross", "Gross", True),
+                                  ("cis_deducted", "CIS tax deducted", False),
+                                  ("net", "Net paid", False)):
+            entry[field], err = _cis_number(data.get(field), label, required=req)
+            if err:
+                return jsonify({"success": False, "error": err}), 400
+        if entry["net"] is None:
+            entry["net"] = round(entry["gross"] - (entry["cis_deducted"] or 0), 2)
+    try:
+        return jsonify({"success": True, "entry": store.add(entry)})
+    except Exception:
+        return jsonify({"success": False, "error": "CIS tracker storage is unavailable right now."}), 503
+
+
+@app.route("/api/cis/<int:entry_id>", methods=["DELETE"])
+def api_cis_remove(entry_id):
+    store = cis_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "CIS tracker is not configured on this server."}), 503
+    try:
+        removed = store.delete(entry_id)
+    except Exception:
+        return jsonify({"success": False, "error": "CIS tracker storage is unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False, "error": "No entry with that id."}), 404
+    return jsonify({"success": True})
+
+
 @app.route("/api/prompts", methods=["GET"])
 def api_prompts():
     store = prompts_store_or_none()

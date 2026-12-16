@@ -1,0 +1,19 @@
+FP158 — CIS mileage & expenses tracker (16 Dec 2026)
+Richie chose it from the app ideas list: quarterly Making Tax Digital
+from April 2027, accountant Ally at Dufton Kellner.
+
+- New PIN-gated page /cis (same unlock as Reading; locked visitors
+  route to /reading) and Hub card "🧾 CIS Tracker".
+- Log mileage (date, job/site, from-to/purpose, miles) with HMRC
+  allowance at 45p/mile for the first 10,000 business miles per tax
+  year, 25p after, running tax-year total on the page.
+- Log expenses (fuel, tools, materials, phone, clothing/PPE,
+  parking/tolls, other) with note and optional receipt reference.
+- Log CIS income (contractor, gross, CIS tax deducted, net —
+  net auto-filled as gross minus CIS when left blank).
+- Quarterly MTD summary (Apr-Jun, Jul-Sep, Oct-Dec, Jan-Mar):
+  income, CIS deducted, net, expenses by category, mileage +
+  allowance; CSV export and copyable text summary for Ally.
+- Storage: public.cis_entries in Supabase via cis_store.py —
+  self-creating table, RLS enabled, no policies (FP140 pattern).
+  No seed data; honest empty states. Bottom-nav glyphs unchanged.

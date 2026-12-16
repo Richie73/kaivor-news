@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0f0b"><title>Kaivor CIS Tracker</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0f0b;--panel:#151c16;--panel2:#1d261e;--line:#2a362c;--muted:#9db09d;--text:#eef4ee;--accent:#8fa98f;--green-soft:#a9c4a9;--on-brand:#0b100c;--radius:20px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{position:sticky;top:0;background:rgba(10,15,11,.9);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:13px 16px;display:flex;justify-content:space-between;align-items:center}
+.brand{font-weight:800;letter-spacing:.08em}.sub{font-size:11px;color:var(--accent);letter-spacing:.12em;text-transform:uppercase}
+a,a:visited{color:var(--green-soft);text-decoration:underline;text-underline-offset:2px}
+main{max-width:760px;margin:0 auto;padding:16px 14px 110px;display:grid;gap:14px}
+.panel{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:28px;padding:16px}
+h1{font-size:24px;margin:0}h2{font-size:17px;margin:0 0 10px}.muted{color:var(--muted);font-size:13px}
+.tabs{display:flex;gap:8px}.tabs button{flex:1}
+button,.button{border:1px solid var(--line);border-radius:999px;padding:12px 14px;background:var(--panel2);color:var(--text);font:inherit;cursor:pointer;min-height:48px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button.primary{background:var(--accent);color:var(--on-brand);font-weight:700;border-color:var(--accent);width:100%}
+button.on{background:var(--accent);color:var(--on-brand);font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.full{grid-column:1/-1}
+label{font-size:12px;color:var(--muted);display:grid;gap:4px}
+input,select,textarea{width:100%;border:1px solid var(--line);border-radius:14px;background:var(--panel2);color:var(--text);padding:12px;font:inherit;min-height:48px}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.metric{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+.metric strong{display:block;font-size:20px}.metric span{font-size:12px;color:var(--muted)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.row:last-child{border:0}.del{min-height:40px;padding:6px 12px;color:#fecaca}
+.empty{border:1px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;color:var(--muted)}
+#status{min-height:20px;color:var(--green-soft)}pre{white-space:pre-wrap;background:var(--panel2);border-radius:14px;padding:12px;font-size:13px}
+#bottom-nav{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:580px;margin:0 auto;display:flex;border:1px solid var(--line);border-radius:28px;padding:6px;background:rgba(21,28,22,.9);backdrop-filter:blur(18px)}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:11px;padding:7px 0 4px;text-decoration:none}
+.nav-item .nav-icon{font-size:20px;line-height:1}
+</style></head><body>
+<header><div><div class="brand">KAIVOR</div><div class="sub">CIS tracker</div></div><a href="/#hub">Hub</a></header>
+<main>
+<section class="panel"><h1>🧾 CIS mileage &amp; expenses</h1>
+<p class="muted">For quarterly Making Tax Digital and Ally at Dufton Kellner. Mileage allowance: 45p/mile for the first 10,000 business miles each tax year, 25p after.</p>
+<div class="metrics" id="metrics"></div></section>
+
+<section class="panel"><h2>Quick add</h2>
+<div class="tabs">
+<button type="button" data-kind="mileage" class="on">🚗 Mileage</button>
+<button type="button" data-kind="expense">🧾 Expense</button>
+<button type="button" data-kind="income">💷 CIS pay</button></div>
+<form id="add-form" style="margin-top:12px"><div class="grid" id="fields"></div>
+<button class="primary" style="margin-top:12px" type="submit">Save entry</button></form>
+<div id="status" role="status"></div></section>
+
+<section class="panel"><h2>Quarterly summary (MTD)</h2>
+<label>Quarter<select id="quarter"></select></label>
+<div id="summary" style="margin-top:12px"></div>
+<div style="display:flex;gap:8px;margin-top:12px">
+<button type="button" id="csv" style="flex:1">⬇ Export CSV</button>
+<button type="button" id="copy" style="flex:1">📋 Copy for Ally</button></div>
+<pre id="ally" hidden></pre></section>
+
+<section class="panel"><h2>Entries</h2><div id="entries"><div class="empty">Loading…</div></div></section>
+</main>
+<nav id="bottom-nav" aria-label="Main sections">
+<a class="nav-item" href="/#hub"><span class="nav-icon">🌅</span><span>Hub</span></a>
+<a class="nav-item" href="/"><span class="nav-icon">📰</span><span>News</span></a>
+<a class="nav-item" href="/#weather"><span class="nav-icon">🌤️</span><span>Weather</span></a>
+<a class="nav-item" href="/#chat"><span class="nav-icon">💬</span><span>Chat</span></a>
+<a class="nav-item" href="/#saved"><span class="nav-icon">★</span><span>Saved</span></a>
+<a class="nav-item" href="/reading"><span class="nav-icon">📚</span><span>Reading</span></a></nav>
+<script>
+let kind='mileage', entries=[];
+const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gbp=n=>'£'+Number(n||0).toFixed(2), today=()=>new Date().toISOString().slice(0,10);
+const FIELDS={
+ mileage:[['entry_date','Date','date'],['label','Job / site','text','e.g. Roof repair, Chester'],['detail','From → to / purpose','text','Home → site'],['miles','Miles','number']],
+ expense:[['entry_date','Date','date'],['category','Category','select'],['amount','Amount £','number'],['label','What was it?','text','e.g. Diesel'],['detail','Note','text',''],['receipt_ref','Receipt photo ref (optional)','text','']],
+ income:[['entry_date','Date paid','date'],['label','Contractor','text',''],['gross','Gross £','number'],['cis_deducted','CIS tax deducted £','number'],['net','Net paid £','number'],['detail','Note','text','']]};
+const CATS=['fuel','tools','materials','phone','clothing/PPE','parking/tolls','other'];
+function renderFields(){$('fields').innerHTML=FIELDS[kind].map(([n,l,t,ph])=>{
+ if(t==='select')return `<label>${l}<select name="${n}">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label>`;
+ const step=t==='number'?' step="0.01" min="0" inputmode="decimal"':'';
+ const req=(n==='entry_date'||n==='miles'||n==='amount'||n==='gross')?' required':'';
+ return `<label class="${n==='detail'?'full':''}">${l}<input name="${n}" type="${t}"${step}${req} placeholder="${ph||''}" value="${t==='date'?today():''}"></label>`}).join('')}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{kind=b.dataset.kind;
+ document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));renderFields()});
+function taxYearStart(d){const y=+d.slice(0,4);return d.slice(5)>='04-06'?y:y-1}
+function allowance(list){ // chronological 45p/25p within each tax year
+ const byYear={};let total=0,miles=0;
+ [...list].filter(e=>e.kind==='mileage').sort((a,b)=>a.entry_date.localeCompare(b.entry_date)||a.id-b.id)
+ .forEach(e=>{const y=taxYearStart(e.entry_date);byYear[y]=byYear[y]||0;
+  const m=+e.miles||0, at45=Math.max(0,Math.min(m,10000-byYear[y]));
+  total+=at45*.45+(m-at45)*.25;byYear[y]+=m;miles+=m});
+ return{miles,total,byYear}}
+function quarterOf(d){const m=+d.slice(5,7),y=+d.slice(0,4);
+ const q=m>=4&&m<=6?[y,'Apr–Jun']:m>=7&&m<=9?[y,'Jul–Sep']:m>=10?[y,'Oct–Dec']:[y-1,'Jan–Mar'];
+ return q[0]+' '+q[1]}
+function inQuarter(e,q){return quarterOf(e.entry_date)===q}
+function summarise(q){const list=entries.filter(e=>inQuarter(e,q));
+ const inc=list.filter(e=>e.kind==='income'),exp=list.filter(e=>e.kind==='expense');
+ const byCat={};exp.forEach(e=>byCat[e.category]=(byCat[e.category]||0)+(+e.amount||0));
+ // mileage allowance for quarter uses tax-year running position
+ const all=[...entries].filter(e=>e.kind==='mileage').sort((a,b)=>a.entry_date.localeCompare(b.entry_date)||a.id-b.id);
+ const seen={};let qMiles=0,qAllow=0;
+ all.forEach(e=>{const y=taxYearStart(e.entry_date);seen[y]=seen[y]||0;const m=+e.miles||0;
+  const at45=Math.max(0,Math.min(m,10000-seen[y])),a=at45*.45+(m-at45)*.25;seen[y]+=m;
+  if(inQuarter(e,q)){qMiles+=m;qAllow+=a}});
+ return{q,gross:inc.reduce((s,e)=>s+(+e.gross||0),0),cis:inc.reduce((s,e)=>s+(+e.cis_deducted||0),0),
+  net:inc.reduce((s,e)=>s+(+e.net||0),0),expTotal:exp.reduce((s,e)=>s+(+e.amount||0),0),byCat,qMiles,qAllow,count:list.length}}
+function render(){const a=allowance(entries),ty=taxYearStart(today());
+ const tyMiles=a.byYear[ty]||0;
+ const exp=entries.filter(e=>e.kind==='expense').reduce((s,e)=>s+(+e.amount||0),0);
+ const inc=entries.filter(e=>e.kind==='income');
+ $('metrics').innerHTML=[
+  [tyMiles.toLocaleString()+' mi',`Business miles ${ty}/${String(ty+1).slice(2)} tax year`],
+  [gbp(a.total),'Mileage allowance (all time)'],
+  [gbp(exp),'Expenses logged (all time)'],
+  [gbp(inc.reduce((s,e)=>s+(+e.cis_deducted||0),0)),'CIS tax deducted (all time)']]
+  .map(([v,l])=>`<div class="metric"><strong>${v}</strong><span>${l}</span></div>`).join('');
+ const qs=[...new Set(entries.map(e=>quarterOf(e.entry_date)))].sort().reverse();
+ if(!qs.includes(quarterOf(today())))qs.unshift(quarterOf(today()));
+ const cur=$('quarter').value;$('quarter').innerHTML=qs.map(q=>`<option>${q}</option>`).join('');
+ if(qs.includes(cur))$('quarter').value=cur;
+ const s=summarise($('quarter').value);
+ $('summary').innerHTML=s.count?`<div class="row"><span>CIS income (gross)</span><strong>${gbp(s.gross)}</strong></div>
+ <div class="row"><span>CIS tax deducted</span><strong>${gbp(s.cis)}</strong></div>
+ <div class="row"><span>Net paid</span><strong>${gbp(s.net)}</strong></div>
+ <div class="row"><span>Expenses</span><strong>${gbp(s.expTotal)}</strong></div>
+ ${Object.entries(s.byCat).map(([c,v])=>`<div class="row"><span class="muted">&nbsp;&nbsp;${esc(c)}</span><span>${gbp(v)}</span></div>`).join('')}
+ <div class="row"><span>Mileage</span><strong>${s.qMiles.toLocaleString()} mi · ${gbp(s.qAllow)}</strong></div>`
+ :'<div class="empty">Nothing logged this quarter yet.</div>';
+ $('ally').textContent=`CIS summary — ${s.q}\nIncome (gross): ${gbp(s.gross)}\nCIS tax deducted: ${gbp(s.cis)}\nNet paid: ${gbp(s.net)}\nExpenses: ${gbp(s.expTotal)}`+
+  Object.entries(s.byCat).map(([c,v])=>`\n  ${c}: ${gbp(v)}`).join('')+
+  `\nMileage: ${s.qMiles} miles, allowance ${gbp(s.qAllow)}`;
+ $('entries').innerHTML=entries.length?entries.map(e=>{
+  const main=e.kind==='mileage'?`🚗 ${e.miles} mi · ${esc(e.label||e.detail)}`
+   :e.kind==='expense'?`🧾 ${gbp(e.amount)} · ${esc(e.category)} · ${esc(e.label)}`
+   :`💷 ${gbp(e.gross)} gross · ${gbp(e.cis_deducted)} CIS · ${esc(e.label)}`;
+  return `<div class="row"><div><div>${main}</div><div class="muted">${e.entry_date}${e.detail&&e.kind!=='mileage'?' · '+esc(e.detail):''}${e.receipt_ref?' · receipt: '+esc(e.receipt_ref):''}</div></div>
+  <button class="del" data-del="${e.id}" aria-label="Delete entry">Delete</button></div>`}).join('')
+ :'<div class="empty">No entries yet — log your first journey, expense or CIS payment above.</div>';
+ document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+  if(!confirm('Delete this entry?'))return;
+  const r=await fetch('/api/cis/'+b.dataset.del,{method:'DELETE'});const d=await r.json();
+  if(d.success){entries=entries.filter(e=>e.id!=b.dataset.del);render()}else $('status').textContent=d.error||'Delete failed.'})}
+$('quarter').onchange=render;
+$('add-form').onsubmit=async ev=>{ev.preventDefault();
+ const data={kind};new FormData(ev.target).forEach((v,k)=>data[k]=v);
+ if(kind==='income'&&!data.net&&data.gross)data.net=(+data.gross-(+data.cis_deducted||0)).toFixed(2);
+ const r=await fetch('/api/cis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const d=await r.json();
+ if(d.success){entries.unshift(d.entry);entries.sort((a,b)=>b.entry_date.localeCompare(a.entry_date)||b.id-a.id);
+  $('status').textContent='Saved.';renderFields();render()}
+ else $('status').textContent=d.error||'Could not save.'};
+$('csv').onclick=()=>{const q=$('quarter').value;
+ const rows=[['date','kind','category','label','detail','miles','amount','gross','cis_deducted','net','receipt_ref'],
+  ...entries.filter(e=>inQuarter(e,q)).map(e=>[e.entry_date,e.kind,e.category,e.label,e.detail,e.miles??'',e.amount??'',e.gross??'',e.cis_deducted??'',e.net??'',e.receipt_ref])];
+ const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+ a.download='kaivor-cis-'+q.replace(/[^a-z0-9]+/gi,'-')+'.csv';a.click()};
+$('copy').onclick=async()=>{$('ally').hidden=false;
+ try{await navigator.clipboard.writeText($('ally').textContent);$('status').textContent='Summary copied — paste it to Ally.'}
+ catch(e){$('status').textContent='Copy blocked — long-press the summary below to copy it.'}};
+renderFields();
+fetch('/api/cis').then(r=>r.json()).then(d=>{
+ if(d.success){entries=d.entries;render()}
+ else $('entries').innerHTML='<div class="empty">'+esc(d.error||'Tracker unavailable.')+'</div>'})
+ .catch(()=>{$('entries').innerHTML='<div class="empty">Tracker unavailable — check your connection.</div>'});
+</script></body></html>
