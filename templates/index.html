@@ -786,6 +786,15 @@
             line-height:1.05; color:var(--text-bright); margin:2px 0; }
         .fp145-masthead .fp145-dateline { color:var(--muted); font-size:var(--text-sm); }
         #hub-daily-brief h3, #hub-daily-brief h4 { font-family:Georgia,'Times New Roman',serif; }
+        /* FP155: markdown links (brief sources, reader, chat) were
+           default browser blue/purple on dark surfaces — unreadable.
+           --green-soft is the light accent in every theme/seed. */
+        #hub-daily-brief a, .reader-text a, .chat-msg a {
+            color:var(--green-soft); text-decoration:underline;
+            text-underline-offset:2px; text-decoration-thickness:1px;
+            overflow-wrap:anywhere; }
+        #hub-daily-brief a:visited, .reader-text a:visited, .chat-msg a:visited {
+            color:var(--green-soft); }
         .fp145-bento-k { font-size:var(--text-xs); letter-spacing:.15em; text-transform:uppercase;
             color:var(--brand); font-weight:800; margin-bottom:6px; }
         .fp145-bento-big { font-size:34px; font-weight:800; line-height:1; color:var(--text-bright); }
