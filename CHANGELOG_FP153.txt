@@ -1,0 +1,43 @@
+FP153 — Card pictures stuck invisible (16 Dec 2026)
+
+Richie's 05:58 screenshot: article cards with large blank dark
+image areas; an earlier card showed an "Illustrative photo"
+credit over a blank image. Pictures had not stopped loading —
+they were loaded but invisible.
+
+Root cause: FP144's fade-in CSS holds .card-image at opacity 0
+until .fp144-loaded. Stock-photo images are swapped in by
+loadStockPhoto after FP144 enhanced the card, and enhanceCard
+early-returned on dataset.fp144, so nothing ever added the class
+to them. Feed images could miss it too when load/error fired
+before the listener attached (complete with naturalWidth 0 fell
+between the two branches). Live checks confirmed the server side
+was healthy: /api/stock_image returns a working image URL and
+homepage feed image URLs are sane.
+
+Fix, layered so no arrival path can strand an image:
+- loadStockPhoto reveals on load (handler attached before src,
+  so a cached image cannot race past it) and immediately if the
+  image is already complete on insert. Error path unchanged
+  (image + caption removed).
+- enhanceCard always re-checks the card image before the
+  already-enhanced early return; any complete image (loaded,
+  cached or errored) is revealed, listeners only while in flight.
+- One document-level capture load/error listener reveals every
+  img.card-image however it arrived (server render, JS re-render,
+  stock swap-in, restored cached HTML).
+- CSS safety net: fp153-img-reveal animation brings any missed
+  card image to full opacity after 2.5s. The normal fade-in
+  finishes long before; reduced-motion disables the animation
+  (opacity already 1 there).
+
+No changes to placeholders/skeleton, reader, PIN, nav glyphs or
+data flow. Also carries the pending CHANGELOG_FP152.txt live-
+verification update whose follow-up push timed out on 15 Dec.
+
+Tests: new tests/test_image_reveal_fp153.py (6) + FP152/FP151/
+FP150/FP149/FP148/FP147/FP144 = 54 passed. JS node --check clean
+(all inline scripts); local smoke /, /reading, /api/health 200
+with FP153 markers on the homepage.
+
+Live verification: pending deploy.

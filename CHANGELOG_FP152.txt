@@ -50,4 +50,8 @@ FP150 geometry test updated for the 54px FAB. JS node --check
 clean; local smoke /, /reading, /api/health 200 with FP152
 markers.
 
-Live verification: pending deploy.
+Live verification: commit e22a51f, Cloud Run revision
+kaivor-news-00026-fwh serving 100% (--image only). Health,
+homepage and /reading 200; homepage carries FP152 markers
+(search icon/expand, hub-market-watch move, carousel dedupe,
+refresh icon aria-labels) and FP147 nav glyphs.

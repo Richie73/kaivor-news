@@ -633,7 +633,14 @@
             border-radius:var(--radius-pill); font-size:var(--text-xs); font-weight:800;
             letter-spacing:.08em; text-transform:uppercase; color:var(--on-brand);
             background:linear-gradient(140deg, var(--green-bright), var(--brand)); }
-        html.fp144-js #articles-container .card-image { opacity:0; transition:opacity .55s var(--ease-out), transform .45s var(--ease-spring); }
+        html.fp144-js #articles-container .card-image { opacity:0; transition:opacity .55s var(--ease-out), transform .45s var(--ease-spring);
+            /* FP153 safety net: if every JS reveal path misses an
+               image (stock swap-in, cached/errored race, restored
+               HTML), this animation still brings it to full opacity
+               so no card can sit as a blank dark box. The normal
+               fp144-loaded fade-in finishes long before it fires. */
+            animation:fp153-img-reveal .55s var(--ease-out) 2.5s forwards; }
+        @keyframes fp153-img-reveal { to { opacity:1; } }
         html.fp144-js #articles-container .card-image.fp144-loaded,
         html.fp144-js #articles-container .card-image-placeholder { opacity:1; }
         #articles-container .card:active .card-image { transform:scale(1.018); }
@@ -682,7 +689,7 @@
             animation:fp144-flake 2.4s ease-in-out infinite; }
         @keyframes fp144-flake { 0%,100% { transform:translateY(0) rotate(0deg); } 50% { transform:translateY(3px) rotate(24deg); } }
         @media (prefers-reduced-motion: reduce) {
-            html.fp144-js #articles-container .card-image { opacity:1; transition:none; }
+            html.fp144-js #articles-container .card-image { opacity:1; transition:none; animation:none; }
             #articles-container .card:active .card-image { transform:none; }
             .fp144-new .fp144-pulse,.btn-save.saved,#kaivor-scroll-top.is-visible,
             .fp144-wx .wx-rays,.fp144-wx .wx-drop,.fp144-wx .wx-flake { animation:none; }
@@ -2432,10 +2439,15 @@ async function loadStockPhoto(placeholder) {
         shownStockUrls.add(data.image_url);
         const img = document.createElement('img');
         img.className = 'card-image';
-        img.src = data.image_url;
         img.alt = '';
         img.loading = 'lazy';
         img.referrerPolicy = 'no-referrer';
+        /* FP153: stock images are swapped in after FP144 enhanced
+           the card, so nothing added fp144-loaded and the CSS
+           fade-in left them at opacity 0 — credit showing over a
+           blank box. Reveal on load (handler attached before src
+           so a cached image cannot race past it). */
+        img.addEventListener('load', () => img.classList.add('fp144-loaded'), {once: true});
         const caption = document.createElement('div');
         caption.className = 'stock-credit';
         caption.textContent = 'Illustrative photo' + (data.credit ? ' · ' + data.credit : '');
@@ -2444,7 +2456,9 @@ async function loadStockPhoto(placeholder) {
             caption.remove();
             if (card) { delete card.dataset.imageIllustrative; delete card.dataset.imageCredit; }
         };
+        img.src = data.image_url;
         placeholder.replaceWith(img);
+        if (img.complete && img.naturalWidth) img.classList.add('fp144-loaded');
         img.after(caption);
         if (card) {
             card.dataset.imageIllustrative = '1';
@@ -6379,7 +6393,22 @@ document.addEventListener('DOMContentLoaded',()=>{
         for (var i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
         return DOT_COLOURS[hash % DOT_COLOURS.length];
     }
+    function revealCardImage(card) {
+        var img = card.querySelector('img.card-image');
+        if (!img || img.classList.contains('fp144-loaded')) return;
+        /* FP153: complete covers cached, already-loaded and
+           already-errored images — listeners attached after the
+           event would never fire and the image stayed invisible. */
+        if (img.complete) img.classList.add('fp144-loaded');
+        else {
+            img.addEventListener('load', function () { img.classList.add('fp144-loaded'); }, {once: true});
+            img.addEventListener('error', function () { img.classList.add('fp144-loaded'); }, {once: true});
+        }
+    }
     function enhanceCard(card, seen) {
+        /* FP153: always re-check the image, even on cards enhanced
+           before their stock photo was swapped in. */
+        revealCardImage(card);
         if (card.dataset.fp144) return;
         card.dataset.fp144 = '1';
         var source = card.getAttribute('data-source') || '';
@@ -6410,14 +6439,6 @@ document.addEventListener('DOMContentLoaded',()=>{
         }
         if (seen.indexOf(String(card.getAttribute('data-article-id') || '')) >= 0) {
             card.classList.add('fp144-read');
-        }
-        var img = card.querySelector('img.card-image');
-        if (img) {
-            if (img.complete && img.naturalWidth) img.classList.add('fp144-loaded');
-            else {
-                img.addEventListener('load', function () { img.classList.add('fp144-loaded'); }, {once: true});
-                img.addEventListener('error', function () { img.classList.add('fp144-loaded'); }, {once: true});
-            }
         }
     }
     function enhanceCards() {
@@ -6540,6 +6561,18 @@ document.addEventListener('DOMContentLoaded',()=>{
         }, {passive: true});
         update();
     }
+    /* FP153: load/error do not bubble, but they do capture — one
+       document-level listener reveals every card image however it
+       arrived (server render, JS re-render, stock swap-in,
+       restored cached HTML). */
+    ['load', 'error'].forEach(function (type) {
+        document.addEventListener(type, function (event) {
+            var t = event.target;
+            if (t && t.tagName === 'IMG' && t.classList.contains('card-image')) {
+                t.classList.add('fp144-loaded');
+            }
+        }, true);
+    });
     function init() {
         enhanceCards();
         enhanceChips();
