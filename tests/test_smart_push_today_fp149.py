@@ -132,7 +132,7 @@ def test_triggers_wired_in_main():
 def test_service_worker_push_and_conservative_caching():
     assert "addEventListener('push'" in SW
     assert "addEventListener('notificationclick'" in SW
-    assert "fp149-v1" in SW
+    assert "fp156-v1" in SW
     # Personal APIs are never cached; only the public SWR allowlist is.
     assert "SWR_PATHS" in SW
     for personal in ("/api/hub/sleep", "/api/rams", "/api/receipts",

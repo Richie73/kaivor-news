@@ -25,6 +25,41 @@ from typing import Iterator
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def sleep_trends(nights) -> dict:
+    """FP156: honest 7-night trend summary from synced durations.
+
+    Pure function. ``nights`` is newest-first dicts with
+    duration_minutes. Averages/best/worst cover the latest up-to-7
+    nights actually present (never padded); trend compares that
+    average with the previous up-to-7 nights and is None when
+    there is no previous week to compare with.
+    """
+    durations = []
+    for night in nights or []:
+        try:
+            value = int(night.get("duration_minutes"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if 0 <= value <= 24 * 60:
+            durations.append(value)
+    latest = durations[:7]
+    previous = durations[7:14]
+    if not latest:
+        return {"nights": 0, "average_minutes": None, "best_minutes": None,
+                "worst_minutes": None, "trend_minutes": None}
+    average = round(sum(latest) / len(latest))
+    trend = None
+    if previous:
+        trend = average - round(sum(previous) / len(previous))
+    return {
+        "nights": len(latest),
+        "average_minutes": average,
+        "best_minutes": max(latest),
+        "worst_minutes": min(latest),
+        "trend_minutes": trend,
+    }
+
+
 def validate_sleep_payload(data) -> dict:
     """Validate one sleep summary from the Muse sync.
 
@@ -175,6 +210,23 @@ class PostgresSleepStore:
                 """
             ).fetchone()
         return _row_to_dict(row) if row else None
+
+    def recent_sleep(self, limit=14) -> list:
+        """FP156: newest-first summaries for the Hub trend tile."""
+        limit = max(1, min(int(limit or 14), 31))
+        self.ensure_tables()
+        with self._connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT sleep_date, duration_minutes, in_bed_minutes,
+                       start_at, end_at, synced_at
+                FROM public.sleep_summaries
+                ORDER BY sleep_date DESC
+                LIMIT %s
+                """,
+                (limit,),
+            ).fetchall()
+        return [_row_to_dict(row) for row in rows]
 
 
 def _row_to_dict(row) -> dict:

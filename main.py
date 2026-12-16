@@ -61,7 +61,7 @@ from price_history_store import price_history_store_or_none
 from parcels_store import parcels_store_or_none
 from todoist_sync_store import todoist_store_or_none
 from hardcover_store import hardcover_store_or_none
-from health_store import sleep_store_or_none, validate_sleep_payload
+from health_store import sleep_store_or_none, sleep_trends, validate_sleep_payload
 from push_store import (
     push_store_or_none,
     record_and_dispatch,
@@ -2572,6 +2572,18 @@ def api_parcels_live():
         live = get_live_status(api_key, parcel.get("tracking_number") or "")
         parcel["live_status"] = live["detail"] if live else None
         parcel["live_updated"] = live["event_time"] if live else None
+        # FP156 parcel honesty: only a real 17TRACK query counts as
+        # "checked"; without a key the stored timestamp stands, so
+        # silent tracking goes visibly stale instead of looking fresh.
+        if api_key and parcel.get("tracking_number"):
+            try:
+                checked = store.mark_checked(parcel["id"])
+                if checked:
+                    parcel["last_checked_at"] = checked["last_checked_at"]
+                    parcel["stale"] = checked["stale"]
+                    parcel["stale_reason"] = checked["stale_reason"]
+            except Exception:
+                pass
     return jsonify({"success": True, "parcels": parcels, "live_configured": bool(api_key)})
 
 
@@ -2675,10 +2687,19 @@ def api_cron_parcels_sync():
             continue
         number = "".join(str(update.get("tracking_number") or "").split())
         status = str(update.get("status") or "").strip()[:200]
-        if not number or not status:
+        if not number:
             continue
         parcel = by_number.get(number)
         if parcel is None:
+            continue
+        if not status:
+            # FP156: sync checked this parcel and found no scan yet —
+            # record the check so "last checked" stays honest.
+            try:
+                store.mark_checked(parcel["id"])
+                updated += 1
+            except Exception:
+                continue
             continue
         previous_status = str(parcel.get("status") or "").strip()
         try:
@@ -2833,9 +2854,13 @@ def api_hub_sleep():
         return jsonify({"success": False, "error": "Sleep sync is not configured on this server."}), 503
     try:
         latest = store.latest_sleep()
+        # FP156: last 14 nights feed the Hub trend tile (PIN-gated
+        # like the ring; never cached by the service worker).
+        nights = store.recent_sleep(14)
     except Exception as exc:
         return jsonify({"success": False, "error": f"Sleep data unavailable: {exc}"}), 503
-    return jsonify({"success": True, "sleep": latest})
+    return jsonify({"success": True, "sleep": latest, "nights": nights,
+                    "trends": sleep_trends(nights)})
 
 
 # FP149: Web Push alerts + in-app alert centre. Pushes are

@@ -21,13 +21,57 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Iterator
 
 _COLUMNS = (
     "id, name, carrier, tracking_number, status, "
-    "created_at, updated_at"
+    "created_at, updated_at, last_checked_at"
 )
+
+# FP156 parcel honesty: tracking that has not been checked (or has
+# produced no status) for longer than this is flagged stale rather
+# than silently looking current (the Elvis LP lesson: 17TRACK sat
+# silent while the Hub showed a blank status).
+STALE_AFTER = timedelta(hours=48)
+
+
+def _parse_ts(value):
+    if isinstance(value, datetime):
+        parsed = value
+    elif value:
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def parcel_staleness(parcel, now=None) -> dict:
+    """Pure FP156 stale check: {stale, stale_reason}.
+
+    Stale when the last check is over 48h old, or when there is no
+    status and no check has ever been recorded. A blank status with
+    a recent check is honest (checked, nothing yet), not stale.
+    """
+    now = now or datetime.now(timezone.utc)
+    checked = _parse_ts(parcel.get("last_checked_at"))
+    status = str(parcel.get("status") or parcel.get("live_status") or "").strip()
+    if checked is not None and now - checked > STALE_AFTER:
+        return {"stale": True, "stale_reason": "not checked for over 48 hours"}
+    if checked is None and not status:
+        return {"stale": True, "stale_reason": "no tracking update yet"}
+    if checked is None:
+        # Pre-FP156 rows: fall back to when the status last changed.
+        updated = _parse_ts(parcel.get("updated_at"))
+        if updated is not None and now - updated > STALE_AFTER:
+            return {"stale": True,
+                    "stale_reason": "status unchanged for over 48 hours"}
+    return {"stale": False, "stale_reason": ""}
 
 # Carrier -> official tracking URL template ({no} = tracking number).
 CARRIER_TRACK_URLS = {
@@ -103,23 +147,30 @@ class PostgresParcelsStore:
                     tracking_number TEXT NOT NULL DEFAULT '',
                     status TEXT NOT NULL DEFAULT '',
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    last_checked_at TIMESTAMPTZ
                 )
                 """
+            )
+            # FP156: existing tables gain the check timestamp.
+            conn.execute(
+                "ALTER TABLE public.parcels "
+                "ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMPTZ"
             )
 
     @staticmethod
     def _parcel(row):
         values = list(row)
-        for index in (5, 6):
+        for index in (5, 6, 7):
             if isinstance(values[index], datetime):
-                values[index] = values[index].strftime("%Y-%m-%d %H:%M:%S")
+                values[index] = values[index].isoformat()
         keys = (
             "id", "name", "carrier", "tracking_number", "status",
-            "created_at", "updated_at",
+            "created_at", "updated_at", "last_checked_at",
         )
         parcel = dict(zip(keys, values))
         parcel["track_url"] = track_url(parcel["carrier"], parcel["tracking_number"])
+        parcel.update(parcel_staleness(parcel))
         return parcel
 
     def list_parcels(self):
@@ -159,11 +210,25 @@ class PostgresParcelsStore:
             row = conn.execute(
                 f"""
                 UPDATE public.parcels
-                SET {assignments}, updated_at = now()
+                SET {assignments}, updated_at = now(), last_checked_at = now()
                 WHERE id = %s
                 RETURNING {_COLUMNS}
                 """,
                 (*updates.values(), parcel_id),
+            ).fetchone()
+            return self._parcel(row) if row else None
+
+    def mark_checked(self, parcel_id):
+        """FP156: record that tracking was checked just now."""
+        self.ensure_table()
+        with self._connection() as conn:
+            row = conn.execute(
+                f"""
+                UPDATE public.parcels SET last_checked_at = now()
+                WHERE id = %s
+                RETURNING {_COLUMNS}
+                """,
+                (parcel_id,),
             ).fetchone()
             return self._parcel(row) if row else None
 

@@ -38,6 +38,7 @@ textarea{min-height:76px;resize:vertical}.full{grid-column:1/-1}
 .shelf-book img,.search-result img{width:48px;height:72px;object-fit:cover;border-radius:6px;flex:0 0 auto;background:var(--line)}
 .shelf-book .grow,.search-result .grow{flex:1;min-width:0}
 .stars{color:var(--warn);font-size:var(--text-md)}
+.fp156-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.fp156-actions button,.fp156-actions a.button{min-height:44px;display:inline-flex;align-items:center}
 .borrow-item{display:flex;justify-content:space-between;gap:var(--space-sm);align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}.borrow-item:last-child{border:0}
 .empty{border:1px dashed var(--line);border-radius:var(--radius-md);padding:20px;text-align:center;color:var(--muted)}
 .alert{border:1px solid #7f1d1d;background:#2a1111;color:#fecaca;padding:10px;border-radius:var(--radius-sm);margin-bottom:var(--space-md)}
@@ -548,13 +549,48 @@ async function loadHardcover() {
           <div class="grow"><strong>${escapeHtml(book.title)}</strong>
           <div class="hint">${escapeHtml(book.author || 'Author not set')}${book.pages ? ` · ${Number(book.pages)} pages` : ''}</div>
           ${book.rating ? `<div class="stars" aria-label="Your rating ${escapeHtml(book.rating)} of 5">${escapeHtml(starsText(book.rating))}</div>` : ''}
+          ${shelf === 'currently_reading' ? `<div class="hint">${book.pages ? `${Number(book.pages)} pages total · pages left unknown — Hardcover does not sync progress.` : 'Page count unknown for this book.'}</div>` : ''}
+          ${shelf === 'want_to_read' ? `<div class="fp156-actions"><button type="button" class="watch-kindle" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author || '')}">Watch Kindle price</button></div>` : ''}
           </div></article>`).join('')}</div>`
         : '<div class="empty">Nothing on this shelf yet.</div>';
       return `<section><h3>${escapeHtml(label)} (${books.length})</h3>${body}</section>`;
     }).join('');
+    bindKindleWatch($('hardcover-shelves'));
   } catch(e) {
     $('hardcover-shelves').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`;
   }
+}
+// FP156 Kindle price watch: adds the book to the existing price
+// tracker (Hub shopping watchlist). Amazon blocks server price
+// checks, so prices are entered by hand — never invented here.
+function bindKindleWatch(root) {
+  root.querySelectorAll('.watch-kindle').forEach(button => {
+    button.addEventListener('click', async () => {
+      const title = button.dataset.title || '';
+      const author = button.dataset.author || '';
+      const priceText = window.prompt(
+        `Watch Kindle price for “${title}”\nCurrent Kindle price in £ (leave blank if unknown):`, '');
+      if (priceText === null) return;
+      const targetText = window.prompt('Target price in £ (leave blank for no target):', '');
+      if (targetText === null) return;
+      const parse = (v) => {
+        const n = parseFloat(String(v).replace(/[£,]/g, ''));
+        return Number.isFinite(n) && n >= 0 ? n : null;
+      };
+      setBusy(button, true, 'Adding…');
+      try {
+        await api('/api/shopping', {method:'POST',headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({
+            name: `${title}${author ? ' — ' + author : ''} (Kindle)`.slice(0, 200),
+            store: 'Amazon Kindle', price: parse(priceText),
+            target_price: parse(targetText), checkable: false,
+            notes: 'Kindle book price watch from Reading (FP156). Amazon prices are manual — update when you see a drop.',
+          })});
+        button.textContent = 'Watching ✓';
+        button.disabled = true;
+      } catch(e) { setBusy(button, false); alert(e.message); }
+    });
+  });
 }
 let searchResultsCache = [];
 function renderSearchResults(results) {
@@ -598,13 +634,30 @@ $('book-search-form').addEventListener('submit', async event => {
   finally { setBusy(submitButton, false); }
 });
 let wantToBorrowCache = [];
+// FP156: how long a title has been waiting on the BorrowBox list.
+function borrowWaiting(item) {
+  const added = item.created_at ? new Date(String(item.created_at).replace(' ', 'T')) : null;
+  if (!added || isNaN(added)) return 'Added date unknown.';
+  const days = Math.floor((Date.now() - added.getTime()) / 86400000);
+  const when = added.toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
+  if (days <= 0) return `Added today (${when}).`;
+  return `Waiting ${days} ${days === 1 ? 'day' : 'days'} · added ${when}.`;
+}
 function renderWantToBorrow() {
   $('want-to-borrow-list').innerHTML = wantToBorrowCache.length ? wantToBorrowCache.map(item => `
     <div class="borrow-item"><div><strong>${escapeHtml(item.title)}</strong>
     ${item.author ? `<div class="hint">${escapeHtml(item.author)}</div>` : ''}
-    ${item.note ? `<div class="hint">${escapeHtml(item.note)}</div>` : ''}</div>
+    ${item.note ? `<div class="hint">${escapeHtml(item.note)}</div>` : ''}
+    <div class="hint">${escapeHtml(borrowWaiting(item))}</div>
+    <div class="fp156-actions">
+      <a class="button" href="https://www.borrowbox.com/" target="_blank" rel="noopener noreferrer">Check in BorrowBox ↗</a>
+      <button type="button" class="watch-kindle" data-title="${escapeHtml(item.title)}" data-author="${escapeHtml(item.author || '')}">Watch Kindle price</button>
+    </div>
+    <div class="hint">Search BorrowBox for “${escapeHtml(item.title)}” — Kaivor cannot see library availability.</div>
+    </div>
     <button type="button" class="danger remove-borrow" data-id="${item.id}" style="flex:0 0 auto">Remove</button></div>`).join('')
     : '<div class="empty">No titles yet. Add one above when you hear about a book.</div>';
+  bindKindleWatch($('want-to-borrow-list'));
   $('want-to-borrow-list').querySelectorAll('.remove-borrow').forEach(button => {
     button.addEventListener('click', async () => {
       setBusy(button, true, 'Removing…');

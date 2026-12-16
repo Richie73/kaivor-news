@@ -1439,6 +1439,14 @@
         @media (prefers-reduced-motion: reduce) {
             #kaivor-scroll-top { transition:none; }
         }
+        /* FP156: sleep trend bars + parcel honesty flags. */
+        .fp156-sleep-bars { display:flex; align-items:flex-end; gap:4px;
+            height:44px; margin:8px 0 4px; }
+        .fp156-sleep-bars i { flex:1; min-height:4px; border-radius:4px 4px 2px 2px;
+            background:var(--brand); opacity:.55; }
+        .fp156-sleep-bars i:last-child { opacity:1; }
+        .fp156-stale { color:var(--amber, #e8b04b); font-weight:700; }
+        .fp156-checked { color:var(--muted); font-size:12.5px; }
         /* Settings rows */
         .fp149-setting-row { display:flex; align-items:center; gap:12px; padding:10px 0;
             border-bottom:1px solid var(--line); }
@@ -5289,8 +5297,26 @@ function parcelRowHtml(parcel) {
     const del = '<button type="button" class="shopping-delete" onclick="deleteParcel(' + parcel.id + ', this)">Delete</button>';
     const status = parcel.live_status || parcel.status;
     const detail = status ? escapeHtml(status) + ' ' + del : del;
+    // FP156 parcel honesty: show when tracking was last checked and
+    // flag stale/silent tracking instead of a blank that looks fine.
+    let honesty = '';
+    if (parcel.last_checked_at) {
+        const checked = new Date(parcel.last_checked_at);
+        if (!isNaN(checked)) {
+            honesty = '<div class="fp156-checked">Last checked ' +
+                escapeHtml(checked.toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) +
+                '</div>';
+        }
+    }
+    if (parcel.stale) {
+        honesty += '<div class="fp156-stale">⚠️ Tracking stale — ' +
+            escapeHtml(parcel.stale_reason || 'no recent update') +
+            '. Tap Track to check with the carrier.</div>';
+    } else if (!status && !parcel.last_checked_at) {
+        honesty += '<div class="fp156-checked">No tracking update yet.</div>';
+    }
     return '<div class="hub-market"><span>' + name + carrier + number + '</span><strong>' + track + '</strong></div>' +
-        '<div class="hub-story">' + detail + '</div>';
+        '<div class="hub-story">' + detail + '</div>' + honesty;
 }
 
 async function loadMorningHubParcels() {
@@ -7011,10 +7037,46 @@ document.addEventListener('DOMContentLoaded',()=>{
             body.innerHTML = '<div class="fp145-ring" style="background:conic-gradient(var(--brand) 0 ' + pct +
                 '%, var(--surface-3) ' + pct + '%)"><b>' + label + '</b></div>' +
                 '<div class="fp145-bento-sub" style="text-align:center">' + esc(when) +
-                (times ? ' · ' + esc(times) : '') + '</div>';
+                (times ? ' · ' + esc(times) : '') + '</div>' +
+                fp156SleepTrends(data);
         } catch (e) {
             body.innerHTML = '<div class="fp145-bento-sub">Sleep unavailable — check your connection.</div>';
         }
+    }
+
+    /* FP156 sleep trends: 7-night bars + average/best/worst from the
+       same PIN-gated payload; honest short-data wording, no padding. */
+    function fp156SleepTrends(data) {
+        var nights = (data && data.nights) || [];
+        var trends = (data && data.trends) || null;
+        if (!nights.length || !trends || !trends.nights) return '';
+        var fmt = function (m) {
+            return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0');
+        };
+        var week = nights.slice(0, 7).slice().reverse();
+        var max = Math.max.apply(null, week.map(function (n) {
+            return Number(n.duration_minutes || 0);
+        }).concat([1]));
+        var bars = week.map(function (n) {
+            var m = Number(n.duration_minutes || 0);
+            return '<i style="height:' + Math.max(8, Math.round(m / max * 100)) +
+                '%" title="' + esc(n.sleep_date) + ' · ' + fmt(m) + '"></i>';
+        }).join('');
+        var trend = '';
+        if (trends.trend_minutes !== null && trends.trend_minutes !== undefined) {
+            var t = Number(trends.trend_minutes);
+            trend = t === 0 ? ' · level with the week before'
+                : ' · ' + (t > 0 ? '▲ ' : '▼ ') + Math.abs(t) +
+                  'm vs the week before';
+        }
+        return '<div class="fp156-sleep-bars" role="img" aria-label="Last ' +
+            trends.nights + ' nights of sleep">' + bars + '</div>' +
+            '<div class="fp145-bento-sub">' +
+            (trends.nights < 7
+                ? trends.nights + (trends.nights === 1 ? ' night' : ' nights') + ' so far · '
+                : '7-night average ') +
+            fmt(trends.average_minutes) + ' · best ' + fmt(trends.best_minutes) +
+            ' · worst ' + fmt(trends.worst_minutes) + trend + '</div>';
     }
     function renderStreaks() {
         var body = document.getElementById('fp145-streak-body');
@@ -9269,7 +9331,10 @@ document.addEventListener('DOMContentLoaded',()=>{
         body.innerHTML = '<div style="font-weight:800;color:var(--text-bright);font-size:17px;line-height:1.3">' +
             esc(book.title) + '</div>' +
             '<div class="fp145-bento-sub">' + esc(book.author || '') +
-            (book.pages ? ' · ' + book.pages + ' pages' : '') + '</div>' +
+            (book.pages ? ' · ' + book.pages + ' pages total' : '') + '</div>' +
+            '<div class="fp145-bento-sub">' +
+            (book.pages ? 'Pages left unknown — Hardcover does not sync progress.'
+                        : 'Page count unknown for this book.') + '</div>' +
             (streak ? '<div class="fp145-bento-sub">🔥 ' + streak +
                 (streak === 1 ? ' day' : ' days') + ' reading streak</div>' : '') +
             '<div class="fp145-bento-sub">Progress syncs from Hardcover — no invented finish dates here.</div>';

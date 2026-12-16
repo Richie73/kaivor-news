@@ -1,0 +1,46 @@
+FP156: Reading pack + sleep trends + parcel honesty (16 Dec 2026)
+
+Richie chose packs 1, 3 and 4 from Eddie's suggestions ("1, 3 and 4
+for now"). FP154/FP155 numbers were already used earlier today
+(Android source restore, brief link colours), so this is FP156.
+Local copy first synced to GitHub HEAD a54d5c6 (FP155) before editing.
+
+Pack 1 — Reading:
+- Want-to-borrow items show added date and days waiting, a
+  "Check in BorrowBox" link and a search hint. BorrowBox has no
+  API, so availability is never faked — checking stays in the app.
+- "Watch Kindle price" on Want to Read books and want-to-borrow
+  titles adds the book to the existing price tracker (Hub shopping
+  watchlist) with hand-entered current/target prices; checkable is
+  off because Amazon blocks server price checks. No invented prices.
+- Currently Reading shows total pages and states pages-left is
+  unknown (Hardcover syncs no progress) on the Reading tab and the
+  Hub Reading tile. No invented finish dates.
+- Goodreads CSV import skipped: no upload/parse path exists yet and
+  Richie has not supplied an export; noted for later.
+
+Pack 3 — Sleep trends:
+- Existing Hub sleep tile (customise order/hide unchanged) gains
+  7-night bars, average/best/worst and trend vs the previous week
+  from sleep_summaries durations. Short data says "N nights so far";
+  nothing is padded. GET /api/hub/sleep (PIN-gated) now also returns
+  nights + trends; service worker still never caches /api/ personal
+  data. SW cache version bumped to fp156-v1.
+
+Pack 4 — Parcel honesty:
+- parcels gain last_checked_at (column added on first use).
+  Cron parcels-sync records a check for matched parcels even when
+  17TRACK found no scan; live lookups only count as checked when a
+  real 17TRACK query ran. Hub parcel rows show "Last checked …"
+  and a stale flag when unchecked >48h or never checked with no
+  status. No fake statuses.
+
+Preserved: nav glyphs, PIN, reader, declutter (no new chrome above
+news), themes/seeds, reduced motion, 44px targets on new actions.
+
+Tests: 12 new (tests/test_fp156_packs.py); FP140/142-153 relevant
+suites 127 passed total (FP149 SW version assertion updated for the
+intentional cache bump). JS node --check clean on both templates.
+Local smoke: /, /reading, /api/health 200 with FP156 markers.
+
+Live verification: pending push/deploy.
