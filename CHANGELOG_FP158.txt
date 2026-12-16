@@ -17,3 +17,11 @@ from April 2027, accountant Ally at Dufton Kellner.
 - Storage: public.cis_entries in Supabase via cis_store.py —
   self-creating table, RLS enabled, no policies (FP140 pattern).
   No seed data; honest empty states. Bottom-nav glyphs unchanged.
+
+Live results (16 Dec 2026): commit bfc7d8e, Cloud Build
+3092a627 SUCCESS, Cloud Run revision kaivor-news-00032-bgj at
+100% traffic. Homepage 200 with CIS Tracker Hub card; /cis
+302-redirects locked visitors to /reading; /api/cis returns 401
+without the PIN session; /reading 200. Add/delete test entry not
+run by Eddie: it needs Richie's PIN unlock, which Eddie does not
+hold — first real entry is Richie's tap test.
