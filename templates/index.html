@@ -146,7 +146,7 @@
         .task-due-overdue { color:var(--red); }
         .shopping-at-target { color:var(--brand); }
         .shopping-chart { margin-top:var(--space-xs); }
-        .shopping-link, .shopping-link:visited { color:var(--blue); }
+        .shopping-link, .shopping-link:visited { color:var(--green-soft); }
         .shopping-delete { background:none; border:1px solid var(--border-strong); color:var(--red); border-radius:var(--radius-sm); padding:2px 8px; font-size:var(--text-sm); }
         /* FP099: voice input button — red while listening. */
         .chat-voice-btn { padding:10px 12px; }
@@ -156,7 +156,7 @@
         .chat-web-badge { font-size:var(--text-base); opacity:0.85; }
         .chat-sources { margin-top:var(--space-sm); font-size:var(--text-base); color:var(--muted); }
         .chat-sources ol { margin:4px 0 0; padding-left:18px; }
-        .chat-sources a { color:var(--brand); }
+        .chat-sources a, .chat-sources a:visited { color:var(--green-soft); }
         /* FP139: prompt library picker — button in the chat form and
            a full-screen overlay reusing the reader-overlay pattern. */
         .chat-prompts-btn { padding:10px 12px; white-space:nowrap; }
@@ -786,14 +786,28 @@
             line-height:1.05; color:var(--text-bright); margin:2px 0; }
         .fp145-masthead .fp145-dateline { color:var(--muted); font-size:var(--text-sm); }
         #hub-daily-brief h3, #hub-daily-brief h4 { font-family:Georgia,'Times New Roman',serif; }
-        /* FP155: markdown links (brief sources, reader, chat) were
-           default browser blue/purple on dark surfaces — unreadable.
-           --green-soft is the light accent in every theme/seed. */
-        #hub-daily-brief a, .reader-text a, .chat-msg a {
+        /* FP155 + FP157: links were default browser blue/purple on
+           dark surfaces — unreadable (brief sources first, then Hub
+           Todoist/Travel cards). Global base colour is the light
+           accent --green-soft in every theme/seed; class rules for
+           button-styled links (.btn-link, .nav-item, .chip,
+           .media-icon, .hub-story, card headlines) outrank the
+           element rule and keep their own colours. Text links in
+           content surfaces get an underline. */
+        a { color:var(--green-soft); }
+        a:visited { color:var(--green-soft); }
+        #morning-hub-section a:not(.btn-link):not(.hub-story):not(.media-icon),
+        #hub-daily-brief a, .reader-text a, .chat-msg a, .chat-sources a,
+        .shopping-link, .settings-body a:not(.btn-link), .prompts-sheet a:not(.btn-link),
+        .ask-modal a:not(.btn-link), #reader-overlay a:not(.btn-link),
+        .card p a:not(.btn-link), .card li a:not(.btn-link),
+        .hub-list a:not(.btn-link), .evidence-note a:not(.btn-link) {
             color:var(--green-soft); text-decoration:underline;
             text-underline-offset:2px; text-decoration-thickness:1px;
             overflow-wrap:anywhere; }
-        #hub-daily-brief a:visited, .reader-text a:visited, .chat-msg a:visited {
+        #morning-hub-section a:not(.btn-link):not(.hub-story):not(.media-icon):visited,
+        .shopping-link:visited, .settings-body a:visited,
+        .prompts-sheet a:visited, .ask-modal a:visited {
             color:var(--green-soft); }
         .fp145-bento-k { font-size:var(--text-xs); letter-spacing:.15em; text-transform:uppercase;
             color:var(--brand); font-weight:800; margin-bottom:6px; }
@@ -3731,7 +3745,7 @@ function showTimeline(target, timeline, evidenceNote){
                 <div class="timeline-meta">${escapeHtml(formatDisplayDate(event.published))} · ${escapeHtml(event.source)}</div>
                 <div class="timeline-title">${escapeHtml(event.title)}</div>
                 <div class="timeline-type">${escapeHtml(event.coverage_type)}</div>
-                <div style="margin-top:6px;"><a href="${escapeAttr(event.link)}" target="_blank" rel="noopener" style="color:var(--brand);text-decoration:none;font-size:var(--text-sm);">Open report</a></div>
+                <div style="margin-top:6px;"><a href="${escapeAttr(event.link)}" target="_blank" rel="noopener" style="color:var(--green-soft);text-decoration:underline;text-underline-offset:2px;font-size:var(--text-sm);">Open report</a></div>
             </div>`).join('');
     }
     html += '<div class="timeline-note">' + escapeHtml(evidenceNote || 'Timeline is based only on reports currently held by Kaivor for this story.') + '</div>';

@@ -1,0 +1,20 @@
+FP157 — Global readable link colours (16 Dec 2026)
+
+Richie's screenshot showed Hub cards still using default browser blue
+(Todoist "Open Todoist", Travel Merseytravel link; Todoist task link
+light blue via .shopping-link var(--blue)) after FP155 fixed brief/
+reader/chat markdown links.
+
+- templates/index.html: global base a / a:visited colour
+  var(--green-soft) (light accent in every theme/seed). Class rules
+  for button-styled links (.btn-link, .nav-item, .chip, .media-icon,
+  .hub-story, card headlines) outrank the element rule and keep
+  their colours. Underlined text links across Hub cards, brief,
+  reader, chat + sources, Saved/Deals card text, settings, prompts
+  sheet, ask modal and evidence notes. .shopping-link and
+  .chat-sources a moved from var(--blue)/var(--brand) to
+  var(--green-soft); inline gig link likewise.
+- templates/reading.html: a / a:visited now accent mixed toward
+  --text (lightened on dark themes, readable on Newspaper);
+  .button/.nav-item keep class colours. Previously visited links
+  fell back to browser purple.
