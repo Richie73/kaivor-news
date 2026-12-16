@@ -147,7 +147,7 @@ DEFAULT_FEEDS: dict[str, list[dict[str, str]]] = {
         {"name": "Financial Times", "url": "https://www.ft.com/technology?format=rss", "tier": "major"},
         {"name": "The Register", "url": "https://www.theregister.com/headlines.atom", "tier": "specialist"},
         {"name": "TechRadar", "url": "https://www.techradar.com/rss", "tier": "specialist"},
-        {"name": "Trusted Reviews", "url": "https://www.trustedreviews.com/feed", "tier": "specialist"},
+        {"name": "Trusted Reviews", "url": "https://www.trustedreviews.com/feed", "tier": "specialist", "fallback_url": "https://news.google.com/rss/search?q=site:trustedreviews.com&hl=en-GB&gl=GB&ceid=GB:en"},
         {"name": "Expert Reviews", "url": "https://www.expertreviews.co.uk/feed", "tier": "specialist"},
     ],
     "Android": [
@@ -161,7 +161,7 @@ DEFAULT_FEEDS: dict[str, list[dict[str, str]]] = {
         # already collapses the same story reported by several of
         # these, and the tab pages 50 stories at a time, so the
         # bigger list does not flood the view.
-        {"name": "SamMobile", "url": "https://www.sammobile.com/feed/", "tier": "specialist"},
+        {"name": "SamMobile", "url": "https://www.sammobile.com/feed/", "tier": "specialist", "fallback_url": "https://news.google.com/rss/search?q=site:sammobile.com&hl=en-GB&gl=GB&ceid=GB:en"},
         {"name": "SammyFans", "url": "https://www.sammyfans.com/feed/", "tier": "specialist"},
         {"name": "9to5Google", "url": "https://9to5google.com/feed/", "tier": "specialist"},
         {"name": "Android Authority", "url": "https://www.androidauthority.com/feed/", "tier": "specialist"},
@@ -171,7 +171,7 @@ DEFAULT_FEEDS: dict[str, list[dict[str, str]]] = {
         {"name": "Pocket-lint", "url": "https://www.pocket-lint.com/feed/", "tier": "specialist"},
         {"name": "Android Developers Blog", "url": "https://android-developers.googleblog.com/feeds/posts/default", "tier": "specialist"},
         {"name": "TechRadar", "url": "https://www.techradar.com/rss", "tier": "specialist"},
-        {"name": "Trusted Reviews", "url": "https://www.trustedreviews.com/feed", "tier": "specialist"},
+        {"name": "Trusted Reviews", "url": "https://www.trustedreviews.com/feed", "tier": "specialist", "fallback_url": "https://news.google.com/rss/search?q=site:trustedreviews.com&hl=en-GB&gl=GB&ceid=GB:en"},
         {"name": "Expert Reviews", "url": "https://www.expertreviews.co.uk/feed", "tier": "specialist"},
     ],
     "Deals": [
@@ -420,6 +420,21 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
             headers={"User-Agent": "Kaivor-News/FP017.1"},
             timeout=FEED_FETCH_TIMEOUT_SECONDS,
         )
+        used_fallback = False
+        if response.status_code != 200 and feed.get("fallback_url"):
+            # FP154: SamMobile and Trusted Reviews return HTTP 403 to
+            # Cloud Run's datacentre IPs (since 15 Dec 2026) while their
+            # feeds work from ordinary connections. Fall back to Google
+            # News' public RSS search for the publisher's own domain:
+            # same stories, same attribution, no access-control bypass.
+            fallback = requests.get(
+                feed["fallback_url"],
+                headers={"User-Agent": "Kaivor-News/FP017.1"},
+                timeout=FEED_FETCH_TIMEOUT_SECONDS,
+            )
+            if fallback.status_code == 200:
+                response = fallback
+                used_fallback = True
         if response.status_code != 200:
             finish("http_error", error=f"HTTP {response.status_code}")
             return []
@@ -454,6 +469,12 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
 
         raw_desc = entry.get("summary", entry.get("description", ""))
         title = _clean(entry.get("title") or "No Title")
+        if used_fallback:
+            # Google News titles carry a " - Publisher" suffix; the card
+            # already shows the source, so drop the duplicate.
+            suffix = f" - {feed.get('name')}"
+            if title.endswith(suffix):
+                title = title[: -len(suffix)]
         link = _clean(entry.get("link") or "#")
         combined_text = f"{title} {clean_html(raw_desc)}".lower()
         # Freebooksy lists free books; a crossed-out $ list price in

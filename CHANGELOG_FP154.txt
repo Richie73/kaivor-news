@@ -1,0 +1,23 @@
+FP154: restore SamMobile + Trusted Reviews via Google News RSS fallback
+(16 Dec 2026)
+
+Both publishers return HTTP 403 to Cloud Run's datacentre IPs (first seen
+15 Dec 2026 in FP144; rechecked 16 Dec, still 403 live, article_count 0).
+SamMobile's own feed answers 200 from ordinary connections; Trusted
+Reviews' Cloudflare front door 403s datacentre traffic generally. No
+access-control bypass attempted.
+
+Fix in news_freshness.py only:
+- SamMobile (Android) and Trusted Reviews (Android + Technology) feed
+  entries gain a fallback_url: Google News' public RSS search scoped to
+  the publisher's own domain (hl=en-GB, gl=GB), so stories and
+  attribution stay the publisher's and UK focus is kept.
+- _fetch_feed tries the direct feed first every refresh; only on a
+  non-200 does it fetch the fallback. If the direct feed recovers, it
+  is used again automatically.
+- Google News titles carry a " - Publisher" suffix; stripped for
+  fallback items since cards already show the source.
+- Dollar-deal filter, 72-hour window and dedupe unchanged (old
+  evergreen items in Google News results fall outside the window).
+
+Live verification: pending deploy (filled in after).
