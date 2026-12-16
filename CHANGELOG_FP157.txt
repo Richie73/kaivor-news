@@ -18,3 +18,10 @@ reader/chat markdown links.
   --text (lightened on dark themes, readable on Newspaper);
   .button/.nav-item keep class colours. Previously visited links
   fell back to browser purple.
+
+Live results (16 Dec 2026): commit a60817c verified as GitHub head;
+Cloud Build 88bbcd5f from that commit; Cloud Run revision
+kaivor-news-00031-6pf serving 100%. Homepage and /reading both 200;
+served HTML contains the FP157 global rule, Hub underline rule,
+green-soft .shopping-link, and Reading a:visited accent mix.
+Remaining var(--blue) uses are weather rain figures only.
