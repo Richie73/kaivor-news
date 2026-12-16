@@ -20,4 +20,9 @@ Fix in news_freshness.py only:
 - Dollar-deal filter, 72-hour window and dedupe unchanged (old
   evergreen items in Google News results fall outside the window).
 
-Live verification: pending deploy (filled in after).
+Live verification (16 Dec 2026, commit 2efbd7c, Cloud Run rev
+kaivor-news-00028-r4c): homepage 200; /api/publisher-feeds shows
+Android|SamMobile ok 15 articles, Android|Trusted Reviews ok 4,
+Technology|Trusted Reviews ok 4 (all http_error 403 / 0 before).
+Homepage HTML carries SamMobile and Trusted Reviews cards in the
+Android/Technology categories with current stories.
