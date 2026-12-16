@@ -40,4 +40,8 @@ FP150/FP149/FP148/FP147/FP144 = 54 passed. JS node --check clean
 (all inline scripts); local smoke /, /reading, /api/health 200
 with FP153 markers on the homepage.
 
-Live verification: pending deploy.
+Live verification: commit fd47c75, Cloud Run revision
+kaivor-news-00027-s6x serving 100% (--image only). Health,
+homepage and /reading 200; homepage carries FP153 markers
+(fp153-img-reveal safety net, revealCardImage, capture listener)
+and FP147 nav glyphs.
