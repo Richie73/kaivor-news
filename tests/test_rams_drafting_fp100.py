@@ -68,7 +68,7 @@ def function_body(html, name):
 # --- hazard library ---
 
 def test_hazard_library_shape():
-    assert len(HAZARDS) == 14
+    assert len(HAZARDS) == 16  # FP162 added electrical + COSHH
     for hazard in HAZARDS:
         assert hazard["id"] and hazard["name"] and hazard["who"]
         assert 1 <= hazard["severity"] <= 5
@@ -194,7 +194,7 @@ def test_rams_hazards_route_is_open():
     client = main.app.test_client()
     response = client.get("/api/rams/hazards")
     assert response.status_code == 200
-    assert len(response.get_json()["hazards"]) == 14
+    assert len(response.get_json()["hazards"]) == 16
 
 
 def test_rams_draft_route(authed_client):

@@ -37,6 +37,7 @@ from news_store import (
     load_receipts,
     load_saved_articles,
     load_secrets,
+    normalise_rams,
     remove_rams,
     remove_receipt,
     remove_saved_article,
@@ -76,6 +77,13 @@ from push_store import (
 )
 from prompts_store import prompts_store_or_none
 from cis_store import CATEGORIES as CIS_CATEGORIES, KINDS as CIS_KINDS, cis_store_or_none
+from hub_tools_store import (
+    PROJECT_STATUSES as WATCH_PROJECT_STATUSES,
+    WATCH_STATUSES,
+    hub_tools_store_or_none,
+    reading_progress_summary,
+)
+from source_manager import CATEGORIES as SOURCE_CATEGORIES, FeedCheckError, check_feed
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
 from core.ai.request import AIRequest
@@ -118,6 +126,16 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_chat",
     "api_cis_add",
     "api_cis_remove",
+    "api_custom_sources_add",
+    "api_custom_sources_check",
+    "api_custom_sources_remove",
+    "api_reading_progress_add",
+    "api_watch_part_add",
+    "api_watch_part_remove",
+    "api_watch_part_update",
+    "api_watch_project_add",
+    "api_watch_project_remove",
+    "api_watch_project_update",
     "api_finance_refresh",
     "api_memories_add",
     "api_memories_remove",
@@ -131,6 +149,7 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_push_unsubscribe",
     "api_refresh",
     "api_rams_draft",
+    "api_rams_manual_draft",
     "api_rams_remove",
     "api_rams_save",
     "api_rams_update",
@@ -219,10 +238,41 @@ REFRESH_ISOLATED_TIMEOUT_SECONDS = 240
 DEFAULT_RSS_SOURCES = {}
 
 
+_custom_sources_cache = {"at": 0.0, "value": None}
+
+
+def custom_sources_for_registry(force=False):
+    """FP162: Richie's custom sources for the feed registry.
+
+    Supabase (hub_tools_store) is the durable home; the old
+    file-based list is the fallback when no database is configured
+    (local/tests) and is merged in so nothing saved the old way is
+    lost. Cached 60s so homepage renders do not query per request.
+    """
+    now = time.time()
+    if not force and _custom_sources_cache["value"] is not None \
+            and now - _custom_sources_cache["at"] < 60:
+        return _custom_sources_cache["value"]
+    entries = []
+    store = hub_tools_store_or_none()
+    if store is not None:
+        try:
+            entries = store.list_custom_sources()
+        except Exception:
+            entries = []
+    seen = {(e.get("category"), e.get("url")) for e in entries}
+    for category, urls in (load_custom_sources() or {}).items():
+        for url in urls:
+            if (category, url) not in seen:
+                entries.append({"name": "", "url": url, "category": category})
+    _custom_sources_cache.update({"at": now, "value": entries})
+    return entries
+
+
 def build_rss_sources():
     """Compatibility view of the curated multi-source feed registry."""
     from news_freshness import build_feed_registry
-    return {category: [feed["url"] for feed in feeds] for category, feeds in build_feed_registry(load_custom_sources()).items()}
+    return {category: [feed["url"] for feed in feeds] for category, feeds in build_feed_registry(custom_sources_for_registry()).items()}
 
 
 def load_persisted_secrets() -> None:
@@ -1119,7 +1169,7 @@ def fetch_fresh_news():
 
     started = time.monotonic()
     print("REFRESH STAGE: RSS collection started", flush=True)
-    all_articles = fetch_multi_source_news(load_custom_sources())
+    all_articles = fetch_multi_source_news(custom_sources_for_registry())
     try:
         from news_freshness import get_feed_diagnostics
         diagnostics = get_feed_diagnostics()
@@ -1674,14 +1724,100 @@ def api_sources():
     return jsonify({"success": True, "sources": build_rss_sources()})
 
 
+# FP162 pack 1: source manager. Richie adds/removes his own news
+# sources in Settings; every feed is checked (SSRF-safe fetch in
+# source_manager) before it can be saved, stored durably in
+# Supabase, and merged into the refresh registry alongside the
+# curated defaults (which are not deletable here).
+@app.route("/api/custom-sources", methods=["GET"])
+def api_custom_sources():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    from news_freshness import DEFAULT_FEEDS
+    defaults = [{"name": f["name"], "url": f["url"], "category": cat}
+                for cat, feeds in DEFAULT_FEEDS.items() for f in feeds]
+    store = hub_tools_store_or_none()
+    custom = []
+    if store is not None:
+        try:
+            custom = store.list_custom_sources()
+        except Exception:
+            return jsonify({"success": False,
+                            "error": "Custom sources are unavailable right now."}), 503
+    return jsonify({"success": True, "custom": custom,
+                    "defaults": defaults,
+                    "categories": list(SOURCE_CATEGORIES)})
+
+
+@app.route("/api/custom-sources/check", methods=["POST"])
+def api_custom_sources_check():
+    url = str((request.json or {}).get("url") or "").strip()
+    if not url:
+        return jsonify({"success": False, "error": "Paste a feed address first."}), 400
+    try:
+        result = check_feed(url)
+    except FeedCheckError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    return jsonify({"success": True, **result})
+
+
+@app.route("/api/custom-sources", methods=["POST"])
+def api_custom_sources_add():
+    data = request.json or {}
+    name = str(data.get("name") or "").strip()[:120]
+    url = str(data.get("url") or "").strip()
+    category = str(data.get("category") or "").strip()
+    if not name or not url:
+        return jsonify({"success": False,
+                        "error": "Give the source a name and a feed address."}), 400
+    if category not in SOURCE_CATEGORIES:
+        return jsonify({"success": False,
+                        "error": "Choose one of the existing categories."}), 400
+    try:
+        checked = check_feed(url)
+    except FeedCheckError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    store = hub_tools_store_or_none()
+    if store is None:
+        return jsonify({"success": False,
+                        "error": "Source storage is not configured on this server."}), 503
+    try:
+        saved = store.add_custom_source(name, checked["final_url"], category)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Could not save that source right now."}), 503
+    custom_sources_for_registry(force=True)
+    _start_background_refresh("kaivor-source-added")
+    return jsonify({"success": True, "source": saved, "check": checked})
+
+
+@app.route("/api/custom-sources/<int:source_id>", methods=["DELETE"])
+def api_custom_sources_remove(source_id):
+    store = hub_tools_store_or_none()
+    if store is None:
+        return jsonify({"success": False,
+                        "error": "Source storage is not configured on this server."}), 503
+    try:
+        removed = store.delete_custom_source(source_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Could not remove that source right now."}), 503
+    if not removed:
+        return jsonify({"success": False, "error": "No custom source with that id."}), 404
+    custom_sources_for_registry(force=True)
+    return jsonify({"success": True})
+
+
 @app.route("/api/add_feed", methods=["POST"])
 def api_add_feed():
+    # Legacy route kept for compatibility: name was the category.
+    # New Settings UI uses /api/custom-sources above.
     data = request.json or {}
     name = str(data.get("name", "")).strip()
     url_input = str(data.get("url", "")).strip()
     if not name or not url_input:
         return jsonify({"success": False, "error": "Both source name/category and URL/publication are required."}), 400
-
     target_url = url_input
     if not url_input.lower().startswith(("http://", "https://")):
         found_url = find_rss_via_brave(url_input)
@@ -1689,14 +1825,27 @@ def api_add_feed():
             target_url = found_url
     if not target_url.lower().startswith(("http://", "https://")):
         return jsonify({"success": False, "error": "Could not resolve a valid HTTP/HTTPS feed URL."}), 400
-
-    custom = load_custom_sources()
-    custom.setdefault(name, [])
-    if target_url not in custom[name]:
-        custom[name].append(target_url)
-    save_custom_sources(custom)
-    refresh_news()
-    return jsonify({"success": True, "resolved_url": target_url})
+    category = name if name in SOURCE_CATEGORIES else "World"
+    try:
+        checked = check_feed(target_url)
+    except FeedCheckError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    store = hub_tools_store_or_none()
+    if store is not None:
+        try:
+            store.add_custom_source(checked.get("feed_title") or name,
+                                    checked["final_url"], category)
+        except Exception:
+            return jsonify({"success": False, "error": "Could not save that source right now."}), 503
+    else:
+        custom = load_custom_sources()
+        custom.setdefault(category, [])
+        if checked["final_url"] not in custom[category]:
+            custom[category].append(checked["final_url"])
+        save_custom_sources(custom)
+    custom_sources_for_registry(force=True)
+    _start_background_refresh("kaivor-source-added")
+    return jsonify({"success": True, "resolved_url": checked["final_url"]})
 
 
 @app.route("/api/set_key", methods=["POST"])
@@ -1790,8 +1939,30 @@ def api_receipt_remove(receipt_id):
 
 # FP100: RAMS drafting — the AI drafts from the task and the ticked
 # hazards; the user reviews and edits every line before saving.
-# Draft/save/update/delete are PIN-gated; listing and the hazard
-# library are open reads.
+# FP162: drafts persist in Supabase (hub_tools_store) so redeploys
+# no longer wipe them; the file store is only the no-database
+# fallback. Drafts are PIN-gated throughout (they name sites);
+# the hazard library stays an open read. A deterministic
+# manual draft from ticked hazards works without any AI key.
+_RAMS_EMERGENCY_DEFAULT = (
+    "In an emergency stop work, make the area safe and call 999. "
+    "Nearest A&E and site first aider to be confirmed at induction. "
+    "Report all incidents and near misses to the site manager."
+)
+
+
+def _rams_store():
+    return hub_tools_store_or_none()
+
+
+def _rams_list():
+    store = _rams_store()
+    if store is not None:
+        try:
+            return store.list_rams()
+        except Exception:
+            pass
+    return load_rams_list()
 @app.route("/api/rams/hazards", methods=["GET"])
 def api_rams_hazards():
     return jsonify({"success": True, "hazards": HAZARDS})
@@ -1799,7 +1970,10 @@ def api_rams_hazards():
 
 @app.route("/api/rams", methods=["GET"])
 def api_rams_list():
-    items = load_rams_list()
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    items = _rams_list()
     return jsonify({"success": True, "rams": items, "count": len(items)})
 
 
@@ -1817,6 +1991,53 @@ def api_rams_draft():
     draft["task"] = task.strip()
     draft["site"] = data.get("site") if isinstance(data.get("site"), str) else ""
     draft["plant"] = data.get("plant") if isinstance(data.get("plant"), str) else ""
+    draft.setdefault("emergency", _RAMS_EMERGENCY_DEFAULT)
+    return jsonify({"success": True, "draft": draft})
+
+
+@app.route("/api/rams/manual-draft", methods=["POST"])
+def api_rams_manual_draft():
+    """FP162: build a draft straight from the ticked hazards'
+    standard controls — no AI involved, every line editable."""
+    from rams_library import hazard_by_id
+    data = request.json or {}
+    task = data.get("task")
+    if not isinstance(task, str) or not task.strip():
+        return jsonify({"success": False, "error": "Describe the task first."}), 400
+    hazard_ids = data.get("hazard_ids") if isinstance(data.get("hazard_ids"), list) else []
+    risks = []
+    for hazard_id in hazard_ids[:20]:
+        hazard = hazard_by_id(str(hazard_id))
+        if not hazard:
+            continue
+        risks.append({
+            "hazard": hazard["name"], "who": hazard["who"],
+            "severity": hazard["severity"], "likelihood": hazard["likelihood"],
+            "residual_severity": hazard["severity"],
+            "residual_likelihood": max(1, hazard["likelihood"] - 1),
+            "controls": list(hazard["controls"]),
+        })
+    notes = data.get("notes") if isinstance(data.get("notes"), str) else ""
+    draft = {
+        "task": task.strip(),
+        "site": data.get("site") if isinstance(data.get("site"), str) else "",
+        "plant": data.get("plant") if isinstance(data.get("plant"), str) else "",
+        "date": data.get("date") if isinstance(data.get("date"), str) else "",
+        "end_date": data.get("end_date") if isinstance(data.get("end_date"), str) else "",
+        "notes": notes,
+        "emergency": _RAMS_EMERGENCY_DEFAULT,
+        "method_steps": [
+            "Brief all operatives on this RAMS before work starts.",
+            "Set up barriers, signage and pedestrian routes.",
+            "Check plant, tools and PPE before use.",
+            f"Carry out the task: {task.strip()}",
+            "Inspect the work and make good any defects.",
+            "Clear the work area and remove waste from site.",
+        ],
+        "risks": risks,
+        "ppe": ["Safety boots", "Hi-vis vest", "Hard hat",
+                "Gloves suitable for the task", "Eye protection"],
+    }
     return jsonify({"success": True, "draft": draft})
 
 
@@ -1826,13 +2047,32 @@ def api_rams_save():
     rams = data.get("rams")
     if not isinstance(rams, dict) or not isinstance(rams.get("task"), str) or not rams["task"].strip():
         return jsonify({"success": False, "error": "A task description is required."}), 400
-    saved = save_rams(rams)
+    store = _rams_store()
+    if store is not None:
+        try:
+            saved = store.save_rams(normalise_rams(rams))
+        except Exception:
+            return jsonify({"success": False,
+                            "error": "RAMS storage is unavailable right now."}), 503
+    else:
+        saved = save_rams(rams)
     return jsonify({"success": True, "rams": saved})
 
 
 @app.route("/api/rams/<rams_id>", methods=["GET"])
 def api_rams_get(rams_id):
-    item = get_rams(rams_id)
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store = _rams_store()
+    item = None
+    if store is not None:
+        try:
+            item = store.get_rams(rams_id)
+        except Exception:
+            item = None
+    if item is None:
+        item = get_rams(rams_id)
     if item is None:
         return jsonify({"success": False, "error": "RAMS not found."}), 404
     return jsonify({"success": True, "rams": item})
@@ -1844,7 +2084,16 @@ def api_rams_update(rams_id):
     rams = data.get("rams")
     if not isinstance(rams, dict) or not isinstance(rams.get("task"), str) or not rams["task"].strip():
         return jsonify({"success": False, "error": "A task description is required."}), 400
-    updated = update_rams(rams_id, rams)
+    store = _rams_store()
+    updated = None
+    if store is not None:
+        try:
+            updated = store.update_rams(rams_id, normalise_rams(rams))
+        except Exception:
+            return jsonify({"success": False,
+                            "error": "RAMS storage is unavailable right now."}), 503
+    if updated is None:
+        updated = update_rams(rams_id, rams)
     if updated is None:
         return jsonify({"success": False, "error": "RAMS not found."}), 404
     return jsonify({"success": True, "rams": updated})
@@ -1852,7 +2101,14 @@ def api_rams_update(rams_id):
 
 @app.route("/api/rams/<rams_id>", methods=["DELETE"])
 def api_rams_remove(rams_id):
-    removed = remove_rams(rams_id)
+    store = _rams_store()
+    removed = False
+    if store is not None:
+        try:
+            removed = store.delete_rams(rams_id)
+        except Exception:
+            removed = False
+    removed = remove_rams(rams_id) or removed
     return jsonify({"success": removed})
 
 
@@ -3243,6 +3499,205 @@ def api_cis_remove(entry_id):
     if not removed:
         return jsonify({"success": False, "error": "No entry with that id."}), 404
     return jsonify({"success": True})
+
+
+# FP162 pack 3: watch project tracker. Projects + parts with
+# wanted/ordered/fitted status, costs and genuine-part flags.
+# PIN-gated throughout; Supabase via hub_tools_store. No photos:
+# Kaivor has no safe upload/storage pattern yet, so none invented.
+def _watch_store_or_503():
+    store = hub_tools_store_or_none()
+    if store is None:
+        return None, (jsonify({"success": False,
+                                "error": "Watch tracker is not configured on this server."}), 503)
+    return store, None
+
+
+@app.route("/api/watch/projects", methods=["GET"])
+def api_watch_projects():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _watch_store_or_503()
+    if error:
+        return error
+    try:
+        return jsonify({"success": True, "projects": store.list_watch_projects(),
+                        "project_statuses": list(WATCH_PROJECT_STATUSES),
+                        "part_statuses": list(WATCH_STATUSES)})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Watch tracker storage is unavailable right now."}), 503
+
+
+@app.route("/api/watch/projects", methods=["POST"])
+def api_watch_project_add():
+    store, error = _watch_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    if not str(data.get("name") or "").strip():
+        return jsonify({"success": False, "error": "Give the project a name."}), 400
+    try:
+        return jsonify({"success": True, "project": store.add_watch_project(data)})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Watch tracker storage is unavailable right now."}), 503
+
+
+@app.route("/api/watch/projects/<int:project_id>", methods=["PUT"])
+def api_watch_project_update(project_id):
+    store, error = _watch_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    if not str(data.get("name") or "").strip():
+        return jsonify({"success": False, "error": "Give the project a name."}), 400
+    try:
+        updated = store.update_watch_project(project_id, data)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Watch tracker storage is unavailable right now."}), 503
+    if updated is None:
+        return jsonify({"success": False, "error": "No project with that id."}), 404
+    return jsonify({"success": True, "project": updated})
+
+
+@app.route("/api/watch/projects/<int:project_id>", methods=["DELETE"])
+def api_watch_project_remove(project_id):
+    store, error = _watch_store_or_503()
+    if error:
+        return error
+    try:
+        removed = store.delete_watch_project(project_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Watch tracker storage is unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False, "error": "No project with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/watch/projects/<int:project_id>/parts", methods=["POST"])
+def api_watch_part_add(project_id):
+    store, error = _watch_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    if not str(data.get("name") or "").strip():
+        return jsonify({"success": False, "error": "Name the part."}), 400
+    try:
+        part = store.add_watch_part(project_id, data)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Watch tracker storage is unavailable right now."}), 503
+    if part is None:
+        return jsonify({"success": False, "error": "No project with that id."}), 404
+    return jsonify({"success": True, "part": part})
+
+
+@app.route("/api/watch/parts/<int:part_id>", methods=["PUT"])
+def api_watch_part_update(part_id):
+    store, error = _watch_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    if not str(data.get("name") or "").strip():
+        return jsonify({"success": False, "error": "Name the part."}), 400
+    try:
+        updated = store.update_watch_part(part_id, data)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Watch tracker storage is unavailable right now."}), 503
+    if updated is None:
+        return jsonify({"success": False, "error": "No part with that id."}), 404
+    return jsonify({"success": True, "part": updated})
+
+
+@app.route("/api/watch/parts/<int:part_id>", methods=["DELETE"])
+def api_watch_part_remove(part_id):
+    store, error = _watch_store_or_503()
+    if error:
+        return error
+    try:
+        removed = store.delete_watch_part(part_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Watch tracker storage is unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False, "error": "No part with that id."}), 404
+    return jsonify({"success": True})
+
+
+# FP162 pack 5: reading progress. Richie logs his current page;
+# pace/finish estimates only from real dated entries (see
+# reading_progress_summary). Keyed by Hardcover book id so the
+# shelf sync never wipes it. PIN-gated; never cached by the SW.
+@app.route("/api/reading/progress", methods=["GET"])
+def api_reading_progress():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store = hub_tools_store_or_none()
+    if store is None:
+        return jsonify({"success": False,
+                        "error": "Reading progress is not configured on this server."}), 503
+    book_key = str(request.args.get("book_key") or "").strip()
+    try:
+        entries = store.list_reading_progress(book_key or None)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Reading progress storage is unavailable right now."}), 503
+    total_pages = None
+    try:
+        total_pages = int(request.args.get("total_pages") or 0) or None
+    except ValueError:
+        total_pages = None
+    if total_pages is None and entries:
+        total_pages = entries[-1].get("total_pages")
+    return jsonify({"success": True, "entries": entries,
+                    "summary": reading_progress_summary(entries, total_pages)})
+
+
+@app.route("/api/reading/progress", methods=["POST"])
+def api_reading_progress_add():
+    store = hub_tools_store_or_none()
+    if store is None:
+        return jsonify({"success": False,
+                        "error": "Reading progress is not configured on this server."}), 503
+    data = request.json or {}
+    book_key = str(data.get("book_key") or "").strip()[:120]
+    if not book_key:
+        return jsonify({"success": False, "error": "Which book is this for?"}), 400
+    try:
+        current_page = int(data.get("current_page"))
+    except (TypeError, ValueError):
+        return jsonify({"success": False,
+                        "error": "Enter your current page as a number."}), 400
+    if current_page < 0 or current_page > 100000:
+        return jsonify({"success": False, "error": "That page number looks wrong."}), 400
+    total_pages = data.get("total_pages")
+    try:
+        total_pages = int(total_pages) if total_pages else None
+    except (TypeError, ValueError):
+        total_pages = None
+    if total_pages is not None and not (0 < total_pages <= 100000):
+        total_pages = None
+    if total_pages is not None and current_page > total_pages:
+        return jsonify({"success": False,
+                        "error": "Current page is beyond the book's page count."}), 400
+    entry_date = _valid_due_date(data.get("entry_date")) or \
+        datetime.now(LONDON).date().isoformat()
+    try:
+        entry = store.add_reading_progress(
+            book_key, str(data.get("title") or "").strip()[:200],
+            total_pages, current_page, entry_date)
+        entries = store.list_reading_progress(book_key)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Reading progress storage is unavailable right now."}), 503
+    return jsonify({"success": True, "entry": entry,
+                    "summary": reading_progress_summary(entries, total_pages)})
 
 
 @app.route("/api/prompts", methods=["GET"])

@@ -149,6 +149,11 @@ animation-duration:.001s!important;animation-iteration-count:1!important;transit
 /* FP151: declutter — Reading header already one row; match the
    compact home header height. */
 header{padding:9px 16px}
+
+    .fp162-progress-bar{height:9px;border-radius:99px;overflow:hidden;background:rgba(127,127,127,.25);margin:7px 0 4px}
+    .fp162-progress-bar i{display:block;height:100%;background:#8fa98f;border-radius:99px}
+    .fp162-page-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+    .fp162-page-row input{width:110px}
 </style>
 </head>
 <body>
@@ -549,16 +554,61 @@ async function loadHardcover() {
           <div class="grow"><strong>${escapeHtml(book.title)}</strong>
           <div class="hint">${escapeHtml(book.author || 'Author not set')}${book.pages ? ` · ${Number(book.pages)} pages` : ''}</div>
           ${book.rating ? `<div class="stars" aria-label="Your rating ${escapeHtml(book.rating)} of 5">${escapeHtml(starsText(book.rating))}</div>` : ''}
-          ${shelf === 'currently_reading' ? `<div class="hint">${book.pages ? `${Number(book.pages)} pages total · pages left unknown — Hardcover does not sync progress.` : 'Page count unknown for this book.'}</div>` : ''}
+          ${shelf === 'currently_reading' ? `<div class="hint">${book.pages ? `${Number(book.pages)} pages total` : 'Page count unknown for this book.'}</div>
+          <div class="fp162-progress-slot" data-book-key="${escapeHtml(String(book.hardcover_book_id || book.id || book.title || ''))}" data-title="${escapeHtml(book.title)}" data-pages="${Number(book.pages || 0)}"><span class="hint">Loading page progress…</span></div>` : ''}
           ${shelf === 'want_to_read' ? `<div class="fp156-actions"><button type="button" class="watch-kindle" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author || '')}">Watch Kindle price</button></div>` : ''}
           </div></article>`).join('')}</div>`
         : '<div class="empty">Nothing on this shelf yet.</div>';
       return `<section><h3>${escapeHtml(label)} (${books.length})</h3>${body}</section>`;
     }).join('');
     bindKindleWatch($('hardcover-shelves'));
+    loadReadingProgressSlots();
   } catch(e) {
     $('hardcover-shelves').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`;
   }
+}
+
+// FP162 pack 5: manual page progress. Pace/finish only from real
+// dated entries; the server summary says so honestly otherwise.
+async function loadReadingProgressSlots() {
+  document.querySelectorAll('.fp162-progress-slot').forEach(async slot => {
+    const key = slot.dataset.bookKey, title = slot.dataset.title;
+    const pages = Number(slot.dataset.pages || 0);
+    const render = (sum) => {
+      const has = sum && sum.current_page !== null && sum.current_page !== undefined;
+      slot.innerHTML = `
+        ${has ? `<div class="hint">Page ${sum.current_page}${sum.total_pages ? ` of ${sum.total_pages}` : ''}${sum.percent !== null && sum.percent !== undefined ? ` · ${sum.percent}%` : ''}${sum.pages_left !== null && sum.pages_left !== undefined ? ` · ${sum.pages_left} pages left` : ''}</div>
+        ${sum.percent !== null && sum.percent !== undefined ? `<div class="fp162-progress-bar"><i style="width:${Math.max(0, Math.min(100, sum.percent))}%"></i></div>` : ''}
+        <div class="hint">${sum.pace_pages_per_day ? `About ${sum.pace_pages_per_day} pages a day${sum.finish_date ? ` — finish around ${escapeHtml(sum.finish_date)}` : ''}` : escapeHtml(sum.note || '')}</div>`
+        : '<div class="hint">No page logged yet.</div>'}
+        <div class="fp162-page-row">
+          <input type="number" min="0" ${pages ? `max="${pages}"` : ''} placeholder="Current page" aria-label="Current page">
+          <button type="button">Log page</button>
+          <span class="hint" role="status"></span>
+        </div>`;
+      const input = slot.querySelector('input');
+      const button = slot.querySelector('button');
+      const status = slot.querySelector('[role="status"]');
+      button.addEventListener('click', async () => {
+        const page = Number(input.value);
+        if (!Number.isInteger(page) || page < 0) { status.textContent = 'Enter your current page.'; return; }
+        setBusy(button, true, 'Saving…');
+        try {
+          const data = await api('/api/reading/progress', {method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({book_key:key, title, total_pages: pages || null, current_page: page})});
+          render(data.summary);
+        } catch(e) { setBusy(button, false); status.textContent = e.message; }
+      });
+    };
+    try {
+      const data = await api('/api/reading/progress?book_key=' + encodeURIComponent(key) +
+        '&total_pages=' + encodeURIComponent(pages || ''));
+      render(data.summary);
+    } catch(e) {
+      slot.innerHTML = `<span class="hint">${escapeHtml(e.message)}</span>`;
+    }
+  });
 }
 // FP156 Kindle price watch: adds the book to the existing price
 // tracker (Hub shopping watchlist). Amazon blocks server price

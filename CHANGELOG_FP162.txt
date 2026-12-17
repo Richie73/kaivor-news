@@ -1,0 +1,69 @@
+FP162: source manager, RAMS generator, watch tracker, reading
+progress, continuous markets ticker (17 Dec 2026)
+
+Richie, 21:17: "Add all but No.4, also can you make the market
+data scroll continuously" — packs 1, 2, 3 and 5 from the 21:16
+list. Pack 4 (Ren travel) not built; brief-archive PIN-gating
+not in this release.
+
+Pack 1 — Source manager (Settings):
+- Add/remove custom news sources: name, feed address, existing
+  category. "Check feed" validates before saving (story count +
+  latest headline); saving re-checks. Defaults listed, not
+  deletable. Custom sources merge into every refresh with
+  Richie's chosen name on cards.
+- SSRF-safe checker (source_manager.py): http/https only, no
+  credentials, default ports only, every DNS answer must be a
+  public IP, connects to the validated IP (TLS SNI/cert for the
+  hostname), redirects re-validated, 8s timeout, 2MB cap.
+- Stored in Supabase public.custom_news_sources (RLS, no
+  policies); old file list merged as fallback.
+
+Pack 2 — RAMS generator:
+- Existing FP100 drafter upgraded: start/end dates, emergency
+  arrangements, notes, copy-as-text export alongside print/PDF,
+  draft labelling throughout.
+- "Build from ticked hazards" deterministic draft (no AI key
+  needed) from the hazard library; electrical + COSHH hazards
+  added (16 total).
+- Drafts persist in Supabase public.rams_drafts so redeploys no
+  longer wipe them (file store = no-database fallback only).
+  List/open now PIN-gated like save/delete.
+
+Pack 3 — Watch project tracker:
+- Hub card + view: projects (name, base watch, movement,
+  status, notes), parts (wanted/ordered/fitted, cost, supplier,
+  genuine flag), per-project total. PIN-gated CRUD, Supabase
+  public.watch_projects / watch_parts (RLS, cascade delete).
+- No photos (no safe upload pattern yet) and no seeded fake
+  projects — starts empty for Richie.
+
+Pack 5 — Reading progress:
+- Log current page for the Currently Reading book in the
+  Reading tab; progress bar, percent, pages left on Reading tab
+  and Hub tile. Pace + finish estimate only from >=2 dated
+  entries spanning >=1 day with page movement; otherwise an
+  honest "log again tomorrow" note. Keyed by Hardcover book id
+  (public.reading_progress), so shelf sync never wipes it.
+  Starts empty — no invented progress.
+
+Markets continuous scroll:
+- FP161 strip is now a seamless looping ticker (duplicated
+  group, 42s linear, edge fade), pauses on touch/hover/focus,
+  drag does not trigger tap-to-open, Updated/stale label stays
+  outside the track. Reduced-motion (OS + Kaivor setting) =
+  static scrollable row, duplicate hidden. 5-minute poll
+  updates both copies without restarting the animation.
+
+Service worker cache fp161-v1 -> fp162-v1; personal APIs remain
+network-only. Bottom-nav glyphs, snow Hub-only, PIN patterns
+unchanged. No new stacked home chrome (Hub card + Settings).
+
+Tests: new test_fp162_packs + test_source_manager_fp162 +
+test_hub_tools_store_fp162, relevant existing suites updated
+(hazard count 16, SW version): 181 passed in the combined run.
+JS syntax-checked (node --check, Jinja neutralised); Flask test
+client homepage 200 with ticker/watch/source markers. No
+headless browser on the VM — no screenshot render check.
+
+Live verification: (filled in after deploy)

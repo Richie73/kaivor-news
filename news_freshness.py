@@ -382,21 +382,34 @@ def source_name_from_url(url: str, fallback: str) -> str:
         return fallback
 
 
-def build_feed_registry(custom_sources: dict[str, list[str]] | None = None) -> dict[str, list[dict[str, str]]]:
-    """Return curated defaults plus user-configured feeds, without duplicates."""
+def build_feed_registry(custom_sources=None) -> dict[str, list[dict[str, str]]]:
+    """Return curated defaults plus user-configured feeds, without duplicates.
+
+    FP162: custom_sources may be the legacy {category: [urls]} dict
+    or a list of {name, url, category} dicts from the source
+    manager, so Richie's chosen source name shows on cards.
+    """
     registry = {category: [dict(feed) for feed in feeds] for category, feeds in DEFAULT_FEEDS.items()}
-    for category, urls in (custom_sources or {}).items():
+    entries = []
+    if isinstance(custom_sources, dict):
+        for category, urls in custom_sources.items():
+            for url in urls or []:
+                entries.append({"name": "", "url": url, "category": category})
+    elif isinstance(custom_sources, (list, tuple)):
+        entries = [e for e in custom_sources if isinstance(e, dict)]
+    for entry in entries:
+        category = _clean(entry.get("category")) or "World"
+        clean_url = _clean(entry.get("url"))
+        if not clean_url:
+            continue
         registry.setdefault(category, [])
-        known = {feed["url"] for feed in registry[category]}
-        for url in urls:
-            clean_url = _clean(url)
-            if clean_url and clean_url not in known:
-                registry[category].append({
-                    "name": source_name_from_url(clean_url, category),
-                    "url": clean_url,
-                    "tier": "custom",
-                })
-                known.add(clean_url)
+        if clean_url in {feed["url"] for feed in registry[category]}:
+            continue
+        registry[category].append({
+            "name": _clean(entry.get("name")) or source_name_from_url(clean_url, category),
+            "url": clean_url,
+            "tier": "custom",
+        })
     return registry
 
 

@@ -375,10 +375,18 @@ def _normalise_rams(rams: dict[str, Any]) -> dict[str, Any]:
         "prepared_by": _rams_text(rams.get("prepared_by")) or "Richard Gallagher",
         "company": _rams_text(rams.get("company")) or "Gallagher Construction Services",
         "plant": _rams_text(rams.get("plant")),
+        "end_date": _rams_text(rams.get("end_date")),
+        "emergency": _rams_text(rams.get("emergency"))[:2000],
+        "notes": _rams_text(rams.get("notes"))[:2000],
         "method_steps": _rams_lines(rams.get("method_steps"), 30),
         "risks": risks[:20],
         "ppe": _rams_lines(rams.get("ppe"), 12),
     }
+
+
+# FP162: public name so main.py can normalise before storing in
+# Supabase (file store below remains the no-database fallback).
+normalise_rams = _normalise_rams
 
 
 def save_rams(rams: dict[str, Any]) -> dict[str, Any]:

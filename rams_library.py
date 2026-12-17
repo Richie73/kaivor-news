@@ -202,6 +202,37 @@ HAZARDS = [
             "Reassess ground conditions after rain.",
         ],
     },
+    {
+        # FP162: added for the RAMS generator pack.
+        "id": "electrical",
+        "name": "Electrical work and buried cables",
+        "who": "Operatives, plant operators",
+        "severity": 5,
+        "likelihood": 2,
+        "controls": [
+            "Service drawings checked and cables located before digging.",
+            "Hand-dig near known cables; no mechanical excavation within the safe distance.",
+            "Only competent persons work on electrical equipment.",
+            "Isolate and lock off before work; prove dead before touching.",
+            "110V or battery tools used on site where practicable.",
+            "Cables and leads inspected; damaged equipment removed from use.",
+        ],
+    },
+    {
+        "id": "coshh",
+        "name": "Hazardous substances (COSHH)",
+        "who": "Operatives, nearby workers",
+        "severity": 4,
+        "likelihood": 3,
+        "controls": [
+            "Safety data sheets available for substances used.",
+            "Use the least hazardous product that does the job.",
+            "Ventilation and extraction where fumes or dust are produced.",
+            "Gloves, eye protection and masks as the data sheet states.",
+            "Substances stored labelled, upright and away from drains.",
+            "Spill kit available; spills reported to the site manager.",
+        ],
+    },
 ]
 
 

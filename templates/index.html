@@ -1714,9 +1714,33 @@
             border-radius:999px; background:var(--surface-2);
             font-size:12.5px; line-height:1.25; cursor:pointer;
             -webkit-tap-highlight-color:transparent; }
-        #fp161-markets-track { display:flex; gap:14px; flex:1; min-width:0;
-            overflow-x:auto; white-space:nowrap; scrollbar-width:none; }
-        #fp161-markets-track::-webkit-scrollbar { display:none; }
+        /* FP162: continuous ticker — duplicated group, seamless
+           -50% loop, pauses on touch/hover/focus. Updated label
+           stays outside the scrolling track. */
+        #fp161-markets-viewport { flex:1; min-width:0; overflow:hidden;
+            -webkit-mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent);
+            mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent); }
+        #fp161-markets-track { display:flex; width:max-content; white-space:nowrap;
+            animation:fp162-ticker-scroll 42s linear infinite; will-change:transform; }
+        .fp161-markets-group { display:flex; gap:14px; padding-right:14px; }
+        @keyframes fp162-ticker-scroll {
+            from { transform:translateX(0); }
+            to { transform:translateX(-50%); } }
+        #fp161-markets-strip:hover #fp161-markets-track,
+        #fp161-markets-strip:focus-within #fp161-markets-track,
+        #fp161-markets-strip:active #fp161-markets-track,
+        #fp161-markets-strip.fp162-paused #fp161-markets-track {
+            animation-play-state:paused; }
+        @media (prefers-reduced-motion: reduce) {
+            #fp161-markets-track { animation:none; }
+            #fp161-markets-viewport { overflow-x:auto; scrollbar-width:none;
+                -webkit-mask-image:none; mask-image:none; }
+            #fp161-markets-viewport::-webkit-scrollbar { display:none; }
+            .fp161-markets-group[aria-hidden="true"] { display:none; } }
+        html[data-reduce-motion="1"] #fp161-markets-track { animation:none !important; }
+        html[data-reduce-motion="1"] #fp161-markets-viewport { overflow-x:auto;
+            scrollbar-width:none; -webkit-mask-image:none; mask-image:none; }
+        html[data-reduce-motion="1"] .fp161-markets-group[aria-hidden="true"] { display:none; }
         .fp161-mkt { color:var(--muted); }
         .fp161-mkt b { color:var(--text-bright); font-weight:700; }
         .fp161-up { color:var(--brand); font-weight:700; }
@@ -1725,6 +1749,18 @@
             font-size:11px; white-space:nowrap; }
         #fp161-markets-updated.fp161-stale { color:var(--amber, #e8b04b);
             font-weight:700; }
+        /* FP162: source manager, watch tracker, reading progress. */
+        .fp162-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+            padding:7px 0; border-bottom:1px solid var(--border); }
+        .fp162-row .grow { flex:1; min-width:140px; }
+        .fp162-muted { color:var(--muted); font-size:var(--text-sm); }
+        .fp162-progress { height:9px; border-radius:99px; overflow:hidden;
+            background:var(--surface-3); margin:7px 0 4px; }
+        .fp162-progress i { display:block; height:100%; background:var(--brand);
+            border-radius:99px; }
+        .fp162-grid { display:flex; gap:8px; flex-wrap:wrap; }
+        .fp162-grid > * { flex:1; min-width:130px; }
+        .fp162-status { font-size:var(--text-sm); margin-top:6px; min-height:18px; }
     </style>
 </head>
 <body>
@@ -1776,7 +1812,9 @@
          title="Tap to open the full markets view"
          onclick="showMarkets()"
          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showMarkets();}">
+        <div id="fp161-markets-viewport">
         <div id="fp161-markets-track">
+          <div class="fp161-markets-group">
             <span class="fp161-mkt">Gold <b data-fp161-key="Gold">{{ market.Gold or market.gold or '…' }}</b></span>
             <span class="fp161-mkt">Bitcoin <b data-fp161-key="Bitcoin">{{ market.Bitcoin or market.bitcoin or '…' }}</b></span>
             <span class="fp161-mkt">S&amp;P 500 <b data-fp161-key="SP500">{{ market.SP500 or '…' }}</b></span>
@@ -1784,6 +1822,17 @@
             <span class="fp161-mkt">£→$ <b data-fp161-key="GBP_USD">{{ market.GBP_USD or '…' }}</b></span>
             <span class="fp161-mkt">£→€ <b data-fp161-key="GBP_EUR">{{ market.GBP_EUR or '…' }}</b></span>
             <span class="fp161-mkt">€→$ <b data-fp161-key="EUR_USD">{{ market.EUR_USD or '…' }}</b></span>
+          </div>
+          <div class="fp161-markets-group" aria-hidden="true">
+            <span class="fp161-mkt">Gold <b data-fp161-key="Gold">{{ market.Gold or market.gold or '…' }}</b></span>
+            <span class="fp161-mkt">Bitcoin <b data-fp161-key="Bitcoin">{{ market.Bitcoin or market.bitcoin or '…' }}</b></span>
+            <span class="fp161-mkt">S&amp;P 500 <b data-fp161-key="SP500">{{ market.SP500 or '…' }}</b></span>
+            <span class="fp161-mkt">Brent <b data-fp161-key="Brent_Oil">{{ market.Brent_Oil or '…' }}</b></span>
+            <span class="fp161-mkt">£→$ <b data-fp161-key="GBP_USD">{{ market.GBP_USD or '…' }}</b></span>
+            <span class="fp161-mkt">£→€ <b data-fp161-key="GBP_EUR">{{ market.GBP_EUR or '…' }}</b></span>
+            <span class="fp161-mkt">€→$ <b data-fp161-key="EUR_USD">{{ market.EUR_USD or '…' }}</b></span>
+          </div>
+        </div>
         </div>
         <span id="fp161-markets-updated">auto-updates</span>
     </div>
@@ -2001,6 +2050,10 @@
         <div class="card">
             <h3>🧾 CIS Tracker</h3>
             <div id="hub-cis" class="hub-list">Loading CIS tracker…</div>
+        </div>
+        <div class="card">
+            <h3>⌚ Watch Projects</h3>
+            <div id="hub-watch" class="hub-list">Loading watch projects…</div>
         </div>
         <div class="card">
             <h3>🚗 Travel</h3>
@@ -3513,9 +3566,10 @@ function showSettings(element){
     document.getElementById('section-title').textContent = 'Settings';
     document.getElementById('status').textContent = 'News sources, API keys and your relevance profile.';
     const container=document.getElementById('articles-container');
-    container.innerHTML=`<div class="card" data-category="Settings"><h3>🎨 Appearance</h3><p class="evidence-note">Accent colour for the whole app. Sage is the standard; LFC red is there for matchdays. The header glow also shifts with the time of day and the weather.</p><div id="settings-appearance"></div></div><div class="card" data-category="Settings"><h3>📰 News sources</h3><p class="evidence-note">Add a feed of your own, or check the ones Kaivor already follows.</p><div class="settings-label">Custom RSS source</div><input type="text" id="feed-name" class="manager-input" placeholder="Feed Name / Category (e.g. World, Tech)"><input type="text" id="feed-url" class="manager-input" placeholder="RSS URL or publication name (e.g. The Athletic)..."><button onclick="addCustomFeed()">Add Source</button><details class="settings-feeds"><summary id="settings-feeds-summary">Your feeds — loading…</summary><div id="settings-feeds-list" class="settings-list"></div></details><h3>🔑 API keys</h3><div class="api-key-row"><input type="password" id="openrouter-key-input" class="manager-input" placeholder="OpenRouter API Key..."><button onclick="saveApiKey('openrouter')" class="btn-save">Save OpenRouter Key</button></div><div class="api-key-row"><input type="password" id="openai-key-input" class="manager-input" placeholder="OpenAI API Key..."><button onclick="saveApiKey('openai')" class="btn-save">Save OpenAI Key</button></div><div class="api-key-row"><input type="password" id="guardian-key-input" class="manager-input" placeholder="Guardian API Key..."><button onclick="saveApiKey('guardian')" class="btn-save">Save Guardian Key</button></div><div class="api-key-row"><input type="password" id="brave-key-input" class="manager-input" placeholder="Brave Search API Key..."><button onclick="saveApiKey('brave')" class="btn-save">Save Brave Key</button></div><div class="api-key-row"><input type="password" id="newsdata-key-input" class="manager-input" placeholder="NewsData.io API Key..."><button onclick="saveApiKey('newsdata')" class="btn-save">Save NewsData.io Key</button></div><div style="font-size:var(--text-sm);color:#9ca3af;margin-top:6px;">Saving keys and sources needs the app unlocked — unlock via the 📚 Reading tab (same PIN).</div></div><div class="card" data-category="Settings"><h3>🎯 Personal relevance</h3><p class="evidence-note">Choose how strongly each news category matters to you. Add keywords that should increase relevance.</p><div id="settings-relevance">Loading your relevance profile…</div></div><div class="card" data-category="Settings"><h3>ℹ️ About Kaivor</h3><div id="settings-about">Loading…</div></div>`;
+    container.innerHTML=`<div class="card" data-category="Settings"><h3>🎨 Appearance</h3><p class="evidence-note">Accent colour for the whole app. Sage is the standard; LFC red is there for matchdays. The header glow also shifts with the time of day and the weather.</p><div id="settings-appearance"></div></div><div class="card" data-category="Settings"><h3>📰 News sources</h3><p class="evidence-note">Add a feed of your own, or check the ones Kaivor already follows.</p><div class="settings-label">Add your own source</div><input type="text" id="feed-name" class="manager-input" placeholder="Source name (e.g. The Moscow Times)"><input type="url" id="feed-url" class="manager-input" placeholder="Feed address (https://…/rss)"><select id="feed-category" class="manager-input"><option>World</option><option>Technology</option><option>Android</option><option>Deals</option><option>Culture</option><option>Business</option><option>Science</option><option>UK</option><option>Sport</option></select><div class="fp162-grid"><button type="button" onclick="checkCustomFeed()">Check feed</button><button type="button" onclick="addCustomFeed()">Add source</button></div><div id="feed-check-status" class="fp162-status" role="status"></div><div class="settings-label" style="margin-top:12px;">Your custom sources</div><div id="custom-sources-list" class="settings-list">Loading…</div><details class="settings-feeds"><summary id="settings-feeds-summary">Your feeds — loading…</summary><div id="settings-feeds-list" class="settings-list"></div></details><h3>🔑 API keys</h3><div class="api-key-row"><input type="password" id="openrouter-key-input" class="manager-input" placeholder="OpenRouter API Key..."><button onclick="saveApiKey('openrouter')" class="btn-save">Save OpenRouter Key</button></div><div class="api-key-row"><input type="password" id="openai-key-input" class="manager-input" placeholder="OpenAI API Key..."><button onclick="saveApiKey('openai')" class="btn-save">Save OpenAI Key</button></div><div class="api-key-row"><input type="password" id="guardian-key-input" class="manager-input" placeholder="Guardian API Key..."><button onclick="saveApiKey('guardian')" class="btn-save">Save Guardian Key</button></div><div class="api-key-row"><input type="password" id="brave-key-input" class="manager-input" placeholder="Brave Search API Key..."><button onclick="saveApiKey('brave')" class="btn-save">Save Brave Key</button></div><div class="api-key-row"><input type="password" id="newsdata-key-input" class="manager-input" placeholder="NewsData.io API Key..."><button onclick="saveApiKey('newsdata')" class="btn-save">Save NewsData.io Key</button></div><div style="font-size:var(--text-sm);color:#9ca3af;margin-top:6px;">Saving keys and sources needs the app unlocked — unlock via the 📚 Reading tab (same PIN).</div></div><div class="card" data-category="Settings"><h3>🎯 Personal relevance</h3><p class="evidence-note">Choose how strongly each news category matters to you. Add keywords that should increase relevance.</p><div id="settings-relevance">Loading your relevance profile…</div></div><div class="card" data-category="Settings"><h3>ℹ️ About Kaivor</h3><div id="settings-about">Loading…</div></div>`;
     renderAccentPicker();
     loadSettingsFeeds();
+    loadCustomSources();
     loadSettingsRelevance();
     loadSettingsAbout();
 }
@@ -3573,14 +3627,56 @@ async function saveRelevanceProfile(){
     else alert(data.error||'Failed to save relevance profile.');
 }
 
+async function checkCustomFeed() {
+    const url=document.getElementById('feed-url').value.trim();
+    const status=document.getElementById('feed-check-status');
+    if(!url){status.textContent='Paste a feed address first.';return null;}
+    status.textContent='Checking that feed…';
+    try{
+        const res=await fetch('/api/custom-sources/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+        const data=await res.json();
+        if(!data.success){status.textContent=data.error||'That feed did not check out.';return null;}
+        status.textContent='✓ Works — '+data.item_count+' stories. Latest: '+(data.sample_headline||'');
+        const nameInput=document.getElementById('feed-name');
+        if(!nameInput.value.trim() && data.feed_title) nameInput.value=data.feed_title;
+        return data;
+    }catch(e){status.textContent='Could not check that feed — unlock via Reading (same PIN) and try again.';return null;}
+}
 async function addCustomFeed() {
     const name=document.getElementById('feed-name').value.trim();
     const url=document.getElementById('feed-url').value.trim();
-    if(!name||!url){alert('Please provide both feed name and URL/publication.');return;}
-    const res=await fetch('/api/add_feed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,url})});
+    const category=document.getElementById('feed-category').value;
+    const status=document.getElementById('feed-check-status');
+    if(!name||!url){status.textContent='Give the source a name and a feed address.';return;}
+    status.textContent='Checking and saving…';
+    try{
+        const res=await fetch('/api/custom-sources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,url,category})});
+        const data=await res.json();
+        if(!data.success){status.textContent=data.error||'Failed to add source.';return;}
+        status.textContent='✓ Added to '+category+' — stories will appear after the next refresh.';
+        document.getElementById('feed-name').value='';
+        document.getElementById('feed-url').value='';
+        loadCustomSources(); loadSettingsFeeds();
+    }catch(e){status.textContent='Could not save — unlock via Reading (same PIN) and try again.';}
+}
+async function loadCustomSources() {
+    const list=document.getElementById('custom-sources-list');
+    if(!list) return;
+    try{
+        const res=await fetch('/api/custom-sources',{cache:'no-store'});
+        const data=await res.json();
+        if(!data.success){list.textContent='Unlock via Reading (same PIN) to manage your sources.';return;}
+        const custom=data.custom||[];
+        list.innerHTML=custom.length?custom.map(src=>'<div class="fp162-row"><span class="grow"><strong>'+escapeHtml(src.name)+'</strong> <span class="fp162-muted">'+escapeHtml(src.category)+'</span><br><span class="fp162-muted">'+escapeHtml(src.url)+'</span></span><button type="button" onclick="deleteCustomSource('+Number(src.id)+')">Remove</button></div>').join('')
+            :'<div class="fp162-muted">None yet — built-in sources below stay as they are.</div>';
+    }catch(e){list.textContent='Could not load your sources.';}
+}
+async function deleteCustomSource(id) {
+    if(!window.confirm('Remove this custom source?')) return;
+    const res=await fetch('/api/custom-sources/'+id,{method:'DELETE'});
     const data=await res.json();
-    if(data.success){alert('Source saved. Kaivor will use it on future refreshes.');location.reload();}
-    else alert(data.error || 'Failed to add source.');
+    if(data.success){loadCustomSources();loadSettingsFeeds();}
+    else alert(data.error||'Could not remove that source.');
 }
 
 async function saveApiKey(type) {
@@ -3714,20 +3810,23 @@ function renderFp161MarketsStrip(ticker, ageSeconds, lastUpdated) {
     const strip = document.getElementById('fp161-markets-strip');
     if (!strip) return;
     let shown = 0;
+    const arrows = {};
+    Object.keys(ticker || {}).forEach(key => {
+        const value = ticker[key];
+        const previous = fp161PreviousValues[key];
+        arrows[key] = (Number.isFinite(previous) && Number.isFinite(value)
+            && value !== previous)
+            ? (value > previous ? ' <span class="fp161-up">▲</span>'
+                                : ' <span class="fp161-down">▼</span>')
+            : '';
+        if (Number.isFinite(value)) fp161PreviousValues[key] = value;
+    });
     strip.querySelectorAll('[data-fp161-key]').forEach(el => {
         const key = el.dataset.fp161Key;
         const value = ticker ? ticker[key] : undefined;
         if (typeof value !== 'number' || !Number.isFinite(value)) return;
         shown += 1;
-        const previous = fp161PreviousValues[key];
-        let arrow = '';
-        if (Number.isFinite(previous) && value !== previous) {
-            arrow = value > previous
-                ? ' <span class="fp161-up">▲</span>'
-                : ' <span class="fp161-down">▼</span>';
-        }
-        el.innerHTML = escapeHtml(formatMarketPrice(key, value)) + arrow;
-        fp161PreviousValues[key] = value;
+        el.innerHTML = escapeHtml(formatMarketPrice(key, value)) + (arrows[key] || '');
     });
     const updated = document.getElementById('fp161-markets-updated');
     if (updated) {
@@ -5051,6 +5150,7 @@ function renderMorningHub() {
     loadMorningHubShopping();
     loadMorningHubParcels();
     loadMorningHubRams();
+    loadMorningHubWatch();
     loadMorningHubReceipts();
     loadMorningHubTodoist();
     loadMorningHubTravel();
@@ -5561,11 +5661,11 @@ async function loadMorningHubRams() {
     try {
         const response = await fetch('/api/rams', {cache: 'no-store'});
         const result = await response.json();
-        if (!result.success) { el.textContent = result.error || 'RAMS unavailable.'; return; }
+        if (!result.success) { el.innerHTML = 'Unlock via Reading to see saved RAMS. <a href="#" onclick="showRams(); return false;">Open RAMS →</a>'; return; }
         const items = (result.rams || []).slice(0, 3);
         el.innerHTML = items.length
             ? items.map(r => '<div class="hub-market"><span>' + escapeHtml(r.task || 'Untitled RAMS') + (r.site ? ' · ' + escapeHtml(r.site) : '') + (r.date ? ' · ' + escapeHtml(r.date) : '') + '</span></div>').join('') + '<div class="hub-market"><a href="#" onclick="showRams(); return false;">Open RAMS →</a></div>'
-            : 'No RAMS saved yet — tap Draft a RAMS in Saved.';
+            : 'No RAMS saved yet. <a href="#" onclick="showRams(); return false;">Draft one →</a>';
     } catch (error) {
         el.textContent = 'RAMS unavailable — check your connection and try again.';
     }
@@ -6179,6 +6279,175 @@ function downloadReceiptsCsv() {
 }
 // FP102 RECEIPTS: END
 
+// FP162 pack 3: watch project tracker. Projects and parts with
+// wanted/ordered/fitted status, costs and genuine flags. No
+// photos — Kaivor has no safe upload pattern yet.
+let fp162WatchProjects = [];
+async function loadMorningHubWatch() {
+    const el = document.getElementById('hub-watch');
+    if (!el) return;
+    try {
+        const res = await fetch('/api/watch/projects', {cache:'no-store'});
+        const data = await res.json();
+        if (!data.success) {
+            el.innerHTML = '<div class="hub-market"><a href="#" onclick="showWatchProjects(); return false;">Open watch projects →</a></div>';
+            return;
+        }
+        const projects = data.projects || [];
+        el.innerHTML = (projects.length
+            ? projects.slice(0, 3).map(p => '<div class="hub-market"><span>' +
+                escapeHtml(p.name) + ' · ' + escapeHtml(p.status) + '</span><strong>£' +
+                Number(p.total_cost || 0).toFixed(2) + '</strong></div>').join('')
+            : '<div class="hub-market"><span>No projects yet.</span></div>') +
+            '<div class="hub-market"><a href="#" onclick="showWatchProjects(); return false;">Open watch projects →</a></div>';
+    } catch (e) {
+        el.innerHTML = '<div class="hub-market"><a href="#" onclick="showWatchProjects(); return false;">Open watch projects →</a></div>';
+    }
+}
+function showWatchProjects() {
+    hideWeatherView(); hideMarketsView(); hideMorningHubView();
+    cacheNewsContainer();
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+    scrollKaivorToTop();
+    document.getElementById('section-title').textContent = 'Watch Projects';
+    document.getElementById('status').textContent = 'Builds, parts and what they cost.';
+    document.getElementById('articles-container').innerHTML = `
+        <div class="card" data-category="Watch">
+            <h3>⌚ New project</h3>
+            <div class="settings-label">Project name</div>
+            <input id="watch-name" class="manager-input" type="text" placeholder="e.g. Seiko SKX007 mod">
+            <div class="fp162-grid">
+                <div><div class="settings-label">Base watch</div>
+                <input id="watch-base" class="manager-input" type="text" placeholder="e.g. SKX007"></div>
+                <div><div class="settings-label">Movement</div>
+                <input id="watch-movement" class="manager-input" type="text" placeholder="e.g. NH36"></div>
+            </div>
+            <div class="settings-label">Status</div>
+            <select id="watch-status" class="manager-input">
+                <option>planning</option><option>in progress</option>
+                <option>done</option><option>paused</option>
+            </select>
+            <div class="settings-label">Notes</div>
+            <textarea id="watch-notes" class="manager-input" rows="2"></textarea>
+            <button type="button" onclick="addWatchProject()">Add project</button>
+            <div id="watch-status-line" class="fp162-status" role="status"></div>
+        </div>
+        <div id="watch-projects-list"></div>`;
+    loadWatchProjects();
+}
+async function loadWatchProjects() {
+    const list = document.getElementById('watch-projects-list');
+    if (!list) return;
+    try {
+        const res = await fetch('/api/watch/projects', {cache:'no-store'});
+        const data = await res.json();
+        if (!data.success) {
+            list.innerHTML = '<div class="card"><p class="evidence-note">Unlock via the 📚 Reading tab (same PIN) to see your watch projects.</p></div>';
+            return;
+        }
+        fp162WatchProjects = data.projects || [];
+        list.innerHTML = fp162WatchProjects.length
+            ? fp162WatchProjects.map(watchProjectHtml).join('')
+            : '<div class="card"><p class="evidence-note">No projects yet — add your first build above. Parts, costs and genuine-part notes live here once you do.</p></div>';
+    } catch (e) {
+        list.innerHTML = '<div class="card"><p class="evidence-note">Could not load watch projects.</p></div>';
+    }
+}
+function watchProjectHtml(p) {
+    const parts = (p.parts || []).map(part => `
+        <div class="fp162-row">
+            <span class="grow"><strong>${escapeHtml(part.name)}</strong>
+            ${part.genuine ? ' · genuine' : ''}
+            <br><span class="fp162-muted">${escapeHtml(part.status)}${part.supplier ? ' · ' + escapeHtml(part.supplier) : ''}${part.notes ? ' · ' + escapeHtml(part.notes) : ''}</span></span>
+            <strong>${part.cost === null || part.cost === undefined ? '—' : '£' + Number(part.cost).toFixed(2)}</strong>
+            <select aria-label="Part status" onchange="setWatchPartStatus(${Number(part.id)}, this.value)">
+                ${['wanted','ordered','fitted'].map(st => `<option${st === part.status ? ' selected' : ''}>${st}</option>`).join('')}
+            </select>
+            <button type="button" onclick="deleteWatchPart(${Number(part.id)})">✕</button>
+        </div>`).join('');
+    return `<div class="card" data-category="Watch">
+        <h3>⌚ ${escapeHtml(p.name)}</h3>
+        <p class="evidence-note">${escapeHtml([p.base_watch, p.movement, p.status].filter(Boolean).join(' · '))}
+        · ${Number(p.parts_count || 0)} parts · total £${Number(p.total_cost || 0).toFixed(2)}</p>
+        ${p.notes ? '<p class="evidence-note">' + escapeHtml(p.notes) + '</p>' : ''}
+        ${parts || '<p class="evidence-note">No parts yet.</p>'}
+        <div class="settings-label" style="margin-top:10px;">Add a part</div>
+        <input id="watch-part-name-${Number(p.id)}" class="manager-input" type="text" placeholder="Part (e.g. NH36 movement)">
+        <div class="fp162-grid">
+            <select id="watch-part-status-${Number(p.id)}" class="manager-input">
+                <option>wanted</option><option>ordered</option><option>fitted</option>
+            </select>
+            <input id="watch-part-cost-${Number(p.id)}" class="manager-input" type="number" min="0" step="0.01" placeholder="Cost £">
+            <input id="watch-part-supplier-${Number(p.id)}" class="manager-input" type="text" placeholder="Supplier / source">
+        </div>
+        <label class="rams-hazard"><input type="checkbox" id="watch-part-genuine-${Number(p.id)}"> Genuine part</label>
+        <div class="fp162-grid">
+            <button type="button" onclick="addWatchPart(${Number(p.id)})">Add part</button>
+            <button type="button" onclick="deleteWatchProject(${Number(p.id)})">Delete project</button>
+        </div>
+    </div>`;
+}
+async function watchApi(url, options) {
+    const res = await fetch(url, options);
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'That did not save.');
+    return data;
+}
+async function addWatchProject() {
+    const line = document.getElementById('watch-status-line');
+    try {
+        await watchApi('/api/watch/projects', {method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+                name: document.getElementById('watch-name').value.trim(),
+                base_watch: document.getElementById('watch-base').value.trim(),
+                movement: document.getElementById('watch-movement').value.trim(),
+                status: document.getElementById('watch-status').value,
+                notes: document.getElementById('watch-notes').value.trim(),
+            })});
+        showWatchProjects();
+    } catch (e) { if (line) line.textContent = e.message; }
+}
+async function addWatchPart(projectId) {
+    const costText = document.getElementById('watch-part-cost-' + projectId).value;
+    try {
+        await watchApi('/api/watch/projects/' + projectId + '/parts', {method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+                name: document.getElementById('watch-part-name-' + projectId).value.trim(),
+                status: document.getElementById('watch-part-status-' + projectId).value,
+                cost: costText === '' ? null : Number(costText),
+                supplier: document.getElementById('watch-part-supplier-' + projectId).value.trim(),
+                genuine: document.getElementById('watch-part-genuine-' + projectId).checked,
+            })});
+        loadWatchProjects();
+    } catch (e) { alert(e.message); }
+}
+async function setWatchPartStatus(partId, status) {
+    let part = null;
+    fp162WatchProjects.forEach(p => (p.parts || []).forEach(x => {
+        if (Number(x.id) === Number(partId)) part = x;
+    }));
+    if (!part) return;
+    try {
+        await watchApi('/api/watch/parts/' + partId, {method:'PUT',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({...part, status})});
+        loadWatchProjects();
+    } catch (e) { alert(e.message); loadWatchProjects(); }
+}
+async function deleteWatchPart(partId) {
+    if (!window.confirm('Remove this part?')) return;
+    try { await watchApi('/api/watch/parts/' + partId, {method:'DELETE'}); loadWatchProjects(); }
+    catch (e) { alert(e.message); }
+}
+async function deleteWatchProject(projectId) {
+    if (!window.confirm('Delete this project and its parts?')) return;
+    try { await watchApi('/api/watch/projects/' + projectId, {method:'DELETE'}); loadWatchProjects(); }
+    catch (e) { alert(e.message); }
+}
+
 // FP100 RAMS: BEGIN
 // Draft a Risk Assessment and Method Statement on the standard
 // template: the user describes the task and ticks the hazards
@@ -6220,11 +6489,21 @@ function showRams() {
             <input id="rams-site" class="manager-input" type="text" placeholder="e.g. Plot 12, Meadow Lane">
             <div class="settings-label">Plant and equipment</div>
             <input id="rams-plant" class="manager-input" type="text" placeholder="e.g. 3t mini digger, forward tipping dumper">
+            <div class="fp162-grid">
+                <div><div class="settings-label">Start date</div>
+                <input id="rams-start-date" class="manager-input" type="date"></div>
+                <div><div class="settings-label">End date</div>
+                <input id="rams-end-date" class="manager-input" type="date"></div>
+            </div>
             <div class="settings-label">Hazards that apply</div>
             <div id="rams-hazards" class="rams-hazards">Loading hazards…</div>
             <div class="settings-label">Notes (anything the drafter should know)</div>
             <textarea id="rams-notes" class="manager-input" rows="2" placeholder="e.g. Working next to a live footpath; existing services marked on site"></textarea>
-            <button onclick="generateRamsDraft()">Generate draft</button>
+            <div class="fp162-grid">
+                <button type="button" onclick="generateRamsDraft()">Generate with AI</button>
+                <button type="button" onclick="generateManualRamsDraft()">Build from ticked hazards</button>
+            </div>
+            <p class="evidence-note">Draft only — review every line and sign it off yourself before site use. Saved drafts now persist between app updates.</p>
             <div id="rams-generate-status" class="evidence-note"></div>
         </div>
         <div id="rams-editor"></div>
@@ -6248,6 +6527,39 @@ async function loadRamsHazards() {
     }
 }
 
+function ramsDraftPayload(task, hazardIds) {
+    return {task, site: document.getElementById('rams-site').value.trim(),
+        plant: document.getElementById('rams-plant').value.trim(),
+        notes: document.getElementById('rams-notes').value.trim(),
+        date: document.getElementById('rams-start-date').value,
+        end_date: document.getElementById('rams-end-date').value,
+        hazard_ids: hazardIds};
+}
+async function generateManualRamsDraft() {
+    const status = document.getElementById('rams-generate-status');
+    const task = document.getElementById('rams-task').value.trim();
+    if (!task) { if (status) status.textContent = 'Describe the task first.'; return; }
+    const hazardIds = Array.from(document.querySelectorAll('#rams-hazards input:checked')).map(i => i.value);
+    if (status) status.textContent = 'Building draft from ticked hazards…';
+    try {
+        const res = await fetch('/api/rams/manual-draft', {method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify(ramsDraftPayload(task, hazardIds))});
+        const data = await res.json();
+        if (res.status === 401 || res.status === 503) { if (status) status.textContent = 'Unlock Reading to draft a RAMS.'; return; }
+        if (!data.success) { if (status) status.textContent = data.error || 'Could not build that draft.'; return; }
+        ramsCurrentDraft = data.draft;
+        ramsCurrentDraft.id = null;
+        ramsCurrentDraft.date = ramsCurrentDraft.date || new Date().toISOString().slice(0, 10);
+        ramsCurrentDraft.prepared_by = 'Richard Gallagher';
+        ramsCurrentDraft.company = 'Gallagher Construction Services';
+        if (status) status.textContent = 'Draft built — review and edit every line.';
+        renderRamsEditor();
+        document.getElementById('rams-editor').scrollIntoView();
+    } catch (error) {
+        if (status) status.textContent = 'Could not reach Kaivor. Check your connection and try again.';
+    }
+}
 async function generateRamsDraft() {
     const status = document.getElementById('rams-generate-status');
     const task = document.getElementById('rams-task').value.trim();
@@ -6255,13 +6567,14 @@ async function generateRamsDraft() {
     const hazardIds = Array.from(document.querySelectorAll('#rams-hazards input:checked')).map(input => input.value);
     if (status) status.textContent = 'Drafting… this takes a few seconds.';
     try {
-        const res = await fetch('/api/rams/draft', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({task, site: document.getElementById('rams-site').value.trim(), plant: document.getElementById('rams-plant').value.trim(), notes: document.getElementById('rams-notes').value.trim(), hazard_ids: hazardIds})});
+        const res = await fetch('/api/rams/draft', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(ramsDraftPayload(task, hazardIds))});
         const data = await res.json();
         if (res.status === 401 || res.status === 503) { if (status) status.textContent = 'Unlock Reading to draft a RAMS.'; return; }
         if (!data.success) { if (status) status.textContent = data.error || 'Could not draft that RAMS.'; return; }
         ramsCurrentDraft = data.draft;
         ramsCurrentDraft.id = null;
-        ramsCurrentDraft.date = new Date().toISOString().slice(0, 10);
+        ramsCurrentDraft.date = document.getElementById('rams-start-date').value || new Date().toISOString().slice(0, 10);
+        ramsCurrentDraft.end_date = document.getElementById('rams-end-date').value || '';
         ramsCurrentDraft.prepared_by = 'Richard Gallagher';
         ramsCurrentDraft.company = 'Gallagher Construction Services';
         renderRamsEditor();
@@ -6302,8 +6615,12 @@ function renderRamsEditor() {
             <input id="rams-edit-task" class="manager-input" type="text" value="${escapeAttr(draft.task || '')}">
             <div class="settings-label">Site / location</div>
             <input id="rams-edit-site" class="manager-input" type="text" value="${escapeAttr(draft.site || '')}">
-            <div class="settings-label">Date</div>
-            <input id="rams-edit-date" class="manager-input" type="date" value="${escapeAttr(draft.date || '')}">
+            <div class="fp162-grid">
+                <div><div class="settings-label">Start date</div>
+                <input id="rams-edit-date" class="manager-input" type="date" value="${escapeAttr(draft.date || '')}"></div>
+                <div><div class="settings-label">End date</div>
+                <input id="rams-edit-end-date" class="manager-input" type="date" value="${escapeAttr(draft.end_date || '')}"></div>
+            </div>
             <div class="settings-label">Prepared by</div>
             <input id="rams-edit-prepared" class="manager-input" type="text" value="${escapeAttr(draft.prepared_by || '')}">
             <div class="settings-label">Plant and equipment</div>
@@ -6315,7 +6632,13 @@ function renderRamsEditor() {
             <button type="button" onclick="addRamsRiskRow()">Add hazard</button>
             <div class="settings-label">PPE required — one item per line</div>
             <textarea id="rams-edit-ppe" class="manager-input" rows="4">${escapeHtml((draft.ppe || []).join('\n'))}</textarea>
+            <div class="settings-label">Emergency arrangements</div>
+            <textarea id="rams-edit-emergency" class="manager-input" rows="3">${escapeHtml(draft.emergency || '')}</textarea>
+            <div class="settings-label">Notes</div>
+            <textarea id="rams-edit-notes" class="manager-input" rows="2">${escapeHtml(draft.notes || '')}</textarea>
+            <p class="evidence-note">Draft for your review — not a certified document. Check it against the actual site and task before use.</p>
             <button onclick="saveRams()">Save RAMS</button>
+            <button type="button" onclick="copyRamsText()">Copy as text</button>
             <button onclick="printRams()">🖨️ Print / save as PDF</button>
             <div id="rams-edit-status" class="evidence-note"></div>
         </div>`;
@@ -6356,6 +6679,9 @@ function collectRamsEditor() {
         task: document.getElementById('rams-edit-task').value.trim(),
         site: document.getElementById('rams-edit-site').value.trim(),
         date: document.getElementById('rams-edit-date').value,
+        end_date: document.getElementById('rams-edit-end-date').value,
+        emergency: document.getElementById('rams-edit-emergency').value.trim(),
+        notes: document.getElementById('rams-edit-notes').value.trim(),
         prepared_by: document.getElementById('rams-edit-prepared').value.trim(),
         company: 'Gallagher Construction Services',
         plant: document.getElementById('rams-edit-plant').value.trim(),
@@ -6424,18 +6750,50 @@ function ramsPrintHtml(draft) {
         '<p><strong>' + escapeHtml(draft.company || 'Gallagher Construction Services') + '</strong></p>' +
         '<table><tr><th>Task / activity</th><td>' + escapeHtml(draft.task || '') + '</td></tr>' +
         '<tr><th>Site / location</th><td>' + escapeHtml(draft.site || '') + '</td></tr>' +
-        '<tr><th>Date</th><td>' + escapeHtml(draft.date || '') + '</td></tr>' +
+        '<tr><th>Dates</th><td>' + escapeHtml(draft.date || '') + (draft.end_date ? ' to ' + escapeHtml(draft.end_date) : '') + '</td></tr>' +
         '<tr><th>Prepared by</th><td>' + escapeHtml(draft.prepared_by || '') + '</td></tr>' +
         '<tr><th>Plant and equipment</th><td>' + escapeHtml(draft.plant || '') + '</td></tr></table>' +
         '<h2>Method statement</h2><ol>' + steps + '</ol>' +
         '<h2>Risk assessment</h2><table><tr><th>Hazard</th><th>Who is at risk</th><th>Initial risk</th><th>Control measures</th><th>Residual risk</th></tr>' + rows + '</table>' +
         (ppe ? '<h2>PPE required</h2><ul>' + ppe + '</ul>' : '') +
+        (draft.emergency ? '<h2>Emergency arrangements</h2><p>' + escapeHtml(draft.emergency) + '</p>' : '') +
+        (draft.notes ? '<h2>Notes</h2><p>' + escapeHtml(draft.notes) + '</p>' : '') +
         '<h2>Sign-off</h2><table><tr><th>Prepared by</th><td>' + escapeHtml(draft.prepared_by || '') + '</td><th>Signature</th><td></td><th>Date</th><td></td></tr>' +
         '<tr><th>Checked by</th><td></td><th>Signature</th><td></td><th>Date</th><td></td></tr>' +
         '<tr><th>Accepted by (site manager)</th><td></td><th>Signature</th><td></td><th>Date</th><td></td></tr></table>' +
         '<p><em>Draft — review and sign off before use. Review this document if the task, site or conditions change.</em></p>';
 }
 
+function ramsPlainText(draft) {
+    const lines = ['RISK ASSESSMENT & METHOD STATEMENT (DRAFT)',
+        draft.company || '', 'Task: ' + (draft.task || ''),
+        'Site: ' + (draft.site || ''),
+        'Dates: ' + (draft.date || '') + (draft.end_date ? ' to ' + draft.end_date : ''),
+        'Prepared by: ' + (draft.prepared_by || ''),
+        'Plant: ' + (draft.plant || ''), '', 'METHOD STATEMENT'];
+    (draft.method_steps || []).forEach((step, i) => lines.push((i + 1) + '. ' + step));
+    lines.push('', 'RISK ASSESSMENT');
+    (draft.risks || []).forEach(row => {
+        lines.push('- ' + row.hazard + ' (who: ' + row.who + ') initial ' +
+            row.severity + 'x' + row.likelihood + ', residual ' +
+            row.residual_severity + 'x' + row.residual_likelihood);
+        (row.controls || []).forEach(c => lines.push('    * ' + c));
+    });
+    lines.push('', 'PPE', ...(draft.ppe || []).map(x => '- ' + x));
+    if (draft.emergency) lines.push('', 'EMERGENCY ARRANGEMENTS', draft.emergency);
+    if (draft.notes) lines.push('', 'NOTES', draft.notes);
+    lines.push('', 'Draft — review and sign off before use.');
+    return lines.join('\n');
+}
+async function copyRamsText() {
+    const status = document.getElementById('rams-edit-status');
+    try {
+        await navigator.clipboard.writeText(ramsPlainText(collectRamsEditor()));
+        if (status) status.textContent = 'Copied — paste it wherever you need it.';
+    } catch (e) {
+        if (status) status.textContent = 'Copy failed on this browser — use Print / save as PDF instead.';
+    }
+}
 function printRams() {
     const draft = collectRamsEditor();
     if (!draft.task) return;
@@ -6490,6 +6848,27 @@ document.addEventListener('DOMContentLoaded',()=>{
     // the app is hidden to save battery/data; refreshes at once
     // when Richie comes back to it. Covers the home strip, the
     // Hub figures, Market Watch and the brief-card strip.
+    // FP162: ticker pauses while touched; a drag does not count
+    // as the tap that opens Markets.
+    (function () {
+        var strip = document.getElementById('fp161-markets-strip');
+        if (!strip) return;
+        var startX = null;
+        strip.addEventListener('pointerdown', function (e) {
+            startX = e.clientX; strip.classList.add('fp162-paused');
+        });
+        strip.addEventListener('pointerup', function () {
+            window.setTimeout(function () {
+                strip.classList.remove('fp162-paused');
+            }, 1200);
+        });
+        strip.addEventListener('click', function (e) {
+            if (startX !== null && Math.abs(e.clientX - startX) > 12) {
+                e.preventDefault(); e.stopPropagation();
+            }
+            startX = null;
+        }, true);
+    })();
     marketPollTimer=setInterval(() => {
         if (!document.hidden) updateFinanceTicker();
     }, 5 * 60 * 1000);
@@ -9558,6 +9937,42 @@ document.addEventListener('DOMContentLoaded',()=>{
         while (set[todayStr(cursor)]) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
         return streak;
     }
+    async function loadHubReadingProgress(book) {
+        var el = document.getElementById('fp162-reading-progress');
+        if (!el || !book) return;
+        var key = String(book.hardcover_book_id || book.id || book.title || '');
+        try {
+            var res = await fetch('/api/reading/progress?book_key=' +
+                encodeURIComponent(key) + '&total_pages=' +
+                encodeURIComponent(book.pages || ''), {cache:'no-store'});
+            var data = await res.json();
+            var sum = data.summary || {};
+            if (!data.success || sum.current_page === null ||
+                    sum.current_page === undefined) {
+                el.innerHTML = 'No page logged yet — add it in the Reading tab.';
+                return;
+            }
+            var html = 'Page ' + sum.current_page +
+                (sum.total_pages ? ' of ' + sum.total_pages : '') +
+                (sum.percent !== null && sum.percent !== undefined
+                    ? ' · ' + sum.percent + '%' : '') +
+                (sum.pages_left !== null && sum.pages_left !== undefined
+                    ? ' · ' + sum.pages_left + ' pages left' : '');
+            if (sum.percent !== null && sum.percent !== undefined) {
+                html += '<div class="fp162-progress"><i style="width:' +
+                    Math.max(0, Math.min(100, sum.percent)) + '%"></i></div>';
+            }
+            if (sum.pace_pages_per_day) {
+                html += '<br>About ' + sum.pace_pages_per_day + ' pages a day' +
+                    (sum.finish_date ? ' — finish around ' + sum.finish_date : '');
+            } else if (sum.note) {
+                html += '<br>' + esc(sum.note);
+            }
+            el.innerHTML = html;
+        } catch (e) {
+            el.textContent = 'Page progress unavailable right now.';
+        }
+    }
     function renderReadingTile(book) {
         var section = hubSection();
         if (!section) return;
@@ -9580,12 +9995,10 @@ document.addEventListener('DOMContentLoaded',()=>{
             esc(book.title) + '</div>' +
             '<div class="fp145-bento-sub">' + esc(book.author || '') +
             (book.pages ? ' · ' + book.pages + ' pages total' : '') + '</div>' +
-            '<div class="fp145-bento-sub">' +
-            (book.pages ? 'Pages left unknown — Hardcover does not sync progress.'
-                        : 'Page count unknown for this book.') + '</div>' +
+            '<div id="fp162-reading-progress" class="fp145-bento-sub">Loading your page progress…</div>' +
             (streak ? '<div class="fp145-bento-sub">🔥 ' + streak +
-                (streak === 1 ? ' day' : ' days') + ' reading streak</div>' : '') +
-            '<div class="fp145-bento-sub">Progress syncs from Hardcover — no invented finish dates here.</div>';
+                (streak === 1 ? ' day' : ' days') + ' reading streak</div>' : '');
+        loadHubReadingProgress(book);
     }
     var DEFAULT_SUBS = [
         {name: 'NYT Games', amount: 0.69, next: '2027-01-10', note: 'monthly'},
