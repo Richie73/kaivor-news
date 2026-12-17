@@ -271,3 +271,24 @@ def test_pack_ui_surfaces_present():
     assert "fp162-progress-slot" in reading
     assert "loadReadingProgressSlots" in reading
     assert "fp162-v1" in _read("static", "service-worker.js")
+
+
+def test_custom_feed_refresh_uses_ssrf_safe_fetch(monkeypatch):
+    import source_manager
+    from datetime import datetime, timezone
+    from news_freshness import _fetch_feed
+    rss = (b'<?xml version="1.0"?><rss version="2.0"><channel>'
+           b'<title>Example</title><item><title>Story one</title>'
+           b'<link>https://example.com/1</link></item></channel></rss>')
+    monkeypatch.setattr(source_manager, "fetch_feed_safely",
+                        lambda url, timeout=8: {"final_url": url,
+                                                "status": 200,
+                                                "content": rss})
+    diag = {}
+    items = _fetch_feed(
+        {"name": "Example", "url": "https://example.com/feed",
+         "tier": "custom"},
+        "World", datetime.now(timezone.utc), 72, 15, diag)
+    assert [i["title"] for i in items] == ["Story one"]
+    assert items[0]["source"] == "Example"
+    assert diag["status"] == "ok"

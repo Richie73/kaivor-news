@@ -435,6 +435,20 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
                            "duration_ms": max(0, int((time.time() - started) * 1000)),
                            "error": error or None})
     try:
+        if feed.get("tier") == "custom":
+            # FP162: user-supplied feeds are fetched through the
+            # SSRF-safe path every refresh too (redirects and DNS
+            # re-validated), not just when added in Settings.
+            from source_manager import FeedCheckError, fetch_feed_safely
+            try:
+                fetched = fetch_feed_safely(
+                    url, timeout=FEED_FETCH_TIMEOUT_SECONDS)
+            except FeedCheckError as exc:
+                finish("blocked", error=str(exc)[:160])
+                return []
+            parsed = feedparser.parse(fetched["content"])
+            return _feed_items(feed, category, url, parsed, now,
+                               max_age_hours, items_per_feed, finish)
         response = requests.get(
             url,
             headers={"User-Agent": "Kaivor-News/FP017.1"},
@@ -465,6 +479,14 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
     except Exception as exc:
         finish("fetch_error", error=type(exc).__name__)
         return []
+    return _feed_items(feed, category, url, parsed, now,
+                       max_age_hours, items_per_feed, finish,
+                       used_fallback=used_fallback)
+
+
+def _feed_items(feed, category, url, parsed, now, max_age_hours,
+                items_per_feed, finish, used_fallback=False):
+    """Shared entry -> article conversion for default/custom feeds."""
     if getattr(parsed, "bozo", False) and not getattr(parsed, "entries", None):
         finish("parse_error", error="Invalid feed response")
         return []
@@ -527,6 +549,7 @@ def _fetch_feed(feed: dict[str, str], category: str, now: datetime, max_age_hour
     result = items[:items_per_feed]
     finish("ok" if result else "empty", len(result))
     return result
+
 
 
 def fetch_multi_source_news(custom_sources: dict[str, list[str]] | None = None, *, now: datetime | None = None, max_age_hours: int = DEFAULT_MAX_AGE_HOURS, items_per_feed: int = DEFAULT_ITEMS_PER_FEED) -> list[dict[str, Any]]:
