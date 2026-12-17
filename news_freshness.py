@@ -140,6 +140,13 @@ DEFAULT_FEEDS: dict[str, list[dict[str, str]]] = {
         {"name": "The Washington Post", "url": "https://feeds.washingtonpost.com/rss/world", "tier": "major"},
         {"name": "Financial Times", "url": "https://www.ft.com/world?format=rss", "tier": "major"},
         {"name": "The Economist", "url": "https://www.economist.com/international/rss.xml", "tier": "major"},
+        # FP159: The Moscow Times at Richie's request (17 Dec 2026).
+        # Direct feed verified working 14 Dec 2026 (RSS 2.0, 50
+        # items, ~8 posts/day); it 403s this VM's proxy, so a Google
+        # News RSS fallback scoped to the publisher's domain is set
+        # following the FP154 pattern — direct feed tried first on
+        # every refresh, fallback only on a non-200.
+        {"name": "The Moscow Times", "url": "https://www.themoscowtimes.com/rss/news", "tier": "major", "fallback_url": "https://news.google.com/rss/search?q=site:themoscowtimes.com&hl=en-GB&gl=GB&ceid=GB:en"},
     ],
     "Technology": [
         {"name": "BBC News", "url": "https://feeds.bbci.co.uk/news/technology/rss.xml", "tier": "primary"},

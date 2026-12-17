@@ -1,0 +1,31 @@
+FP159: add The Moscow Times to World news sources
+(17 Dec 2026)
+
+Richie asked: "Can you add the Moscow times to the news sources".
+
+Feed: https://www.themoscowtimes.com/rss/news — RSS 2.0, 50 items,
+~8 posts/day, summaries linking to full articles; verified working
+14 Dec 2026. A direct fetch from this VM on 17 Dec returned HTTP 403
+through the egress proxy (inconclusive for Cloud Run; other
+publishers 403 datacentre IPs — see FP154).
+
+Change in news_freshness.py only:
+- "The Moscow Times" added to the World category at tier "major",
+  alongside BBC/Guardian/NYT/Independent (primary) and
+  CNN/NPR/WaPo/FT/Economist (major), which are all kept.
+- Following the FP154 pattern, the entry carries a fallback_url:
+  Google News' public RSS search scoped to site:themoscowtimes.com
+  (hl=en-GB, gl=GB). _fetch_feed tries the direct feed first on
+  every refresh and only uses the fallback on a non-200, so if the
+  direct feed answers Cloud Run it is used; if it 403s like
+  SamMobile/Trusted Reviews did, stories still arrive with the
+  publisher's attribution. No access-control bypass attempted.
+- Dollar filter does not apply to World; 72-hour window and dedupe
+  unchanged. Bottom-nav glyphs, PIN and reader untouched.
+
+Tests: tests/test_moscow_times_fp159.py (source present with direct
+URL/tier/fallback, existing World sources kept, URLs unique) plus
+the existing news-freshness suite.
+
+Live verification: pending at first push; results appended after
+deploy + refresh check.
