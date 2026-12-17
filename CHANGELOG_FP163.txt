@@ -73,4 +73,21 @@ for the new views). Inline JS node --check clean; Flask test
 client homepage 200 with FP163 markers. No headless browser on
 the VM — no screenshot render check.
 
-Live verification: (filled in after deploy)
+Live verification (17 Dec 2026):
+- Commit 8832905, Cloud Run revision kaivor-news-00038-bdq,
+  100% traffic. Push read back from GitHub (blob SHAs matched
+  for main.py, fp163_store.py, templates/index.html, changelog).
+- Homepage 200 with hub-tools/hub-quotes/hub-offline/saveOffline
+  markers; service worker fp163-v1 live.
+- Unauthenticated: /api/widget/feed, /api/widget/key,
+  /api/deal-keywords, /api/tools, /api/quotes all 401; feed
+  returns no personal data without a key.
+- News refresh after deploy completed: 710 articles, no error,
+  deal-keyword check hook ran in background.
+- Authenticated widget feed + first real saves could not be
+  exercised from the VM: direct VM-to-Postgres is blocked by the
+  egress proxy (same as FP162), and creating a key needs
+  Richie's PIN session. Unit tests cover create/feed/regenerate/
+  revoke end-to-end with a fake store; first live key creation,
+  keyword add, tool add, quote save and offline save are
+  Richie's tap tests. No test key was left configured.
