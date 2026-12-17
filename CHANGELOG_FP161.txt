@@ -41,3 +41,11 @@ the FP152 title-row button still calls it — untouched by FP161).
 JS syntax-checked; Flask test client renders strip above chips.
 
 Live verification: (filled in after deploy)
+
+Live verification (17 Dec 2026, after Richie's "Push and deploy"):
+- Commit 2576e35, Cloud Run revision kaivor-news-00035-xs2,
+  100% traffic. Homepage 200 with strip markup; /api/ticker
+  refreshed on first read after deploy (age 21s, no error):
+  Gold 3724.5, Bitcoin 46081.51, S&P 500 7196.64, Brent 87.44,
+  GBP/USD 1.2774, GBP/EUR 1.1926, EUR/USD 1.0711,
+  updated 21:02 GMT.
