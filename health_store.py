@@ -228,6 +228,71 @@ class PostgresSleepStore:
             ).fetchall()
         return [_row_to_dict(row) for row in rows]
 
+    # FP160 pack 5: daily aggregates table, same store/DB.
+    def ensure_health_table(self):
+        with self._connection() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS public.health_days (
+                    day DATE PRIMARY KEY,
+                    steps INTEGER,
+                    heart_rate_avg NUMERIC(6,1),
+                    distance_m NUMERIC(12,1),
+                    synced_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+            conn.execute(
+                "ALTER TABLE public.health_days ENABLE ROW LEVEL SECURITY"
+            )
+
+    def upsert_health_days(self, days) -> int:
+        self.ensure_health_table()
+        with self._connection() as conn:
+            for entry in days:
+                conn.execute(
+                    """
+                    INSERT INTO public.health_days
+                        (day, steps, heart_rate_avg, distance_m)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (day) DO UPDATE SET
+                        steps = COALESCE(EXCLUDED.steps, public.health_days.steps),
+                        heart_rate_avg = COALESCE(EXCLUDED.heart_rate_avg,
+                                                  public.health_days.heart_rate_avg),
+                        distance_m = COALESCE(EXCLUDED.distance_m,
+                                              public.health_days.distance_m),
+                        synced_at = now()
+                    """,
+                    (entry["date"], entry["steps"],
+                     entry["heart_rate_avg"], entry["distance_m"]),
+                )
+        return len(days)
+
+    def recent_health_days(self, limit=14) -> list:
+        """Newest-first daily aggregates for the Hub trends tile."""
+        limit = max(1, min(int(limit or 14), 31))
+        self.ensure_health_table()
+        with self._connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT day, steps, heart_rate_avg, distance_m, synced_at
+                FROM public.health_days
+                ORDER BY day DESC
+                LIMIT %s
+                """,
+                (limit,),
+            ).fetchall()
+        out = []
+        for row in rows:
+            out.append({
+                "date": row[0].isoformat() if row[0] is not None else None,
+                "steps": row[1],
+                "heart_rate_avg": float(row[2]) if row[2] is not None else None,
+                "distance_m": float(row[3]) if row[3] is not None else None,
+                "synced_at": row[4].isoformat() if row[4] is not None else None,
+            })
+        return out
+
 
 def _row_to_dict(row) -> dict:
     def _iso(value):
@@ -249,3 +314,96 @@ def sleep_store_or_none():
     if not database_url:
         return None
     return PostgresSleepStore(database_url)
+
+
+# ------------------------------------------------------------------
+# FP160 pack 5: daily health aggregates (steps / heart rate /
+# distance) alongside sleep. Same privacy pattern: Muse syncs
+# daily aggregates only from Health Connect, never raw samples;
+# the Hub reads them back PIN-gated.
+# ------------------------------------------------------------------
+
+def validate_health_payload(data) -> list:
+    """Validate {"days":[{date,steps,heart_rate_avg,distance_m}]}.
+
+    Pure. Raises ValueError on a malformed envelope; individual
+    bad days are dropped rather than failing the whole sync.
+    """
+    if not isinstance(data, dict) or not isinstance(data.get("days"), list):
+        raise ValueError("Health sync payload must be an object with a days list.")
+    days = []
+    seen = set()
+    for raw in data["days"][:31]:
+        if not isinstance(raw, dict):
+            continue
+        day = str(raw.get("date") or "").strip()
+        if not _DATE_RE.match(day) or day in seen:
+            continue
+        try:
+            parsed = date.fromisoformat(day)
+        except ValueError:
+            continue
+        if parsed > date.today():
+            continue
+
+        def _num(field, lo, hi, integer=False):
+            value = raw.get(field)
+            if value is None or value == "":
+                return None
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return None
+            if number < lo or number > hi:
+                return None
+            return int(round(number)) if integer else round(number, 1)
+
+        entry = {
+            "date": day,
+            "steps": _num("steps", 0, 200000, integer=True),
+            "heart_rate_avg": _num("heart_rate_avg", 20, 240),
+            "distance_m": _num("distance_m", 0, 500000),
+        }
+        if all(entry[k] is None for k in ("steps", "heart_rate_avg", "distance_m")):
+            continue
+        seen.add(day)
+        days.append(entry)
+    days.sort(key=lambda d: d["date"])
+    return days
+
+
+def health_trends(days) -> dict:
+    """FP160: honest 7-day trend summary from daily aggregates.
+
+    Pure. ``days`` newest-first dicts. Averages cover the latest
+    up-to-7 days actually present per metric (never padded);
+    trend compares with the previous up-to-7, None without one.
+    """
+    def _series(field):
+        values = []
+        for day in days or []:
+            value = day.get(field) if isinstance(day, dict) else None
+            if isinstance(value, (int, float)):
+                values.append(float(value))
+        return values
+
+    out = {"days": len(days or [])}
+    for field, key in (("steps", "steps"), ("heart_rate_avg", "heart_rate"),
+                       ("distance_m", "distance")):
+        values = _series(field)
+        latest, previous = values[:7], values[7:14]
+        if not latest:
+            out[key] = {"days": 0, "average": None, "best": None,
+                        "trend": None}
+            continue
+        average = sum(latest) / len(latest)
+        trend = None
+        if previous:
+            trend = round(average - sum(previous) / len(previous), 1)
+        out[key] = {
+            "days": len(latest),
+            "average": round(average, 1),
+            "best": max(latest),
+            "trend": trend,
+        }
+    return out

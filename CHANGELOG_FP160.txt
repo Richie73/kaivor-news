@@ -1,0 +1,83 @@
+FP160: five improvement packs + live brief strip
+(17 Dec 2026)
+
+Richie tapped "Build all five packs", then added: "automatically
+update market data and also add that to the brief section and also
+add weather there too". All six shipped in one release. No new
+stacked home-screen chrome; bottom-nav glyphs, PIN and reader
+unchanged.
+
+Pack 1 — visual polish (templates/index.html):
+- Source monogram chips in the existing card source row (MT The
+  Moscow Times, BBC, G Guardian, NYT, FT, TR TechRadar...; fallback
+  initials for unknown sources), replacing the plain source dot.
+- Thin category colour edge per card (World red, UK blue, Android
+  green, etc.) via inset shadow — layout untouched.
+- Hero image soft scrim (mask fade at the bottom edge).
+- Tighter card rhythm (padding/margins slightly reduced).
+- December snow is Hub-only now: syncSnow checks the Hub is open,
+  a MutationObserver re-syncs on Hub open/close, Settings seasonal
+  toggle and reduced-motion behaviour unchanged.
+
+Pack 2 — gig prices (gig_prices_store.py new, main.py, gigs UI):
+- Muse syncs Ticketmaster gigs with real seat prices + checkout
+  links via POST /api/cron/gigs-sync (cron-token auth; Kaivor holds
+  no Ticketmaster key, Hardcover pattern). public.gig_prices table,
+  RLS on, no policies; each sync replaces the list.
+- GET /api/gigs merges synced gigs over Skiddle listings (synced
+  wins same artist+date); unpriced gigs carry honest
+  "prices not checked" — prices are never invented.
+- Hub gig card shows the price range/note under venue/date.
+- Daily kaivor-gig-alerts cron (09:47) now syncs Ticketmaster
+  prices first, then does the new-gig alert check.
+- 17 Dec reality: Ticketmaster connector hit its daily limit
+  before seat prices could be retrieved. Real nearby gigs verified
+  and seeded (Trivium, Co-op Live Manchester, 2 Apr 2027; Bruce
+  Dickinson, O2 Apollo Manchester, 30 Nov 2027) with
+  "prices not checked yet"; first priced sync runs 18 Dec 09:47.
+
+Pack 3 — brief trust (kaivor-assistant + brief card):
+- Assistant validates source links before saving and retries
+  generation once if links are missing/duplicated (separate repo
+  commit/deploy; see assistant changelog/report).
+- Brief source links render as tappable chips (FP155-157 readable
+  colours, visited included).
+- "Past briefs" archive behind a tap in the brief card: searchable
+  list from assistant GET /briefs, tap opens the full brief.
+
+Pack 4 — Money view (behind Money tile tap):
+- Bottom sheet joining existing data: all subscriptions with
+  next-charge countdowns (stored list, honest "date passed"),
+  CIS MTD quarter progress (quarter label, days left, progress
+  bar, income/deducted/expenses/miles from /api/cis, PIN-gated),
+  price-watch hits and within-10% near misses.
+
+Pack 5 — health trends (health_store.py, main.py, sleep tile):
+- POST /api/cron/health-sync (cron-token) stores daily aggregates
+  only (steps, heart-rate average, distance) in public.health_days
+  (RLS on, no policies); GET /api/hub/health PIN-gated, never
+  cached by the service worker (cache bumped fp160-v1).
+- Sleep tile gains 7-day bars + averages + week-on-week trend for
+  steps/HR/distance, honest gaps/empty states.
+- health_sync.py extended in place (same 06:57 cron): posts last
+  14 days aggregates; health failure never fails the sleep sync.
+  Health Connect data starts 8 Dec, so first sync carries 9 days.
+
+Pack 6 — live brief strip + automatic markets (main.py, brief card):
+- Market data auto-updates: 15-minute TTL refresh on ticker read
+  plus piggyback on the 5-minute alerts-check cron, background
+  worker, providers never block reads, failure backoff per TTL.
+- Brief card gains a live strip: current Puddington weather
+  (Open-Meteo, temp/conditions/high/low) and market snapshot
+  (Gold, Brent, Bitcoin, S&P 500, GBP/USD — existing Market Watch
+  instruments) with honest "Updated HH:MM", stale labelled stale.
+
+Tests: tests/test_fp160_packs.py (gig validation/merge, health
+validation/trends, template markers + glyphs, SW cache) plus
+FP159/finance suites — 12 passed. Pre-existing failure:
+test_news_freshness.py::test_freshness_filter_and_newest_first
+(untouched by FP160). JS syntax-checked with node; homepage and
+new routes checked via Flask test client (health/gigs sync 401
+unauthenticated).
+
+Live verification: filled in after deploy.

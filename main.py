@@ -61,7 +61,13 @@ from price_history_store import price_history_store_or_none
 from parcels_store import parcels_store_or_none
 from todoist_sync_store import todoist_store_or_none
 from hardcover_store import hardcover_store_or_none
-from health_store import sleep_store_or_none, sleep_trends, validate_sleep_payload
+from health_store import (
+    health_trends, sleep_store_or_none, sleep_trends,
+    validate_health_payload, validate_sleep_payload,
+)
+from gig_prices_store import (
+    gig_prices_store_or_none, merge_gigs, validate_gig_sync,
+)
 from push_store import (
     push_store_or_none,
     record_and_dispatch,
@@ -316,6 +322,44 @@ def _finance_refresh_worker():
 def background_finance_worker():
     """Legacy compatibility wrapper; intentionally does not run a loop."""
     _finance_refresh_worker()
+
+
+# FP160 pack 6: market data updates automatically. TTL refresh on
+# read (ticker/brief strip) plus a piggyback on the 5-minute
+# alerts-check cron, so values stay fresh without Richie tapping
+# Markets refresh and without a new cron. The fetch runs in the
+# existing background worker; reads never block on providers, and
+# the UI shows the honest last-updated time (stale labelled stale).
+FINANCE_AUTO_REFRESH_SECONDS = 900  # 15 minutes
+
+
+def _maybe_auto_refresh_finance(now=None) -> bool:
+    """Start a background market refresh if data is stale. Pure-ish:
+    returns True when a refresh was started."""
+    now = time.time() if now is None else now
+    with _cache_lock:
+        last_updated = float(_finance_cache.get("last_updated") or 0)
+    if last_updated and now - last_updated < FINANCE_AUTO_REFRESH_SECONDS:
+        return False
+    with _finance_refresh_lock:
+        if _finance_refresh_state["running"]:
+            return False
+        # Don't hammer providers when they keep failing: at most
+        # one auto attempt per TTL window after a completed try.
+        last_completed = float(_finance_refresh_state["last_completed"] or 0)
+        if last_completed and now - last_completed < FINANCE_AUTO_REFRESH_SECONDS:
+            return False
+        _finance_refresh_state["running"] = True
+        _finance_refresh_state["started_at"] = now
+        _finance_refresh_state["last_error"] = ""
+    try:
+        threading.Thread(target=_finance_refresh_worker, daemon=True,
+                         name="kaivor-finance-auto-refresh").start()
+    except Exception:
+        with _finance_refresh_lock:
+            _finance_refresh_state["running"] = False
+        return False
+    return True
 
 
 def clean_html(raw_html):
@@ -1532,6 +1576,7 @@ def index():
 
 @app.route("/api/ticker", methods=["GET"])
 def api_ticker():
+    _maybe_auto_refresh_finance()  # FP160: TTL auto-update on read
     with _cache_lock:
         data = dict(_finance_cache.get("data", {}))
         last_updated = float(_finance_cache.get("last_updated") or 0)
@@ -2866,6 +2911,44 @@ def api_hub_sleep():
                     "trends": sleep_trends(nights)})
 
 
+# FP160 pack 5: daily health aggregates (steps / heart rate /
+# distance) synced by Muse from Health Connect, same pattern and
+# privacy as sleep: aggregates only, cron-token write, PIN-gated
+# read, never cached by the service worker.
+@app.route("/api/cron/health-sync", methods=["POST"])
+def api_cron_health_sync():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = sleep_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Health sync is not configured on this server."}), 503
+    try:
+        days = validate_health_payload(request.json or {})
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    try:
+        stored = store.upsert_health_days(days)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Health sync unavailable: {exc}"}), 503
+    return jsonify({"success": True, "days_stored": stored})
+
+
+@app.route("/api/hub/health", methods=["GET"])
+def api_hub_health():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store = sleep_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Health sync is not configured on this server."}), 503
+    try:
+        days = store.recent_health_days(14)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Health data unavailable: {exc}"}), 503
+    return jsonify({"success": True, "days": days,
+                    "trends": health_trends(days)})
+
+
 # FP149: Web Push alerts + in-app alert centre. Pushes are
 # payload-free (see push_store.py): the service worker wakes and
 # reads the newest alert from GET /api/alerts with Richie's session
@@ -3039,6 +3122,7 @@ def _run_alerts_check() -> dict:
 def api_cron_alerts_check():
     if not _cron_authorized():
         return jsonify({"success": False, "error": "Unauthorized"}), 401
+    _maybe_auto_refresh_finance()  # FP160: 5-min cron keeps markets fresh
     return jsonify({"success": True, **_run_alerts_check()})
 
 
@@ -3258,10 +3342,47 @@ def api_football_scores():
 # FP136: gig alerts for saved artists (Skiddle). Public listings, so
 # the route is an open read like football. The key is a dashboard
 # secret; without it the route reports not_configured.
+# FP160 pack 2: Muse also syncs Ticketmaster gigs with real seat
+# prices + checkout links (Kaivor holds no Ticketmaster key, same
+# pattern as Hardcover). Synced gigs merge over Skiddle listings;
+# prices are only ever what was retrieved, else an honest
+# "prices not checked" note. A synced list alone is enough for
+# status ok even if Skiddle is unconfigured/down.
 @app.route("/api/gigs", methods=["GET"])
 def api_gigs():
     result = get_gigs(os.environ.get("KAIVOR_SKIDDLE_API_KEY"))
-    return jsonify({"success": result.get("status") == "ok", **result})
+    synced = []
+    store = gig_prices_store_or_none()
+    if store is not None:
+        try:
+            synced = store.list_gigs()
+        except Exception:
+            synced = []
+    skiddle = result.get("gigs") or []
+    merged = merge_gigs(skiddle, synced)
+    if merged:
+        return jsonify({"success": True, "status": "ok", "gigs": merged,
+                        "synced_count": len(synced)})
+    return jsonify({"success": result.get("status") == "ok", **result,
+                    "gigs": [], "synced_count": 0})
+
+
+@app.route("/api/cron/gigs-sync", methods=["POST"])
+def api_cron_gigs_sync():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = gig_prices_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Gig prices sync is not configured on this server."}), 503
+    try:
+        gigs = validate_gig_sync(request.json or {})
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    try:
+        stored = store.replace_gigs(gigs)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Gig prices sync unavailable: {exc}"}), 503
+    return jsonify({"success": True, "gigs_stored": stored})
 
 
 @app.route("/api/relevance_profile", methods=["GET", "PUT"])

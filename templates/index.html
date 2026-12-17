@@ -1614,6 +1614,94 @@
         @media (prefers-reduced-motion: reduce) {
             #fp146-search.fp152-expanded { animation:none; }
         }
+
+        /* FP160 pack 1: visual polish. Source monogram chips,
+           category colour edge, hero scrim, tighter card rhythm.
+           No new chrome: chips sit in the existing source row and
+           replace the plain dot; snow is Hub-only (JS). */
+        .fp160-mono { display:inline-flex; align-items:center; justify-content:center;
+            min-width:30px; height:30px; padding:0 6px; border-radius:9px;
+            font-size:11px; font-weight:800; letter-spacing:.03em; color:#fff;
+            vertical-align:-9px; margin-right:7px; flex:0 0 auto; }
+        #articles-container .card { box-shadow:inset 3px 0 0 var(--fp160-cat, transparent); }
+        #articles-container .card[data-category="World"] { --fp160-cat:#b03a2e; }
+        #articles-container .card[data-category="UK"] { --fp160-cat:#2e6fb0; }
+        #articles-container .card[data-category="Technology"] { --fp160-cat:#7d5ba6; }
+        #articles-container .card[data-category="Android"] { --fp160-cat:#3d9970; }
+        #articles-container .card[data-category="Business"] { --fp160-cat:#b08a2e; }
+        #articles-container .card[data-category="Science"] { --fp160-cat:#2e9db0; }
+        #articles-container .card[data-category="Culture"] { --fp160-cat:#b02e7a; }
+        #articles-container .card[data-category="Sport"] { --fp160-cat:#c0392b; }
+        #articles-container .card[data-category="Deals"] { --fp160-cat:#d4820a; }
+        #articles-container .card.fp144-hero { position:relative; }
+        #articles-container .card.fp144-hero .card-image {
+            -webkit-mask-image:linear-gradient(180deg,#000 62%,rgba(0,0,0,.55) 88%,transparent);
+            mask-image:linear-gradient(180deg,#000 62%,rgba(0,0,0,.55) 88%,transparent); }
+        #articles-container .card { padding:12px 13px; margin-bottom:10px; }
+        #articles-container .card .card-source { margin-bottom:6px; align-items:center; }
+        #articles-container .card h3 { margin-bottom:5px; }
+        #articles-container .card .published { margin-bottom:6px; }
+        #articles-container .card .article-description { margin-bottom:9px; }
+
+        /* FP160 pack 3: brief source chips + archive. Chips keep
+           the FP155-157 readable link colour, visited included. */
+        #hub-daily-brief a.fp160-src-chip,
+        #fp160-archive-body a.fp160-src-chip {
+            display:inline-flex; align-items:center; padding:1px 9px;
+            border-radius:999px; font-size:12.5px; font-weight:700;
+            border:1px solid color-mix(in srgb, var(--green-soft, #a8c8a8) 45%, transparent);
+            background:color-mix(in srgb, var(--brand) 14%, transparent);
+            text-decoration:none; white-space:nowrap; }
+        #hub-daily-brief a.fp160-src-chip:visited,
+        #fp160-archive-body a.fp160-src-chip:visited { text-decoration:none; }
+        .fp160-brief-tools { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+        #fp160-archive { margin-top:10px; }
+        #fp160-archive input[type="search"] { width:100%; box-sizing:border-box;
+            background:var(--surface-2); color:var(--text-bright);
+            border:1px solid var(--border-input); border-radius:12px;
+            padding:9px 12px; font:inherit; margin-bottom:8px; }
+        .fp160-archive-item { display:block; width:100%; text-align:left;
+            background:var(--surface-2); color:var(--text); border:1px solid var(--border);
+            border-radius:12px; padding:9px 12px; margin-bottom:7px; font:inherit;
+            cursor:pointer; }
+        .fp160-archive-item small { color:var(--muted); display:block; margin-top:2px; }
+
+        /* FP160 pack 6: live weather + markets strip in brief card. */
+        #fp160-brief-live { margin-top:12px; padding-top:10px;
+            border-top:1px solid var(--line); font-size:13.5px; line-height:1.55; }
+        #fp160-brief-live .fp160-live-k { font-weight:800; color:var(--text-bright); }
+        #fp160-brief-live .fp160-live-sub { color:var(--muted); font-size:12.5px; }
+        #fp160-brief-live .fp160-stale { color:var(--amber, #e8b04b); font-weight:700; }
+
+        /* FP160 pack 4: Money sheet (behind Money tile tap). */
+        #fp160-money-sheet { position:fixed; inset:0; z-index:1250; display:none;
+            background:rgba(0,0,0,.55); }
+        #fp160-money-sheet.open { display:block; }
+        #fp160-money-panel { position:absolute; left:0; right:0; bottom:0;
+            max-height:86vh; overflow:auto; background:var(--surface);
+            border-radius:22px 22px 0 0; padding:18px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+            box-shadow:var(--elev-2); }
+        #fp160-money-panel h3 { margin:0 0 4px; color:var(--text-bright); }
+        .fp160-money-sec { margin-top:16px; }
+        .fp160-money-sec h4 { margin:0 0 8px; color:var(--text-bright); font-size:15px; }
+        .fp160-money-row { display:flex; justify-content:space-between; gap:12px;
+            padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
+        .fp160-money-row:last-child { border-bottom:0; }
+        .fp160-money-row small { color:var(--muted); display:block; margin-top:2px; }
+        .fp160-money-amt { font-weight:800; color:var(--text-bright); white-space:nowrap; }
+        .fp160-quarter-bar { height:9px; border-radius:999px; background:var(--surface-3);
+            overflow:hidden; margin:7px 0 5px; }
+        .fp160-quarter-bar i { display:block; height:100%; border-radius:999px;
+            background:linear-gradient(90deg, var(--green-bright), var(--brand)); }
+
+        /* FP160 pack 5: health trend bars inside the sleep tile. */
+        .fp160-health { margin-top:10px; padding-top:9px; border-top:1px solid var(--line); }
+        .fp160-health-row { margin-top:8px; }
+        .fp160-health-bars { display:flex; align-items:flex-end; gap:4px; height:34px; margin:5px 0 3px; }
+        .fp160-health-bars i { flex:1; min-height:3px; border-radius:4px 4px 2px 2px;
+            background:var(--brand); opacity:.5; }
+        .fp160-health-bars i:last-child { opacity:1; }
+        .fp160-health-bars i.fp160-gap { background:var(--surface-3); opacity:.7; }
     </style>
 </head>
 <body>
@@ -4879,7 +4967,7 @@ function renderBriefMarkdown(markdown) {
     const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
     const inline = (text) => escapeHtml(text)
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+        .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a class="fp160-src-chip" href="$2" target="_blank" rel="noopener">$1</a>');
     for (const rawLine of lines) {
         const line = rawLine.trim();
         if (!line) { closeList(); continue; }
@@ -4951,8 +5039,15 @@ async function loadMorningHubGigs() {
         el.innerHTML = gigs.map(gig => {
             const place = [gig.venue, gig.town].filter(Boolean).join(', ');
             const date = gig.date ? new Date(gig.date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}) : '';
+            const price = (typeof gig.price_min === 'number')
+                ? '🎟️ £' + gig.price_min.toFixed(2) +
+                  (typeof gig.price_max === 'number' && gig.price_max > gig.price_min
+                      ? '–£' + gig.price_max.toFixed(2) : '') +
+                  (gig.price_note ? ' · ' + gig.price_note : '')
+                : (gig.price_note ? '🎟️ ' + gig.price_note : '');
             const line = '<strong>' + escapeHtml(gig.artist || '') + '</strong> — ' + escapeHtml(gig.event || '') +
-                '<br><span style="color:var(--muted);">' + escapeHtml([place, date].filter(Boolean).join(' · ')) + '</span>';
+                '<br><span style="color:var(--muted);">' + escapeHtml([place, date].filter(Boolean).join(' · ')) + '</span>' +
+                (price ? '<br><span style="color:var(--muted);">' + escapeHtml(price) + '</span>' : '');
             return gig.link
                 ? '<a class="hub-story" href="' + escapeAttr(gig.link) + '" target="_blank" rel="noopener">' + line + '</a>'
                 : '<div class="hub-story">' + line + '</div>';
@@ -9963,7 +10058,12 @@ document.addEventListener('DOMContentLoaded',()=>{
         var existing = document.getElementById('fp149-snow');
         var snowOn = lsGet('kaivor-snow', null);
         if (snowOn === null) snowOn = new Date().getMonth() === 11;
-        if (!snowOn || reduced) {
+        /* FP160: snow is Hub-only — it read as dirt over articles.
+           The Settings seasonal toggle still turns it on/off. */
+        var hub = document.getElementById('morning-hub-section');
+        var hubOpen = hub && hub.style.display !== 'none' &&
+            hub.style.display !== '';
+        if (!snowOn || reduced || !hubOpen) {
             if (existing) existing.remove();
             if (snowFrame) cancelAnimationFrame(snowFrame);
             snowFrame = null;
@@ -10176,6 +10276,558 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
+})();
+</script>
+<script>
+/* FP160: five packs + live brief strip (Richie, 17 Dec 2026).
+   1 visual polish (monogram chips), 3 brief archive, 4 Money
+   sheet, 5 health trends in the sleep tile, 6 live weather +
+   markets in the brief card. Gig prices render in the existing
+   gigs loader; snow Hub-only lives in syncSnow. No new stacked
+   chrome: everything is inside existing cards or behind a tap. */
+(function () {
+    'use strict';
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c];
+        });
+    }
+    function lsGet(key, fallback) {
+        try { var v = window.localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+        catch (e) { return fallback; }
+    }
+
+    /* ---------- Pack 1: source monogram chips ---------- */
+    var MONOGRAMS = {
+        'the moscow times': 'MT', 'moscow times': 'MT',
+        'bbc news': 'BBC', 'bbc': 'BBC', 'bbc culture': 'BBC',
+        'bbc entertainment & arts': 'BBC',
+        'the guardian': 'G', 'guardian': 'G', 'the guardian culture': 'G',
+        'the guardian music': 'G', 'guardian uk': 'G',
+        'the new york times': 'NYT', 'new york times': 'NYT',
+        'the independent': 'IND', 'independent': 'IND',
+        'cnn': 'CNN', 'npr': 'NPR',
+        'the washington post': 'WP', 'washington post': 'WP',
+        'financial times': 'FT', 'the economist': 'ECON',
+        'the register': 'REG', 'techradar': 'TR',
+        'trusted reviews': 'TRV', 'expert reviews': 'ER',
+        'sammobile': 'SM', 'sammyfans': 'SF', '9to5google': '9TO5',
+        'android authority': 'AA', 'android central': 'AC',
+        'xda': 'XDA', 'xda developers': 'XDA', 'gsmarena': 'GSM',
+        'pocket-lint': 'PL', 'android developers blog': 'ADB',
+        'hotukdeals': 'HUKD', 'hotukdeals kindle': 'HUKD',
+        'hotukdeals audible': 'HUKD', 'freebooksy': 'FB',
+        'louder': 'LDR', 'kerrang!': 'K!', 'bfi': 'BFI',
+        'france 24 culture': 'F24', 'france 24': 'F24',
+        'cnbc': 'CNBC', 'bloomberg': 'BBG'
+    };
+    var MONO_COLOURS = ['#2e6fb0', '#b03a2e', '#3d9970', '#7d5ba6',
+        '#b08a2e', '#2e9db0', '#b02e7a', '#4a6b4f', '#8a5a2e', '#33526b'];
+    function monogramFor(source) {
+        var name = String(source || '').trim();
+        if (!name) return '';
+        var known = MONOGRAMS[name.toLowerCase()];
+        if (known) return known;
+        var words = name.replace(/^the\s+/i, '').split(/[^A-Za-z0-9]+/)
+            .filter(Boolean);
+        if (!words.length) return '';
+        if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+        return words.slice(0, 3).map(function (w) {
+            return w.charAt(0).toUpperCase();
+        }).join('');
+    }
+    function monoColour(source) {
+        var hash = 0, name = String(source || '');
+        for (var i = 0; i < name.length; i++) {
+            hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+        }
+        return MONO_COLOURS[hash % MONO_COLOURS.length];
+    }
+    function enhanceMonograms(root) {
+        (root || document).querySelectorAll(
+            '#articles-container .card[data-source]').forEach(function (card) {
+            if (card.dataset.fp160Mono) return;
+            var source = card.getAttribute('data-source') || '';
+            var mono = monogramFor(source);
+            var nameEl = card.querySelector('.card-source .source-name');
+            if (!mono || !nameEl) return;
+            card.dataset.fp160Mono = '1';
+            var chip = document.createElement('span');
+            chip.className = 'fp160-mono';
+            chip.style.background = monoColour(source);
+            chip.setAttribute('aria-hidden', 'true');
+            chip.textContent = mono;
+            var dot = nameEl.querySelector('.fp144-source-dot');
+            if (dot) dot.remove();
+            nameEl.insertBefore(chip, nameEl.firstChild);
+        });
+    }
+
+    /* ---------- Pack 6 + 3: brief card live strip + archive ---------- */
+    var ASSISTANT = 'https://kaivor-assistant-394400160142.europe-west2.run.app';
+    function briefCard() {
+        var el = document.getElementById('hub-daily-brief');
+        return el ? el.closest('.card') : null;
+    }
+    function fmtTime(epochSeconds) {
+        if (!epochSeconds) return '';
+        return new Date(epochSeconds * 1000).toLocaleTimeString('en-GB',
+            {hour: '2-digit', minute: '2-digit'});
+    }
+    async function loadBriefLive() {
+        var slot = document.getElementById('fp160-brief-live');
+        if (!slot) return;
+        var parts = [];
+        try {
+            var wres = await fetch('https://api.open-meteo.com/v1/forecast' +
+                '?latitude=53.25332&longitude=-3.00877' +
+                '&current=temperature_2m,weather_code,is_day' +
+                '&daily=temperature_2m_max,temperature_2m_min' +
+                '&timezone=Europe%2FLondon&forecast_days=1',
+                {cache: 'no-store'});
+            var w = await wres.json();
+            if (w && w.current) {
+                var info = (typeof weatherCodeInfo === 'function')
+                    ? weatherCodeInfo(w.current.weather_code)
+                    : {text: '', icon: ''};
+                var icon = (typeof weatherIcon === 'function')
+                    ? weatherIcon(w.current.weather_code, w.current.is_day)
+                    : info.icon;
+                var hi = w.daily && w.daily.temperature_2m_max
+                    ? Math.round(w.daily.temperature_2m_max[0]) : null;
+                var lo = w.daily && w.daily.temperature_2m_min
+                    ? Math.round(w.daily.temperature_2m_min[0]) : null;
+                parts.push('<span class="fp160-live-k">' + esc(icon) + ' ' +
+                    Math.round(w.current.temperature_2m) + '° ' +
+                    esc(info.text) + ' in Puddington</span>' +
+                    (hi !== null ? ' · High ' + hi + '° · Low ' + lo + '°' : ''));
+            }
+        } catch (e) { /* weather strip is best-effort */ }
+        try {
+            var mres = await fetch('/api/ticker', {cache: 'no-store'});
+            var m = await mres.json();
+            var ticker = (m && m.ticker) || {};
+            var picks = [['Gold', 'Gold'], ['Brent_Oil', 'Brent'],
+                ['Bitcoin', 'Bitcoin'], ['SP500', 'S&P 500'],
+                ['GBP_USD', '£→$']];
+            var shown = picks.filter(function (p) {
+                return typeof ticker[p[0]] === 'number';
+            }).map(function (p) {
+                var value = (typeof formatMarketPrice === 'function')
+                    ? formatMarketPrice(p[0], ticker[p[0]])
+                    : String(ticker[p[0]]);
+                return esc(p[1]) + ' <b>' + esc(value) + '</b>';
+            });
+            if (shown.length) {
+                var age = m.age_seconds;
+                var stale = age !== null && age !== undefined && age > 3600;
+                parts.push('<span class="fp160-live-k">Markets</span> ' +
+                    shown.join(' · ') +
+                    '<div class="fp160-live-sub">Updated ' +
+                    esc(fmtTime(m.last_updated)) +
+                    (stale ? ' · <span class="fp160-stale">stale — auto-refresh will catch up</span>'
+                           : ' · updates automatically') + '</div>');
+            } else {
+                parts.push('<div class="fp160-live-sub">Markets loading — ' +
+                    'they update automatically now.</div>');
+            }
+        } catch (e) { /* markets strip is best-effort */ }
+        if (parts.length) slot.innerHTML = parts.join('<br>');
+    }
+    function buildBriefTools() {
+        var card = briefCard();
+        if (!card || document.getElementById('fp160-brief-tools')) return;
+        var live = document.createElement('div');
+        live.id = 'fp160-brief-live';
+        live.innerHTML = '<span class="fp160-live-sub">Loading live weather and markets…</span>';
+        card.appendChild(live);
+        var tools = document.createElement('div');
+        tools.className = 'fp160-brief-tools';
+        tools.id = 'fp160-brief-tools';
+        tools.innerHTML = '<button type="button" class="btn-secondary" ' +
+            'id="fp160-archive-btn">Past briefs</button>';
+        card.appendChild(tools);
+        var archive = document.createElement('div');
+        archive.id = 'fp160-archive';
+        archive.style.display = 'none';
+        archive.innerHTML =
+            '<input type="search" id="fp160-archive-q" ' +
+            'placeholder="Search past briefs…" aria-label="Search past briefs">' +
+            '<div id="fp160-archive-list"></div><div id="fp160-archive-body"></div>';
+        card.appendChild(archive);
+        var btn = document.getElementById('fp160-archive-btn');
+        btn.addEventListener('click', function () {
+            var open = archive.style.display !== 'none';
+            archive.style.display = open ? 'none' : 'block';
+            btn.textContent = open ? 'Past briefs' : 'Hide past briefs';
+            if (!open) loadArchive('');
+        });
+        var search = document.getElementById('fp160-archive-q');
+        var timer = null;
+        search.addEventListener('input', function () {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(function () {
+                loadArchive(search.value.trim());
+            }, 350);
+        });
+        loadBriefLive();
+    }
+    async function loadArchive(query) {
+        var list = document.getElementById('fp160-archive-list');
+        var body = document.getElementById('fp160-archive-body');
+        if (!list) return;
+        list.innerHTML = '<div class="fp145-bento-sub">Loading past briefs…</div>';
+        try {
+            var url = ASSISTANT + '/briefs?limit=30' +
+                (query ? '&q=' + encodeURIComponent(query) : '');
+            var res = await fetch(url, {cache: 'no-store'});
+            var data = await res.json();
+            var briefs = (data && data.briefs) || [];
+            if (!briefs.length) {
+                list.innerHTML = '<div class="fp145-bento-sub">' +
+                    (query ? 'No past briefs match that search.'
+                           : 'No past briefs saved yet.') + '</div>';
+                return;
+            }
+            list.innerHTML = '';
+            briefs.forEach(function (brief) {
+                var item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'fp160-archive-item';
+                var when = brief.created_at
+                    ? new Date(brief.created_at).toLocaleString('en-GB',
+                        {weekday: 'short', day: 'numeric', month: 'short',
+                         hour: '2-digit', minute: '2-digit'})
+                    : '';
+                item.innerHTML = esc(brief.title || 'Daily Brief') +
+                    '<small>' + esc(when) + '</small>';
+                item.addEventListener('click', function () {
+                    body.innerHTML = (typeof renderBriefMarkdown === 'function')
+                        ? renderBriefMarkdown(brief.content_markdown || '')
+                        : esc(brief.content_markdown || '');
+                    body.scrollIntoView({behavior: 'smooth', block: 'start'});
+                });
+                list.appendChild(item);
+            });
+        } catch (e) {
+            list.innerHTML = '<div class="fp145-bento-sub">' +
+                'Past briefs unavailable — check your connection.</div>';
+        }
+    }
+
+    /* ---------- Pack 4: Money sheet ---------- */
+    function moneySheet() {
+        var sheet = document.getElementById('fp160-money-sheet');
+        if (sheet) return sheet;
+        sheet = document.createElement('div');
+        sheet.id = 'fp160-money-sheet';
+        sheet.innerHTML = '<div id="fp160-money-panel" role="dialog" ' +
+            'aria-label="Money"><h3>💷 Money</h3>' +
+            '<div class="fp145-bento-sub">Subscriptions, CIS quarter and ' +
+            'price watch — joined up. Kaivor never pays anything.</div>' +
+            '<div id="fp160-money-body"></div>' +
+            '<div style="margin-top:16px"><button type="button" ' +
+            'class="btn-secondary" id="fp160-money-close">Close</button></div></div>';
+        document.body.appendChild(sheet);
+        sheet.addEventListener('click', function (event) {
+            if (event.target === sheet) sheet.classList.remove('open');
+        });
+        document.getElementById('fp160-money-close')
+            .addEventListener('click', function () {
+                sheet.classList.remove('open');
+            });
+        return sheet;
+    }
+    function quarterInfo(now) {
+        /* MTD quarters: Apr-Jun, Jul-Sep, Oct-Dec, Jan-Mar. */
+        var month = now.getMonth();
+        var startMonth = month >= 3 ? 3 + Math.floor((month - 3) / 3) * 3
+                                   : 0;
+        var startYear = now.getFullYear();
+        if (month < 3) { startMonth = 0; }
+        var start = new Date(startYear, startMonth, 1);
+        var end = new Date(startYear, startMonth + 3, 1);
+        var label = ['Jan–Mar', 'Apr–Jun', 'Jul–Sep', 'Oct–Dec'][
+            Math.floor(startMonth / 3)];
+        var totalDays = Math.round((end - start) / 86400000);
+        var elapsed = Math.min(totalDays,
+            Math.floor((now - start) / 86400000) + 1);
+        return {start: start, end: end, label: label,
+                daysLeft: Math.max(0, totalDays - elapsed),
+                pct: Math.round(elapsed / totalDays * 100)};
+    }
+    async function openMoneySheet() {
+        var sheet = moneySheet();
+        var body = document.getElementById('fp160-money-body');
+        sheet.classList.add('open');
+        var now = new Date(); now.setHours(0, 0, 0, 0);
+        var subs = lsGet('kaivor-subscriptions', []) || [];
+        var rows = subs.map(function (sub) {
+            var when = new Date(String(sub.next || '') + 'T12:00:00');
+            var days = isNaN(when) ? null
+                : Math.round((when - now) / 86400000);
+            return {sub: sub, when: when, days: days};
+        }).sort(function (a, b) {
+            return (a.days === null ? 9999 : a.days) -
+                   (b.days === null ? 9999 : b.days);
+        });
+        var html = '<div class="fp160-money-sec"><h4>Subscriptions</h4>';
+        if (!rows.length) {
+            html += '<div class="fp145-bento-sub">No subscriptions in your ' +
+                'list — add them in Settings → Money.</div>';
+        }
+        rows.forEach(function (row) {
+            var due = row.days === null ? 'date unknown'
+                : row.days < 0 ? 'date passed — check or update it'
+                : row.days === 0 ? 'due today'
+                : row.days === 1 ? 'due tomorrow'
+                : 'due in ' + row.days + ' days';
+            html += '<div class="fp160-money-row"><div>' +
+                esc(row.sub.name) + '<small>' + esc(due) +
+                (row.days !== null ? ' · ' + esc(row.when.toLocaleDateString(
+                    'en-GB', {day: 'numeric', month: 'short', year: 'numeric'})) : '') +
+                (row.sub.note ? ' · ' + esc(row.sub.note) : '') +
+                '</small></div><div class="fp160-money-amt">£' +
+                Number(row.sub.amount || 0).toFixed(2) + '</div></div>';
+        });
+        html += '</div><div class="fp160-money-sec"><h4>CIS quarter (MTD)</h4>' +
+            '<div id="fp160-money-cis"><div class="fp145-bento-sub">' +
+            'Loading CIS tracker…</div></div></div>';
+        var items = window.fp145ShoppingItems || [];
+        var hits = items.filter(function (item) {
+            return !item.bought && item.price !== null &&
+                item.price !== undefined && item.target_price !== null &&
+                item.target_price !== undefined &&
+                Number(item.price) <= Number(item.target_price);
+        });
+        var near = items.filter(function (item) {
+            return !item.bought && item.price !== null &&
+                item.price !== undefined && item.target_price !== null &&
+                item.target_price !== undefined &&
+                Number(item.price) > Number(item.target_price) &&
+                Number(item.price) <= Number(item.target_price) * 1.1;
+        });
+        html += '<div class="fp160-money-sec"><h4>Price watch</h4>';
+        if (!hits.length && !near.length) {
+            html += '<div class="fp145-bento-sub">Nothing at target or ' +
+                'within 10% of it right now.</div>';
+        }
+        hits.forEach(function (item) {
+            html += '<div class="fp160-money-row"><div>🎯 ' +
+                esc(item.name || 'Watched item') +
+                '<small>at or below your £' +
+                Number(item.target_price).toFixed(2) + ' target</small></div>' +
+                '<div class="fp160-money-amt">£' +
+                Number(item.price).toFixed(2) + '</div></div>';
+        });
+        near.forEach(function (item) {
+            html += '<div class="fp160-money-row"><div>' +
+                esc(item.name || 'Watched item') +
+                '<small>within 10% of your £' +
+                Number(item.target_price).toFixed(2) + ' target</small></div>' +
+                '<div class="fp160-money-amt">£' +
+                Number(item.price).toFixed(2) + '</div></div>';
+        });
+        html += '</div>';
+        body.innerHTML = html;
+        try {
+            var res = await fetch('/api/cis', {cache: 'no-store'});
+            var data = await res.json();
+            var slot = document.getElementById('fp160-money-cis');
+            if (!slot) return;
+            if (!data.success) {
+                slot.innerHTML = '<div class="fp145-bento-sub">' +
+                    'Unlock Reading (PIN) to see your CIS quarter.</div>';
+                return;
+            }
+            var q = quarterInfo(new Date());
+            var entries = (data.entries || []).filter(function (entry) {
+                var d = new Date(String(entry.entry_date || '') + 'T12:00:00');
+                return d >= q.start && d < q.end;
+            });
+            var income = 0, deducted = 0, expenses = 0, miles = 0;
+            entries.forEach(function (entry) {
+                if (entry.kind === 'income') {
+                    income += Number(entry.gross || 0);
+                    deducted += Number(entry.cis_deducted || 0);
+                } else if (entry.kind === 'expense') {
+                    expenses += Number(entry.amount || 0);
+                } else if (entry.kind === 'mileage') {
+                    miles += Number(entry.miles || 0);
+                }
+            });
+            slot.innerHTML =
+                '<div class="fp145-bento-sub">' + esc(q.label) + ' quarter · ' +
+                q.daysLeft + (q.daysLeft === 1 ? ' day' : ' days') +
+                ' left</div>' +
+                '<div class="fp160-quarter-bar"><i style="width:' + q.pct +
+                '%"></i></div>' +
+                '<div class="fp160-money-row"><div>CIS income (gross)</div>' +
+                '<div class="fp160-money-amt">£' + income.toFixed(2) + '</div></div>' +
+                '<div class="fp160-money-row"><div>CIS tax deducted</div>' +
+                '<div class="fp160-money-amt">£' + deducted.toFixed(2) + '</div></div>' +
+                '<div class="fp160-money-row"><div>Expenses</div>' +
+                '<div class="fp160-money-amt">£' + expenses.toFixed(2) + '</div></div>' +
+                '<div class="fp160-money-row"><div>Business miles</div>' +
+                '<div class="fp160-money-amt">' + miles.toFixed(1) + '</div></div>' +
+                (entries.length ? '' :
+                    '<div class="fp145-bento-sub">No entries this quarter yet — ' +
+                    'the first one is your tap test in the CIS tracker.</div>');
+        } catch (e) {
+            var slot2 = document.getElementById('fp160-money-cis');
+            if (slot2) slot2.innerHTML = '<div class="fp145-bento-sub">' +
+                'CIS tracker unavailable right now.</div>';
+        }
+    }
+    function wireMoneyTile() {
+        var card = document.getElementById('fp149-money-card');
+        if (!card || card.dataset.fp160Money) return;
+        card.dataset.fp160Money = '1';
+        card.style.cursor = 'pointer';
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', 'Open Money view');
+        card.addEventListener('click', openMoneySheet);
+        var body = document.getElementById('fp149-money-body');
+        if (body && !document.getElementById('fp160-money-open')) {
+            var hint = document.createElement('div');
+            hint.className = 'fp145-bento-sub';
+            hint.id = 'fp160-money-open';
+            hint.textContent = 'Tap for subscriptions, CIS quarter and price watch →';
+            body.appendChild(hint);
+        }
+    }
+
+    /* ---------- Pack 5: health trends in the sleep tile ---------- */
+    function healthBars(days, field, format) {
+        var latest = days.slice(0, 7).reverse();
+        var values = latest.map(function (d) { return d[field]; });
+        var max = Math.max.apply(null, values.filter(function (v) {
+            return typeof v === 'number';
+        }).concat([1]));
+        return '<div class="fp160-health-bars" role="img" aria-label="Last ' +
+            latest.length + ' days">' + latest.map(function (d) {
+            var v = d[field];
+            if (typeof v !== 'number') {
+                return '<i class="fp160-gap" style="height:8%" title="' +
+                    esc(d.date) + ' · no data"></i>';
+            }
+            return '<i style="height:' + Math.max(8, Math.round(v / max * 100)) +
+                '%" title="' + esc(d.date) + ' · ' + esc(format(v)) + '"></i>';
+        }).join('') + '</div>';
+    }
+    async function loadHealthTrends() {
+        var card = document.getElementById('fp145-sleep-card');
+        if (!card || document.getElementById('fp160-health')) return;
+        var slot = document.createElement('div');
+        slot.className = 'fp160-health';
+        slot.id = 'fp160-health';
+        slot.innerHTML = '<div class="fp145-bento-sub">Loading steps, ' +
+            'heart rate and distance…</div>';
+        card.appendChild(slot);
+        try {
+            var res = await fetch('/api/hub/health', {cache: 'no-store'});
+            if (res.status === 401 || res.status === 403) {
+                slot.innerHTML = '<div class="fp145-bento-sub">Unlock ' +
+                    'Reading to see steps, heart rate and distance.</div>';
+                return;
+            }
+            var data = await res.json();
+            var days = (data && data.days) || [];
+            if (!data.success || !days.length) {
+                slot.innerHTML = '<div class="fp145-bento-sub">No health ' +
+                    'data yet — steps, heart rate and distance sync from ' +
+                    'Health Connect each morning.</div>';
+                return;
+            }
+            var trends = data.trends || {};
+            function row(label, field, key, format) {
+                var t = trends[key] || {};
+                if (!t.days) {
+                    return '<div class="fp160-health-row"><div class="fp145-bento-sub">' +
+                        label + ': no data yet.</div></div>';
+                }
+                var trendText = t.trend === null || t.trend === undefined ? ''
+                    : ' · ' + (t.trend > 0 ? '▲ ' : t.trend < 0 ? '▼ ' : '') +
+                      esc(format(Math.abs(t.trend))) + ' vs week before';
+                return '<div class="fp160-health-row">' +
+                    '<div class="fp145-bento-sub"><b style="color:var(--text-bright)">' +
+                    label + '</b> · avg ' + esc(format(t.average)) +
+                    ' over ' + t.days + (t.days === 1 ? ' day' : ' days') +
+                    trendText + '</div>' +
+                    healthBars(days, field, format) + '</div>';
+            }
+            slot.innerHTML =
+                row('👣 Steps', 'steps', 'steps', function (v) {
+                    return Math.round(v).toLocaleString('en-GB');
+                }) +
+                row('❤️ Heart rate', 'heart_rate_avg', 'heart_rate',
+                    function (v) { return Math.round(v) + ' bpm'; }) +
+                row('📏 Distance', 'distance_m', 'distance', function (v) {
+                    return (v / 1000).toFixed(1) + ' km';
+                }) +
+                '<div class="fp145-bento-sub">Daily totals from Health ' +
+                'Connect · ' + days.length +
+                (days.length === 1 ? ' day' : ' days') + ' synced.</div>';
+        } catch (e) {
+            slot.innerHTML = '<div class="fp145-bento-sub">Health trends ' +
+                'unavailable — check your connection.</div>';
+        }
+    }
+
+    /* ---------- Snow: re-sync when the Hub opens/closes ---------- */
+    function watchSnow() {
+        var hub = document.getElementById('morning-hub-section');
+        if (!hub || !window.MutationObserver || hub.dataset.fp160Snow) return;
+        hub.dataset.fp160Snow = '1';
+        new MutationObserver(function () {
+            if (typeof window.fp149SetSnow === 'function') {
+                var on = lsGet('kaivor-snow', null);
+                if (on === null) on = new Date().getMonth() === 11;
+                window.fp149SetSnow(!!on);
+            }
+        }).observe(hub, {attributes: true, attributeFilter: ['style']});
+    }
+
+    function init() {
+        enhanceMonograms(document);
+        buildBriefTools();
+        wireMoneyTile();
+        loadHealthTrends();
+        watchSnow();
+        var container = document.getElementById('articles-container');
+        if (container && window.MutationObserver) {
+            var timer = null;
+            new MutationObserver(function () {
+                window.clearTimeout(timer);
+                timer = window.setTimeout(function () {
+                    enhanceMonograms(document);
+                }, 300);
+            }).observe(container, {childList: true});
+        }
+        var hub = document.getElementById('morning-hub-section');
+        if (hub && window.MutationObserver) {
+            new MutationObserver(function () {
+                buildBriefTools();
+                wireMoneyTile();
+                loadHealthTrends();
+            }).observe(hub, {childList: true});
+        }
+        document.addEventListener('click', function (event) {
+            if (event.target.closest('#nav-hub')) {
+                window.setTimeout(function () {
+                    buildBriefTools();
+                    wireMoneyTile();
+                    loadHealthTrends();
+                    loadBriefLive();
+                }, 400);
+            }
+        }, {passive: true});
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
 })();
 </script>
 </body>
