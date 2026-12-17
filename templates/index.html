@@ -1702,6 +1702,29 @@
             background:var(--brand); opacity:.5; }
         .fp160-health-bars i:last-child { opacity:1; }
         .fp160-health-bars i.fp160-gap { background:var(--surface-3); opacity:.7; }
+
+        /* FP161: markets back at the top of the home screen, slim.
+           Richie asked for them back (18:57, 17 Dec) after FP152
+           moved Market Watch to the Hub — one compact scrollable
+           row under the live pill, ~34px, no card, no heading.
+           Values auto-update (5-min poll, visibility-aware). */
+        #fp161-markets-strip { display:flex; align-items:center; gap:10px;
+            margin:6px 0 2px; padding:5px 10px; min-height:34px;
+            box-sizing:border-box; border:1px solid var(--border);
+            border-radius:999px; background:var(--surface-2);
+            font-size:12.5px; line-height:1.25; cursor:pointer;
+            -webkit-tap-highlight-color:transparent; }
+        #fp161-markets-track { display:flex; gap:14px; flex:1; min-width:0;
+            overflow-x:auto; white-space:nowrap; scrollbar-width:none; }
+        #fp161-markets-track::-webkit-scrollbar { display:none; }
+        .fp161-mkt { color:var(--muted); }
+        .fp161-mkt b { color:var(--text-bright); font-weight:700; }
+        .fp161-up { color:var(--brand); font-weight:700; }
+        .fp161-down { color:var(--red); font-weight:700; }
+        #fp161-markets-updated { flex:none; color:var(--faint);
+            font-size:11px; white-space:nowrap; }
+        #fp161-markets-updated.fp161-stale { color:var(--amber, #e8b04b);
+            font-weight:700; }
     </style>
 </head>
 <body>
@@ -1743,6 +1766,27 @@
             </div>
         </div>
     </section>
+
+    <!-- FP161: slim auto-updating markets strip at the top of the
+         home screen (Richie, 17 Dec 18:57). Same instruments and
+         /api/ticker data as Market Watch; tap opens Markets view.
+         Server-rendered values show first, JS poll keeps them live. -->
+    <div id="fp161-markets-strip" role="button" tabindex="0"
+         aria-label="Live markets — tap to open the full markets view"
+         title="Tap to open the full markets view"
+         onclick="showMarkets()"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showMarkets();}">
+        <div id="fp161-markets-track">
+            <span class="fp161-mkt">Gold <b data-fp161-key="Gold">{{ market.Gold or market.gold or '…' }}</b></span>
+            <span class="fp161-mkt">Bitcoin <b data-fp161-key="Bitcoin">{{ market.Bitcoin or market.bitcoin or '…' }}</b></span>
+            <span class="fp161-mkt">S&amp;P 500 <b data-fp161-key="SP500">{{ market.SP500 or '…' }}</b></span>
+            <span class="fp161-mkt">Brent <b data-fp161-key="Brent_Oil">{{ market.Brent_Oil or '…' }}</b></span>
+            <span class="fp161-mkt">£→$ <b data-fp161-key="GBP_USD">{{ market.GBP_USD or '…' }}</b></span>
+            <span class="fp161-mkt">£→€ <b data-fp161-key="GBP_EUR">{{ market.GBP_EUR or '…' }}</b></span>
+            <span class="fp161-mkt">€→$ <b data-fp161-key="EUR_USD">{{ market.EUR_USD or '…' }}</b></span>
+        </div>
+        <span id="fp161-markets-updated">auto-updates</span>
+    </div>
 
     <div class="chips">
         <div class="chip active" data-nav="news" onclick="filterCategory('All',this)">Top Stories</div>
@@ -3653,6 +3697,58 @@ function formatMarketAge(seconds) {
     return `Updated ${Math.floor(age / 3600)}h ago`;
 }
 
+// FP161: home markets strip + Hub figures, updated in place from
+// the same /api/ticker payload the Market Watch panel uses. The
+// arrow shows movement since the previous poll (the ticker carries
+// no day-change field; day change lives in the Markets view).
+let fp161PreviousValues = {};
+function fp161UpdatedLabel(ageSeconds, lastUpdated) {
+    if (ageSeconds === null || ageSeconds === undefined) return 'no data yet';
+    const when = lastUpdated
+        ? new Date(lastUpdated * 1000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'})
+        : '';
+    const stale = ageSeconds > 1800;
+    return (when ? 'Updated ' + when : formatMarketAge(ageSeconds)) + (stale ? ' · stale' : '');
+}
+function renderFp161MarketsStrip(ticker, ageSeconds, lastUpdated) {
+    const strip = document.getElementById('fp161-markets-strip');
+    if (!strip) return;
+    let shown = 0;
+    strip.querySelectorAll('[data-fp161-key]').forEach(el => {
+        const key = el.dataset.fp161Key;
+        const value = ticker ? ticker[key] : undefined;
+        if (typeof value !== 'number' || !Number.isFinite(value)) return;
+        shown += 1;
+        const previous = fp161PreviousValues[key];
+        let arrow = '';
+        if (Number.isFinite(previous) && value !== previous) {
+            arrow = value > previous
+                ? ' <span class="fp161-up">▲</span>'
+                : ' <span class="fp161-down">▼</span>';
+        }
+        el.innerHTML = escapeHtml(formatMarketPrice(key, value)) + arrow;
+        fp161PreviousValues[key] = value;
+    });
+    const updated = document.getElementById('fp161-markets-updated');
+    if (updated) {
+        updated.textContent = shown ? fp161UpdatedLabel(ageSeconds, lastUpdated) : 'loading…';
+        updated.classList.toggle('fp161-stale',
+            ageSeconds !== null && ageSeconds !== undefined && ageSeconds > 1800);
+    }
+}
+// FP161: Hub Markets card figures from the same payload, so the
+// Hub never shows a stale snapshot while Kaivor stays open.
+function renderHubMarkets(ticker, ageSeconds, lastUpdated) {
+    const marketsEl = document.getElementById('hub-markets');
+    if (!marketsEl) return;
+    const picks = [['Gold', 'Gold'], ['Bitcoin', 'Bitcoin'], ['GBP_USD', '£ → $']];
+    const shown = picks.filter(([key]) => ticker && typeof ticker[key] === 'number');
+    marketsEl.innerHTML = shown.length
+        ? shown.map(([key, label]) => '<div class="hub-market"><span>' + label + '</span><strong>' + escapeHtml(formatMarketPrice(key, ticker[key])) + '</strong></div>').join('')
+            + '<div class="hub-market"><span>' + escapeHtml(fp161UpdatedLabel(ageSeconds, lastUpdated)) + ' · auto-updates</span></div>'
+        : 'Prices load automatically — give them a moment.';
+}
+
 async function updateFinanceTicker() {
     try {
         const response = await fetch('/api/ticker', {cache:'no-store'});
@@ -3660,6 +3756,12 @@ async function updateFinanceTicker() {
         const result = await response.json();
         if (!result.success) throw new Error('Ticker unavailable');
         Object.entries(result.ticker || {}).forEach(([key, value]) => updateMarketValue(key, value));
+        // FP161: home strip + Hub figures ride the same poll.
+        renderFp161MarketsStrip(result.ticker || {}, result.age_seconds, result.last_updated);
+        renderHubMarkets(result.ticker || {}, result.age_seconds, result.last_updated);
+        if (window.fp160LoadBriefLive && document.getElementById('fp160-brief-live')) {
+            window.fp160LoadBriefLive();
+        }
         const refresh = result.refresh || {};
         if (result.age_seconds !== null) marketHistoryFill = null;
         if (refresh.running) {
@@ -5907,12 +6009,10 @@ async function loadMorningHubMarkets() {
     try {
         const response = await fetch('/api/ticker', {cache: 'no-store'});
         const result = await response.json();
-        const ticker = (result && result.ticker) || {};
-        const picks = [['Gold', 'Gold'], ['Bitcoin', 'Bitcoin'], ['GBP_USD', '£ → $']];
-        const shown = picks.filter(([key]) => typeof ticker[key] === 'number');
-        marketsEl.innerHTML = shown.length
-            ? shown.map(([key, label]) => '<div class="hub-market"><span>' + label + '</span><strong>' + escapeHtml(formatMarketPrice(key, ticker[key])) + '</strong></div>').join('')
-            : 'Prices load from the Markets view — the Market Watch tile below refreshes them.';
+        // FP161: same renderer the 5-minute poll uses, so Hub
+        // figures stay live in place after this first load.
+        renderHubMarkets((result && result.ticker) || {},
+            result && result.age_seconds, result && result.last_updated);
     } catch (error) {
         marketsEl.textContent = 'Prices unavailable — check your connection and try again.';
     }
@@ -6385,7 +6485,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     initializeMarketTicker();
     updateMarketPanelVisibility();
     updateFinanceTicker();
-    marketPollTimer=setInterval(updateFinanceTicker,30000);
+    // FP161: auto-update every 5 minutes while Kaivor is open
+    // (server refreshes its data on a 15-minute TTL). Paused while
+    // the app is hidden to save battery/data; refreshes at once
+    // when Richie comes back to it. Covers the home strip, the
+    // Hub figures, Market Watch and the brief-card strip.
+    marketPollTimer=setInterval(() => {
+        if (!document.hidden) updateFinanceTicker();
+    }, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) updateFinanceTicker();
+    });
     // FP092: the first page of stories shows on load; the rest wait
     // behind "Load more stories". (A # view opened below hides the
     // button again through cacheNewsContainer/showWeather.)
@@ -10434,6 +10544,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         } catch (e) { /* markets strip is best-effort */ }
         if (parts.length) slot.innerHTML = parts.join('<br>');
     }
+    window.fp160LoadBriefLive = loadBriefLive;
     function buildBriefTools() {
         var card = briefCard();
         if (!card || document.getElementById('fp160-brief-tools')) return;

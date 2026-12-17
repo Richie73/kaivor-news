@@ -1,0 +1,43 @@
+FP161: markets back at the top of the home screen, auto-updating
+(17 Dec 2026)
+
+Richie, 18:57: "I also need the markets back at the top of the
+home screen but I need them to auto update as well as the figures
+in the hub." FP152 had moved Market Watch to the Hub; FP160 made
+the server data auto-refresh. This puts a slim strip back on top
+and makes every market figure on screen ride the same live poll.
+
+Home strip (templates/index.html):
+- One compact pill row (~34px) under the live pill, above the
+  category chips — no card, no heading, horizontally scrollable.
+  Same instruments as Market Watch: Gold, Bitcoin, S&P 500,
+  Brent, GBP/USD, GBP/EUR, EUR/USD, from the same /api/ticker
+  data. Server-rendered values first paint, JS keeps them live.
+- Arrow shows movement since the previous poll (the ticker has
+  no day-change field; day change stays in the Markets view).
+- Small "Updated HH:MM" at the right; labelled stale past
+  30 minutes, matching the Market Watch panel rule.
+- Tap opens the full Markets view, like the pre-FP152 strip.
+
+Auto-update:
+- Poll every 5 minutes while Kaivor is open (server refreshes
+  its data on the FP160 15-minute TTL), paused while the app is
+  hidden, immediate refresh on visibility return. Replaces the
+  old blind 30-second ticker poll.
+- One payload updates everything in place: home strip, Hub
+  Markets card figures (now with Updated label), Hub Market
+  Watch panel, and the FP160 brief-card weather/markets strip.
+  Hub first load uses the same renderer — no stale snapshot.
+- Manual Markets refresh button unchanged.
+
+Service worker cache bumped fp160-v1 -> fp161-v1 (FP160 test
+assertion updated to match). Bottom-nav glyphs, snow Hub-only,
+PIN, reader and brief strip untouched.
+
+Tests: tests/test_markets_strip_fp161.py (5 new) + FP160 pack
+tests + markets view tests: 20 passed, 1 pre-existing failure
+(test_markets_view_fp086 asserts refreshMarketsFromView absent;
+the FP152 title-row button still calls it — untouched by FP161).
+JS syntax-checked; Flask test client renders strip above chips.
+
+Live verification: (filled in after deploy)
