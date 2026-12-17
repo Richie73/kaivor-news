@@ -67,3 +67,23 @@ client homepage 200 with ticker/watch/source markers. No
 headless browser on the VM — no screenshot render check.
 
 Live verification: (filled in after deploy)
+
+Live verification (17 Dec 2026):
+- Commits ebae779 (FP162) + 7bb442a (custom feeds SSRF-safe on
+  every refresh), Cloud Run revision kaivor-news-00037-hv9,
+  100% traffic. Push read back from GitHub (blob SHAs matched).
+- Homepage 200 with duplicated ticker groups + watch/source
+  markers; /api/ticker live values after deploy refresh.
+- PIN-gated endpoints return 401 unauthenticated:
+  /api/watch/projects, /api/custom-sources,
+  /api/reading/progress, /api/rams. Hazard library 16 incl.
+  electrical + COSHH.
+- News refresh after deploy: 707 articles, 70 feeds
+  (66 ok), The Moscow Times ok with 15 stories — defaults
+  unaffected by the registry change.
+- Database tables create on first authenticated use; direct
+  VM-to-Postgres verification is blocked by the egress proxy
+  (benchmarking-IP SSL failure), so first real save is Richie's
+  tap test (source add, watch project, page log, RAMS save).
+  Checker SSRF rejection verified locally (private IP refused);
+  live feed check needs his unlocked session.
