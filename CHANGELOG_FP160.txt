@@ -80,4 +80,21 @@ test_news_freshness.py::test_freshness_filter_and_newest_first
 new routes checked via Flask test client (health/gigs sync 401
 unauthenticated).
 
-Live verification: filled in after deploy.
+Live verification (17 Dec 2026, commit 3f271e6, Cloud Run rev
+kaivor-news-00034-g9c, 100% traffic):
+- Homepage 200 with FP160 UI; news refresh completed 711 articles,
+  15 Moscow Times cards (MT chips), Guardian/BBC/NYT etc present.
+- /api/gigs: 2 synced real gigs (Trivium Manchester 2 Apr 2027,
+  Bruce Dickinson Manchester 30 Nov 2027), prices not checked yet.
+- Health sync run manually: sleep 371 min stored; 9 health days
+  (8-16 Dec) stored. /api/hub/health 401 unauthenticated (PIN).
+- Markets auto-refresh: first ticker read after deploy triggered
+  background refresh; values live ~1s later (Gold $3,722.90,
+  Brent $87.26, Bitcoin $46,139.73, S&P 500 7,176.55, GBP/USD
+  1.2774) with age_seconds honest.
+- Assistant archive: GET /briefs returns past briefs (17/16/15 Dec
+  ...), search q=Liverpool matches 2.
+- Open-Meteo from this VM hit its daily limit during verification;
+  the brief strip fetches weather from Richie's phone browser
+  (same source as the Weather tab) and degrades to markets-only
+  if weather fails.
