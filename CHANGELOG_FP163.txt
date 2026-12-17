@@ -1,0 +1,76 @@
+FP163: KWGT widget feed, offline reading queue, deal keyword
+alerts, tool inventory, quote builder (17 Dec 2026)
+
+Richie, 21:31: "Build all five packs" — the 21:30 list.
+
+Pack 1 — KWGT widget feed:
+- GET /api/widget/feed returns next Liverpool fixture + countdown,
+  latest brief headline + date, markets snapshot, last night's
+  sleep as small JSON for KWGT polling (Cache-Control private,
+  5 minutes).
+- Privacy first: sleep/brief are personal, so the feed requires
+  Richie's secret key (401 + no personal data without it). KWGT
+  reliably polls a URL, so the key travels as ?key= (documented
+  in Settings as a secret); X-Kaivor-Key header also accepted.
+- Settings (PIN-gated): create/regenerate/revoke. Key shown once;
+  server stores only its SHA-256 hash (public.widget_feed_key,
+  RLS, no policies). Plain-words KWGT setup steps + example
+  formula and JSON paths in Settings.
+
+Pack 2 — Offline reading queue:
+- "Save offline" on story cards (news + Saved) extracts clean
+  text via the existing PIN-gated /api/read_text and stores it
+  explicitly on-device in IndexedDB (kaivor-offline). Offline
+  list in the Hub card/view with storage size, read in the
+  existing reader overlay, per-article delete and clear-all.
+- Deliberate user-initiated exception: only articles Richie taps
+  to save, on his phone. Service worker still never caches
+  personal API responses (cache bumped fp163-v1). Extraction
+  failure is reported honestly — nothing is marked saved.
+
+Pack 3 — Deal keyword alerts:
+- PIN-gated keyword list in Settings (starts empty, none seeded,
+  50 max; public.deal_keywords, RLS). Matched against Deals on
+  every news refresh (background, word-boundary sensible,
+  plurals tolerated) and immediately when a keyword is added.
+- New matches land in the FP149 alert centre with stable dedupe
+  keys (no repeats across refreshes). Push type "deals" added,
+  default OFF — buzzes only if Richie turns it on in
+  Notifications; existing subscriptions default off too.
+
+Pack 4 — Tool & kit inventory:
+- Hub card + view, PIN-gated CRUD (public.tool_items, RLS):
+  name, category, location (van/site/home or free text), serial
+  number, purchase date/cost, lent-out flag with who/since,
+  notes. Search + location filter, honest recorded-value total
+  (only items with a cost). Serials PIN-gated, never logged.
+  No photos (no safe upload pattern yet). Starts empty.
+
+Pack 5 — Quote builder:
+- Hub card + view, PIN-gated (public.quote_drafts, RLS):
+  customer/job, line items (labour days × day rate — blank, never
+  invented; materials; mileage prefilled 45p labelled as the
+  HMRC rate, editable), VAT toggle with editable rate (default
+  off; arithmetic only, no tax advice), subtotal/VAT/total,
+  notes/validity, copy-as-text, save/list/reopen/delete.
+- CIS tracker current-quarter mileage shown as read-only
+  reference; never auto-added to a quote. Starts empty.
+
+Declutter: everything behind Hub cards, Settings cards or a tap;
+no new stacked home chrome. Bottom-nav glyphs, snow Hub-only,
+PIN patterns unchanged.
+
+Tests: tests/test_fp163_packs.py (13) — key hash/matching,
+feed 401/200/regenerate/revoke, headline extraction, keyword
+boundaries/plurals/dedupe, deals push default off, tool
+cleaning/summary/CRUD, quote maths/VAT/text/CRUD, PIN gating,
+UI markers. Relevant suites: FP160/FP161/FP162/news-freshness
+43 passed with FP163. Pre-existing failures left untouched:
+test_smart_push_today_fp149 (stale fp156-v1 SW assertion,
+stale reading marker) and test_markets_view_fp086
+(refreshMarketsFromView assertion; hideMarketsView count updated
+for the new views). Inline JS node --check clean; Flask test
+client homepage 200 with FP163 markers. No headless browser on
+the VM — no screenshot render check.
+
+Live verification: (filled in after deploy)

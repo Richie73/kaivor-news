@@ -2056,6 +2056,18 @@
             <div id="hub-watch" class="hub-list">Loading watch projects…</div>
         </div>
         <div class="card">
+            <h3>🧰 Tool &amp; Kit Inventory</h3>
+            <div id="hub-tools" class="hub-list">Loading tool inventory…</div>
+        </div>
+        <div class="card">
+            <h3>🧮 Quote Builder</h3>
+            <div id="hub-quotes" class="hub-list">Loading quotes…</div>
+        </div>
+        <div class="card">
+            <h3>📥 Offline Reading</h3>
+            <div id="hub-offline" class="hub-list">Loading offline articles…</div>
+        </div>
+        <div class="card">
             <h3>🚗 Travel</h3>
             <div id="hub-travel" class="hub-list">Loading travel…</div>
         </div>
@@ -2103,6 +2115,8 @@
                 <button onclick="triggerStoryTimeline(this)">Timeline</button>
                 <button onclick="triggerAiBrief(this)">AI Brief</button>
                 <button onclick="triggerReadText(this)">Read full text</button>
+                    <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
+                <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
                 <button onclick="openAskModal(this)">Ask AI</button>
                 <button class="btn-save{% if article.id in saved_ids %} saved{% endif %}" onclick="toggleSave(this)">{{ 'Saved ✓' if article.id in saved_ids else 'Save' }}</button>
             </div>
@@ -5151,6 +5165,9 @@ function renderMorningHub() {
     loadMorningHubParcels();
     loadMorningHubRams();
     loadMorningHubWatch();
+    loadMorningHubTools();
+    loadMorningHubQuotes();
+    loadMorningHubOffline();
     loadMorningHubReceipts();
     loadMorningHubTodoist();
     loadMorningHubTravel();
@@ -10263,7 +10280,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     /* ---------- Push client ---------- */
     function pushPrefs() {
         return lsGet('kaivor-push-prefs', {
-            prefs: {price: true, lfc: true, parcel: true, brief: true, gig: true},
+            prefs: {price: true, lfc: true, parcel: true, brief: true, gig: true, deals: false},
             quiet_start: '21:30', quiet_end: '05:00'
         });
     }
@@ -10431,6 +10448,7 @@ document.addEventListener('DOMContentLoaded',()=>{
             switchRow('parcel', '📦 Parcels', 'A tracked parcel gets a new scan.', settings.prefs.parcel) +
             switchRow('brief', '🌅 Morning brief', 'When today’s brief lands, about 06:00.', settings.prefs.brief) +
             switchRow('gig', '🎸 Gigs', 'A saved artist announces a gig near you.', settings.prefs.gig) +
+            switchRow('deals', '🏷️ Deal matches', 'A deal matches one of your keywords. Off unless you turn it on.', settings.prefs.deals) +
             '<div class="settings-label" style="margin-top:14px;">Quiet hours</div>' +
             '<div class="fp149-quiet"><label>From <input type="time" id="fp149-quiet-start" value="' +
             esc(settings.quiet_start) + '"></label>' +
@@ -10550,7 +10568,8 @@ document.addEventListener('DOMContentLoaded',()=>{
             '<button type="button" class="fp149-switch" role="switch" id="fp149-snow-switch" ' +
             'aria-checked="' + (snowOn ? 'true' : 'false') + '" aria-label="December snow"></button></div>' +
             '<p class="evidence-note">Ghost-dark lives with the other themes in Appearance above. ' +
-            'Eddie wears a scarf on matchdays and dozes after 21:30.</p></div>';
+            'Eddie wears a scarf on matchdays and dozes after 21:30.</p></div>' +
+            fp163SettingsCardsHtml();
         container.appendChild(wrap);
         // Segmented display controls get real listeners (no inline JS).
         wrap.querySelectorAll('[data-density-choice],[data-text-choice],[data-fab-choice]')
@@ -10573,6 +10592,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         });
         renderNotificationSettings();
         renderMoneySettings();
+        loadWidgetKeyStatus();
+        loadDealKeywords();
     }
 
     /* ---------- Fun: snow + Eddie badge ---------- */
@@ -11353,6 +11374,674 @@ document.addEventListener('DOMContentLoaded',()=>{
         init();
     }
 })();
+
+/* FP163: KWGT widget feed settings, offline reading queue (explicit
+   on-device IndexedDB store — only articles Richie taps "Save
+   offline" on; the service worker still never caches personal
+   APIs), deal keyword alerts, tool inventory, quote builder. */
+function fp163Money(v) { return '£' + Number(v || 0).toFixed(2); }
+async function fp163Api(path, options) {
+    const res = await fetch(path, Object.assign({cache: 'no-store'}, options || {}));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+        throw new Error(data.error || (res.status === 401
+            ? 'Unlock via the 📚 Reading tab (same PIN) first.'
+            : 'Kaivor could not do that just now.'));
+    }
+    return data;
+}
+function fp163JsonOptions(method, body) {
+    return {method: method, headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body || {})};
+}
+function fp163ShowView(title, status, html) {
+    hideWeatherView(); hideMarketsView(); hideMorningHubView();
+    cacheNewsContainer();
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+    scrollKaivorToTop();
+    document.getElementById('section-title').textContent = title;
+    document.getElementById('status').textContent = status;
+    document.getElementById('articles-container').innerHTML = html;
+}
+
+/* ---------- Pack 2: offline reading queue (IndexedDB) ---------- */
+function fp163OfflineDb() {
+    return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) { reject(new Error('This browser has no on-device storage.')); return; }
+        const req = indexedDB.open('kaivor-offline', 1);
+        req.onupgradeneeded = () => {
+            req.result.createObjectStore('articles', {keyPath: 'id'});
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+async function fp163OfflineAll() {
+    const db = await fp163OfflineDb();
+    return new Promise((resolve, reject) => {
+        const req = db.transaction('articles').objectStore('articles').getAll();
+        req.onsuccess = () => resolve((req.result || []).sort(
+            (a, b) => String(b.saved_at).localeCompare(String(a.saved_at))));
+        req.onerror = () => reject(req.error);
+    });
+}
+async function fp163OfflinePut(item) {
+    const db = await fp163OfflineDb();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('articles', 'readwrite');
+        tx.objectStore('articles').put(item);
+        tx.oncomplete = () => resolve(item);
+        tx.onerror = () => reject(tx.error);
+    });
+}
+async function fp163OfflineDelete(id) {
+    const db = await fp163OfflineDb();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('articles', 'readwrite');
+        tx.objectStore('articles').delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+async function fp163OfflineClear() {
+    const db = await fp163OfflineDb();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('articles', 'readwrite');
+        tx.objectStore('articles').clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+function fp163SizeLabel(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+async function saveOffline(button) {
+    const card = button.closest('.card');
+    if (!card) return;
+    const titleEl = card.querySelector('h3 a');
+    const url = titleEl ? titleEl.href : '';
+    const title = titleEl ? titleEl.textContent.trim() : 'Article';
+    const sourceEl = card.querySelector('.source-name');
+    const source = sourceEl ? sourceEl.textContent.trim() : '';
+    if (!url) { snack('No article link to save.'); return; }
+    button.disabled = true;
+    const original = button.textContent;
+    button.textContent = 'Saving…';
+    try {
+        const data = await fp163Api('/api/read_text',
+            fp163JsonOptions('POST', {url: url}));
+        if (!data.text) throw new Error('Full text was unavailable for that article.');
+        const item = {id: url, url: url, title: title, source: source,
+                      text: data.text, saved_at: new Date().toISOString(),
+                      size: new Blob([data.text]).size};
+        await fp163OfflinePut(item);
+        button.textContent = 'Offline ✓';
+        snack('Saved offline on this phone ✓');
+        loadMorningHubOffline();
+    } catch (e) {
+        button.textContent = original;
+        snack(e.message || 'Could not save that article offline.');
+    } finally {
+        button.disabled = false;
+    }
+}
+async function loadMorningHubOffline() {
+    const el = document.getElementById('hub-offline');
+    if (!el) return;
+    try {
+        const items = await fp163OfflineAll();
+        const size = items.reduce((sum, i) => sum + (i.size || 0), 0);
+        el.innerHTML = '<div class="hub-market"><span>' +
+            (items.length ? items.length + ' article' + (items.length === 1 ? '' : 's') +
+                ' on this phone · ' + fp163SizeLabel(size)
+                : 'Nothing saved for offline yet.') +
+            '</span></div><div class="hub-market"><a href="#" onclick="showOfflineQueue(); return false;">Open offline reading →</a></div>';
+    } catch (e) {
+        el.innerHTML = '<div class="hub-market"><span>Offline storage unavailable in this browser.</span></div>';
+    }
+}
+async function showOfflineQueue() {
+    fp163ShowView('Offline Reading', 'Saved on this phone — no signal needed.',
+        '<div id="offline-list"><div class="card">Loading…</div></div>');
+    const list = document.getElementById('offline-list');
+    try {
+        const items = await fp163OfflineAll();
+        const size = items.reduce((sum, i) => sum + (i.size || 0), 0);
+        list.innerHTML =
+            '<div class="card"><h3>📥 On this phone</h3>' +
+            '<p class="evidence-note">' + items.length + ' article' +
+            (items.length === 1 ? '' : 's') + ' · ' + fp163SizeLabel(size) +
+            ' stored. Only articles you tap “Save offline” on are kept here.</p>' +
+            (items.length ? '<button type="button" class="btn-secondary" onclick="clearOfflineQueue()">Clear all offline articles</button>' : '') +
+            '<div id="offline-status" class="fp162-status" role="status"></div></div>' +
+            (items.length ? items.map(item =>
+                '<div class="card"><div class="source-name">' + escapeHtml(item.source || '') + '</div>' +
+                '<h3>' + escapeHtml(item.title) + '</h3>' +
+                '<p class="evidence-note">Saved ' + escapeHtml(new Date(item.saved_at).toLocaleString('en-GB')) +
+                ' · ' + fp163SizeLabel(item.size || 0) + '</p>' +
+                '<div class="btn-group"><button type="button" onclick="openOfflineArticle(this)" data-offline-id="' +
+                encodeURIComponent(item.id) + '">Read offline</button>' +
+                '<button type="button" class="btn-secondary" onclick="deleteOfflineArticle(this)" data-offline-id="' +
+                encodeURIComponent(item.id) + '">Delete</button></div></div>').join('')
+            : '<div class="card"><p class="evidence-note">Nothing here yet. Tap “Save offline” on any story and it will be readable here with no signal.</p></div>');
+    } catch (e) {
+        list.innerHTML = '<div class="card"><p class="evidence-note">Offline storage is unavailable in this browser.</p></div>';
+    }
+}
+async function openOfflineArticle(button) {
+    const id = decodeURIComponent(button.getAttribute('data-offline-id') || '');
+    try {
+        const items = await fp163OfflineAll();
+        const item = items.find(i => i.id === id);
+        if (!item) { snack('That offline article is gone.'); return; }
+        document.getElementById('reader-source').textContent = item.source || 'Offline';
+        document.getElementById('reader-title').textContent = item.title;
+        document.getElementById('reader-meta').textContent =
+            'Saved offline ' + new Date(item.saved_at).toLocaleString('en-GB');
+        document.getElementById('reader-image').style.display = 'none';
+        document.getElementById('reader-body').innerHTML =
+            String(item.text || '').split(/\n{2,}/).map(p =>
+                '<p>' + escapeHtml(p.trim()) + '</p>').join('');
+        const link = document.getElementById('reader-chrome-link');
+        const linkBottom = document.getElementById('reader-chrome-link-bottom');
+        if (link) link.href = item.url;
+        if (linkBottom) linkBottom.href = item.url;
+        document.getElementById('reader-overlay').classList.add('open');
+    } catch (e) {
+        snack('Could not open that offline article.');
+    }
+}
+async function deleteOfflineArticle(button) {
+    await fp163OfflineDelete(decodeURIComponent(button.getAttribute('data-offline-id') || '')).catch(() => {});
+    showOfflineQueue(); loadMorningHubOffline();
+}
+async function clearOfflineQueue() {
+    await fp163OfflineClear().catch(() => {});
+    snack('Offline articles cleared.');
+    showOfflineQueue(); loadMorningHubOffline();
+}
+
+/* ---------- Pack 4: tool & kit inventory ---------- */
+let fp163Tools = [];
+let fp163EditingToolId = null;
+async function loadMorningHubTools() {
+    const el = document.getElementById('hub-tools');
+    if (!el) return;
+    try {
+        const data = await fp163Api('/api/tools');
+        const s = data.summary || {};
+        el.innerHTML = '<div class="hub-market"><span>' +
+            (s.count ? s.count + ' item' + (s.count === 1 ? '' : 's') +
+                (s.lent_out ? ' · ' + s.lent_out + ' lent out' : '') +
+                (s.costed_count ? ' · ' + fp163Money(s.total_value) + ' recorded value' : '')
+                : 'No tools logged yet.') +
+            '</span></div><div class="hub-market"><a href="#" onclick="showTools(); return false;">Open tool inventory →</a></div>';
+    } catch (e) {
+        el.innerHTML = '<div class="hub-market"><a href="#" onclick="showTools(); return false;">Open tool inventory →</a></div>';
+    }
+}
+function showTools() {
+    fp163EditingToolId = null;
+    fp163ShowView('Tool & Kit Inventory', 'Van, site and home — serials stay PIN-gated.', `
+        <div class="card" data-category="Tools">
+            <h3>🧰 Add a tool</h3>
+            <div class="settings-label">Name</div>
+            <input id="tool-name" class="manager-input" type="text" placeholder="e.g. Makita combi drill">
+            <div class="fp162-grid">
+                <div><div class="settings-label">Category</div>
+                <input id="tool-category" class="manager-input" type="text" placeholder="e.g. Power tools"></div>
+                <div><div class="settings-label">Location</div>
+                <input id="tool-location" class="manager-input" type="text" list="tool-locations" placeholder="van / site / home">
+                <datalist id="tool-locations"><option value="van"></option><option value="site"></option><option value="home"></option><option value="other"></option></datalist></div>
+            </div>
+            <div class="fp162-grid">
+                <div><div class="settings-label">Serial number</div>
+                <input id="tool-serial" class="manager-input" type="text" autocomplete="off"></div>
+                <div><div class="settings-label">Cost (£, optional)</div>
+                <input id="tool-cost" class="manager-input" type="number" min="0" step="0.01"></div>
+                <div><div class="settings-label">Bought (optional)</div>
+                <input id="tool-purchase-date" class="manager-input" type="date"></div>
+            </div>
+            <label class="evidence-note"><input id="tool-lent-out" type="checkbox"> Lent out</label>
+            <div class="fp162-grid">
+                <div><div class="settings-label">Lent to</div>
+                <input id="tool-lent-to" class="manager-input" type="text"></div>
+                <div><div class="settings-label">Since</div>
+                <input id="tool-lent-since" class="manager-input" type="date"></div>
+            </div>
+            <div class="settings-label">Notes</div>
+            <textarea id="tool-notes" class="manager-input" rows="2"></textarea>
+            <div class="fp162-grid">
+                <button type="button" id="tool-save-btn" onclick="saveTool()">Add tool</button>
+                <button type="button" class="btn-secondary" onclick="showTools()">Clear form</button>
+            </div>
+            <div id="tool-status" class="fp162-status" role="status"></div>
+            <p class="evidence-note">No photos yet — Kaivor has no safe photo upload. Serials are only shown after PIN unlock.</p>
+        </div>
+        <div class="card" data-category="Tools">
+            <h3>Your kit</h3>
+            <div class="fp162-grid">
+                <input id="tool-search" class="manager-input" type="search" placeholder="Search name, category, serial…" oninput="renderTools()">
+                <select id="tool-location-filter" class="manager-input" onchange="renderTools()">
+                    <option value="">All locations</option><option>van</option>
+                    <option>site</option><option>home</option><option>other</option>
+                </select>
+            </div>
+            <div id="tools-summary" class="fp162-status"></div>
+            <div id="tools-list">Loading…</div>
+        </div>`);
+    loadTools();
+}
+async function loadTools() {
+    const list = document.getElementById('tools-list');
+    if (!list) return;
+    try {
+        const data = await fp163Api('/api/tools');
+        fp163Tools = data.items || [];
+        renderTools(data.summary);
+    } catch (e) {
+        list.innerHTML = '<p class="evidence-note">' + escapeHtml(e.message) + '</p>';
+    }
+}
+function renderTools(summary) {
+    const list = document.getElementById('tools-list');
+    if (!list) return;
+    const q = (document.getElementById('tool-search') || {}).value || '';
+    const loc = (document.getElementById('tool-location-filter') || {}).value || '';
+    const needle = q.trim().toLowerCase();
+    const shown = fp163Tools.filter(t =>
+        (!loc || String(t.location).toLowerCase() === loc) &&
+        (!needle || [t.name, t.category, t.serial, t.location, t.lent_to]
+            .join(' ').toLowerCase().includes(needle)));
+    const sumEl = document.getElementById('tools-summary');
+    if (sumEl) {
+        const costed = fp163Tools.filter(t => t.cost != null);
+        const total = costed.reduce((s, t) => s + Number(t.cost), 0);
+        sumEl.textContent = fp163Tools.length + ' items · ' +
+            fp163Tools.filter(t => t.lent_out).length + ' lent out · ' +
+            fp163Money(total) + ' recorded value (' + costed.length +
+            ' of ' + fp163Tools.length + ' with a cost entered)';
+    }
+    list.innerHTML = shown.length ? shown.map(t =>
+        '<div class="fp162-row"><span class="grow"><strong>' + escapeHtml(t.name) + '</strong>' +
+        ' <span class="fp162-muted">' + escapeHtml(t.location) +
+        (t.category ? ' · ' + escapeHtml(t.category) : '') + '</span><br>' +
+        '<span class="fp162-muted">' +
+        (t.serial ? 'Serial ' + escapeHtml(t.serial) + ' · ' : '') +
+        (t.cost != null ? fp163Money(t.cost) + ' · ' : '') +
+        (t.purchase_date ? 'bought ' + escapeHtml(t.purchase_date) + ' · ' : '') +
+        (t.lent_out ? 'Lent to ' + escapeHtml(t.lent_to || 'someone') +
+            (t.lent_since ? ' since ' + escapeHtml(t.lent_since) : '') : 'With you') +
+        (t.notes ? '<br>' + escapeHtml(t.notes) : '') + '</span></span>' +
+        '<button type="button" class="btn-secondary" onclick="editTool(' + Number(t.id) + ')">Edit</button>' +
+        '<button type="button" class="btn-secondary" onclick="deleteTool(' + Number(t.id) + ')">Delete</button></div>'
+    ).join('') : '<p class="evidence-note">' +
+        (fp163Tools.length ? 'Nothing matches that filter.' : 'No tools yet — add your first above.') + '</p>';
+}
+function toolFormData() {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    return {name: v('tool-name'), category: v('tool-category'),
+            location: v('tool-location'), serial: v('tool-serial'),
+            cost: v('tool-cost'), purchase_date: v('tool-purchase-date'),
+            lent_out: !!(document.getElementById('tool-lent-out') || {}).checked,
+            lent_to: v('tool-lent-to'), lent_since: v('tool-lent-since'),
+            notes: v('tool-notes')};
+}
+async function saveTool() {
+    const status = document.getElementById('tool-status');
+    try {
+        if (fp163EditingToolId) {
+            await fp163Api('/api/tools/' + fp163EditingToolId,
+                fp163JsonOptions('PUT', toolFormData()));
+            snack('Tool updated ✓');
+        } else {
+            await fp163Api('/api/tools', fp163JsonOptions('POST', toolFormData()));
+            snack('Tool added ✓');
+        }
+        showTools(); loadMorningHubTools();
+    } catch (e) {
+        if (status) status.textContent = e.message;
+    }
+}
+function editTool(id) {
+    const t = fp163Tools.find(x => Number(x.id) === Number(id));
+    if (!t) return;
+    fp163EditingToolId = id;
+    const set = (elId, value) => { const el = document.getElementById(elId); if (el) el.value = value || ''; };
+    set('tool-name', t.name); set('tool-category', t.category);
+    set('tool-location', t.location); set('tool-serial', t.serial);
+    set('tool-cost', t.cost); set('tool-purchase-date', t.purchase_date);
+    set('tool-lent-to', t.lent_to); set('tool-lent-since', t.lent_since);
+    set('tool-notes', t.notes);
+    const lent = document.getElementById('tool-lent-out');
+    if (lent) lent.checked = !!t.lent_out;
+    const btn = document.getElementById('tool-save-btn');
+    if (btn) btn.textContent = 'Save changes';
+    scrollKaivorToTop();
+}
+async function deleteTool(id) {
+    try {
+        await fp163Api('/api/tools/' + id, {method: 'DELETE'});
+        snack('Tool deleted.');
+        loadTools(); loadMorningHubTools();
+    } catch (e) { snack(e.message); }
+}
+
+/* ---------- Pack 5: quote builder ---------- */
+let fp163EditingQuoteId = null;
+async function loadMorningHubQuotes() {
+    const el = document.getElementById('hub-quotes');
+    if (!el) return;
+    try {
+        const data = await fp163Api('/api/quotes');
+        const quotes = data.quotes || [];
+        el.innerHTML = '<div class="hub-market"><span>' +
+            (quotes.length ? quotes.length + ' saved quote' + (quotes.length === 1 ? '' : 's') +
+                ' · latest ' + fp163Money((quotes[0].quote || {}).total)
+                : 'No quotes yet.') +
+            '</span></div><div class="hub-market"><a href="#" onclick="showQuotes(); return false;">Open quote builder →</a></div>';
+    } catch (e) {
+        el.innerHTML = '<div class="hub-market"><a href="#" onclick="showQuotes(); return false;">Open quote builder →</a></div>';
+    }
+}
+function quoteLineHtml(label, qty, rate) {
+    return '<div class="fp162-grid quote-line">' +
+        '<input class="manager-input quote-label" type="text" placeholder="Item" value="' + escapeHtml(label || '') + '">' +
+        '<input class="manager-input quote-qty" type="number" min="0" step="any" placeholder="Qty" value="' + escapeHtml(qty == null ? '' : qty) + '" oninput="renderQuoteTotals()">' +
+        '<input class="manager-input quote-rate" type="number" min="0" step="0.01" placeholder="Rate £" value="' + escapeHtml(rate == null ? '' : rate) + '" oninput="renderQuoteTotals()">' +
+        '<button type="button" class="btn-secondary" onclick="this.closest(\'.quote-line\').remove(); renderQuoteTotals()">Remove</button></div>';
+}
+function showQuotes() {
+    fp163EditingQuoteId = null;
+    fp163ShowView('Quote Builder', 'Labour, materials, mileage — copyable text out.', `
+        <div class="card" data-category="Quotes">
+            <h3>🧮 New quote</h3>
+            <div id="quote-cis-reference" class="evidence-note"></div>
+            <div class="fp162-grid">
+                <div><div class="settings-label">Customer</div>
+                <input id="quote-customer" class="manager-input" type="text"></div>
+                <div><div class="settings-label">Job</div>
+                <input id="quote-job" class="manager-input" type="text"></div>
+            </div>
+            <div class="settings-label">Lines (quantity × rate)</div>
+            <div id="quote-lines"></div>
+            <div class="fp162-grid">
+                <button type="button" class="btn-secondary" onclick="addQuoteLine('Labour (days)', '', '')">＋ Labour</button>
+                <button type="button" class="btn-secondary" onclick="addQuoteLine('Materials', 1, '')">＋ Materials</button>
+                <button type="button" class="btn-secondary" onclick="addQuoteLine('Mileage (miles)', '', 0.45)">＋ Mileage</button>
+                <button type="button" class="btn-secondary" onclick="addQuoteLine('', '', '')">＋ Line</button>
+            </div>
+            <p class="evidence-note">Mileage starts at 45p/mile (the HMRC rate) — edit it if you charge differently. Day rate is yours to fill in; Kaivor does not guess it.</p>
+            <label class="evidence-note"><input id="quote-vat-on" type="checkbox" onchange="renderQuoteTotals()"> Add VAT</label>
+            <div class="fp162-grid">
+                <div><div class="settings-label">VAT rate %</div>
+                <input id="quote-vat-rate" class="manager-input" type="number" min="0" max="100" step="any" value="20" oninput="renderQuoteTotals()"></div>
+                <div><div class="settings-label">Valid</div>
+                <input id="quote-validity" class="manager-input" type="text" placeholder="e.g. 30 days"></div>
+            </div>
+            <div class="settings-label">Notes</div>
+            <textarea id="quote-notes" class="manager-input" rows="2"></textarea>
+            <div id="quote-totals" class="fp162-status"></div>
+            <div class="fp162-grid">
+                <button type="button" id="quote-save-btn" onclick="saveQuote()">Save quote</button>
+                <button type="button" class="btn-secondary" onclick="copyQuoteText()">Copy as text</button>
+                <button type="button" class="btn-secondary" onclick="showQuotes()">Clear form</button>
+            </div>
+            <div id="quote-status" class="fp162-status" role="status"></div>
+            <p class="evidence-note">Arithmetic only — Kaivor gives no tax advice. Check VAT treatment yourself or with Ally.</p>
+        </div>
+        <div class="card" data-category="Quotes">
+            <h3>Saved quotes</h3>
+            <div id="quotes-list">Loading…</div>
+        </div>`);
+    addQuoteLine('Labour (days)', '', '');
+    loadQuotes();
+}
+function addQuoteLine(label, qty, rate) {
+    const box = document.getElementById('quote-lines');
+    if (!box) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = quoteLineHtml(label, qty, rate);
+    box.appendChild(wrap.firstChild);
+    renderQuoteTotals();
+}
+function quoteFormData() {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    const lines = Array.from(document.querySelectorAll('.quote-line')).map(row => ({
+        label: row.querySelector('.quote-label').value,
+        qty: row.querySelector('.quote-qty').value,
+        rate: row.querySelector('.quote-rate').value
+    }));
+    return {customer: v('quote-customer'), job: v('quote-job'), lines: lines,
+            vat_on: !!(document.getElementById('quote-vat-on') || {}).checked,
+            vat_rate: v('quote-vat-rate'), validity: v('quote-validity'),
+            notes: v('quote-notes')};
+}
+function quoteTotals(data) {
+    let subtotal = 0;
+    (data.lines || []).forEach(l => {
+        subtotal += Math.round((Number(l.qty) || 0) * (Number(l.rate) || 0) * 100) / 100;
+    });
+    subtotal = Math.round(subtotal * 100) / 100;
+    const vat = data.vat_on
+        ? Math.round(subtotal * (Number(data.vat_rate) || 0)) / 100 : 0;
+    return {subtotal: subtotal, vat: Math.round(vat * 100) / 100,
+            total: Math.round((subtotal + vat) * 100) / 100};
+}
+function renderQuoteTotals() {
+    const el = document.getElementById('quote-totals');
+    if (!el) return;
+    const data = quoteFormData();
+    const t = quoteTotals(data);
+    el.textContent = 'Subtotal ' + fp163Money(t.subtotal) +
+        (data.vat_on ? ' · VAT ' + fp163Money(t.vat) : '') +
+        ' · Total ' + fp163Money(t.total);
+}
+async function loadQuotes() {
+    const list = document.getElementById('quotes-list');
+    if (!list) return;
+    try {
+        const data = await fp163Api('/api/quotes');
+        const ref = data.cis_miles_reference;
+        const refEl = document.getElementById('quote-cis-reference');
+        if (refEl && ref) {
+            refEl.textContent = 'CIS tracker reference: ' + ref.miles +
+                ' business miles logged this quarter (from ' +
+                ref.quarter_start + '). Not added to any quote automatically.';
+        }
+        const quotes = data.quotes || [];
+        list.innerHTML = quotes.length ? quotes.map(q =>
+            '<div class="fp162-row"><span class="grow"><strong>' +
+            escapeHtml(q.customer || 'Quote') + '</strong>' +
+            (q.job ? ' <span class="fp162-muted">' + escapeHtml(q.job) + '</span>' : '') +
+            '<br><span class="fp162-muted">' + fp163Money((q.quote || {}).total) +
+            ' · updated ' + escapeHtml(String(q.updated_at || '').slice(0, 10)) + '</span></span>' +
+            '<button type="button" class="btn-secondary" onclick="openQuote(' + Number(q.id) + ')">Open</button>' +
+            '<button type="button" class="btn-secondary" onclick="deleteQuote(' + Number(q.id) + ')">Delete</button></div>'
+        ).join('') : '<p class="evidence-note">No saved quotes yet.</p>';
+        window._fp163Quotes = quotes;
+    } catch (e) {
+        list.innerHTML = '<p class="evidence-note">' + escapeHtml(e.message) + '</p>';
+    }
+}
+function openQuote(id) {
+    const saved = (window._fp163Quotes || []).find(q => Number(q.id) === Number(id));
+    if (!saved) return;
+    const q = saved.quote || {};
+    fp163EditingQuoteId = id;
+    const set = (elId, value) => { const el = document.getElementById(elId); if (el) el.value = value || ''; };
+    set('quote-customer', q.customer); set('quote-job', q.job);
+    set('quote-validity', q.validity); set('quote-notes', q.notes);
+    set('quote-vat-rate', q.vat_rate);
+    const vat = document.getElementById('quote-vat-on');
+    if (vat) vat.checked = !!q.vat_on;
+    const box = document.getElementById('quote-lines');
+    if (box) {
+        box.innerHTML = '';
+        (q.lines || []).forEach(l => addQuoteLine(l.label, l.qty, l.rate));
+        if (!(q.lines || []).length) addQuoteLine('', '', '');
+    }
+    const btn = document.getElementById('quote-save-btn');
+    if (btn) btn.textContent = 'Save changes';
+    renderQuoteTotals();
+    scrollKaivorToTop();
+}
+async function saveQuote() {
+    const status = document.getElementById('quote-status');
+    try {
+        if (fp163EditingQuoteId) {
+            await fp163Api('/api/quotes/' + fp163EditingQuoteId,
+                fp163JsonOptions('PUT', quoteFormData()));
+            snack('Quote updated ✓');
+        } else {
+            await fp163Api('/api/quotes', fp163JsonOptions('POST', quoteFormData()));
+            snack('Quote saved ✓');
+        }
+        showQuotes(); loadMorningHubQuotes();
+    } catch (e) {
+        if (status) status.textContent = e.message;
+    }
+}
+async function deleteQuote(id) {
+    try {
+        await fp163Api('/api/quotes/' + id, {method: 'DELETE'});
+        snack('Quote deleted.');
+        loadQuotes(); loadMorningHubQuotes();
+    } catch (e) { snack(e.message); }
+}
+async function copyQuoteText() {
+    const status = document.getElementById('quote-status');
+    try {
+        const data = await fp163Api('/api/quotes/preview',
+            fp163JsonOptions('POST', quoteFormData()));
+        await navigator.clipboard.writeText(data.text);
+        snack('Quote copied — paste it anywhere ✓');
+    } catch (e) {
+        if (status) status.textContent = e.message;
+    }
+}
+
+/* ---------- Settings: widget feed + deal keywords ---------- */
+function fp163SettingsCardsHtml() {
+    return '<div class="card" data-category="Settings"><h3>🧩 KWGT widget feed</h3>' +
+        '<p class="evidence-note">A private JSON feed for your KWGT home-screen widgets: ' +
+        'next Liverpool fixture, brief headline, markets and last night’s sleep. ' +
+        'It needs your secret key — anyone with the key can read it, so treat it like a password.</p>' +
+        '<div id="widget-key-status" class="fp162-status">Checking…</div>' +
+        '<div class="fp162-grid">' +
+        '<button type="button" onclick="createWidgetKey()">Create / regenerate key</button>' +
+        '<button type="button" class="btn-secondary" onclick="revokeWidgetKey()">Revoke key</button></div>' +
+        '<div id="widget-key-output"></div>' +
+        '<div class="settings-label" style="margin-top:12px;">Setting up KWGT, one step at a time</div>' +
+        '<ol class="evidence-note" style="padding-left:20px;line-height:1.7">' +
+        '<li>Tap “Create / regenerate key” above, then “Copy feed address”.</li>' +
+        '<li>Open KWGT and edit your widget.</li>' +
+        '<li>Add a text item where you want the Kaivor line.</li>' +
+        '<li>Tap the calculator icon to edit its formula.</li>' +
+        '<li>Paste a formula like the example below, swapping in your copied feed address.</li>' +
+        '<li>Save. KWGT refreshes web data on its own schedule (check its update settings if it looks stale).</li></ol>' +
+        '<p class="evidence-note">Example formula (brief headline):<br>' +
+        '<code>$wg("YOUR-FEED-ADDRESS", json, ".brief.headline")$</code><br>' +
+        'Other paths: <code>.liverpool.label</code>, <code>.liverpool.kickoff_local</code>, ' +
+        '<code>.markets.Gold</code>, <code>.sleep.duration_label</code>.</p></div>' +
+        '<div class="card" data-category="Settings"><h3>🏷️ Deal keyword alerts</h3>' +
+        '<p class="evidence-note">Kaivor checks Deals against your keywords on every refresh. ' +
+        'Matches land in the 🔔 alert centre; turn on “Deal matches” under Notifications if you want a buzz too.</p>' +
+        '<div class="fp162-grid"><input id="deal-keyword-input" class="manager-input" type="text" ' +
+        'placeholder="e.g. 45W charger, Seiko, Kindle">' +
+        '<button type="button" onclick="addDealKeyword()">Add keyword</button></div>' +
+        '<div id="deal-keyword-status" class="fp162-status" role="status"></div>' +
+        '<div id="deal-keywords-list" class="settings-list">Loading…</div></div>';
+}
+async function loadWidgetKeyStatus() {
+    const el = document.getElementById('widget-key-status');
+    if (!el) return;
+    try {
+        const data = await fp163Api('/api/widget/key');
+        el.textContent = data.configured
+            ? 'A key is active (created ' + String(data.created_at || '').slice(0, 10) +
+              (data.last_used_at ? ', last used ' + String(data.last_used_at).slice(0, 16).replace('T', ' ') : ', not used yet') +
+              '). The key itself cannot be shown again — regenerate to get a new one.'
+            : 'No key yet. Create one to switch the feed on.';
+    } catch (e) {
+        el.textContent = e.message;
+    }
+}
+async function createWidgetKey() {
+    const out = document.getElementById('widget-key-output');
+    try {
+        const data = await fp163Api('/api/widget/key', fp163JsonOptions('POST', {}));
+        const feedUrl = window.location.origin + data.feed_path;
+        if (out) {
+            out.innerHTML = '<p class="evidence-note"><strong>Copy this now — it is shown once.</strong><br>' +
+                'Feed address (contains your secret key):</p>' +
+                '<input id="widget-feed-url" class="manager-input" type="text" readonly value="' +
+                escapeHtml(feedUrl) + '">' +
+                '<div class="fp162-grid"><button type="button" onclick="copyWidgetFeedUrl()">Copy feed address</button></div>' +
+                '<p class="evidence-note">Regenerating replaces the old key straight away — update KWGT after.</p>';
+        }
+        loadWidgetKeyStatus();
+    } catch (e) {
+        if (out) out.innerHTML = '<p class="evidence-note">' + escapeHtml(e.message) + '</p>';
+    }
+}
+async function copyWidgetFeedUrl() {
+    const input = document.getElementById('widget-feed-url');
+    if (!input) return;
+    try {
+        await navigator.clipboard.writeText(input.value);
+        snack('Feed address copied ✓');
+    } catch (e) {
+        input.select();
+        snack('Copy failed — long-press the address to copy it.');
+    }
+}
+async function revokeWidgetKey() {
+    try {
+        await fp163Api('/api/widget/key', {method: 'DELETE'});
+        const out = document.getElementById('widget-key-output');
+        if (out) out.innerHTML = '<p class="evidence-note">Key revoked — the feed is off until you create a new key.</p>';
+        loadWidgetKeyStatus();
+    } catch (e) { snack(e.message); }
+}
+async function loadDealKeywords() {
+    const list = document.getElementById('deal-keywords-list');
+    if (!list) return;
+    try {
+        const data = await fp163Api('/api/deal-keywords');
+        const keywords = data.keywords || [];
+        list.innerHTML = keywords.length ? keywords.map(k =>
+            '<div class="fp162-row"><span class="grow"><strong>' + escapeHtml(k.keyword) +
+            '</strong></span><button type="button" class="btn-secondary" onclick="deleteDealKeyword(' +
+            Number(k.id) + ')">Remove</button></div>').join('')
+            : '<div class="fp162-muted">No keywords yet — add what you are hunting above.</div>';
+    } catch (e) {
+        list.innerHTML = '<div class="fp162-muted">' + escapeHtml(e.message) + '</div>';
+    }
+}
+async function addDealKeyword() {
+    const input = document.getElementById('deal-keyword-input');
+    const status = document.getElementById('deal-keyword-status');
+    try {
+        await fp163Api('/api/deal-keywords',
+            fp163JsonOptions('POST', {keyword: input ? input.value : ''}));
+        if (input) input.value = '';
+        if (status) status.textContent = 'Keyword added — current Deals checked straight away; matches appear in the 🔔 centre.';
+        loadDealKeywords();
+    } catch (e) {
+        if (status) status.textContent = e.message;
+    }
+}
+async function deleteDealKeyword(id) {
+    try {
+        await fp163Api('/api/deal-keywords/' + id, {method: 'DELETE'});
+        loadDealKeywords();
+    } catch (e) { snack(e.message); }
+}
+
 </script>
 </body>
 </html>

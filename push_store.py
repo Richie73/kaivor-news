@@ -39,8 +39,11 @@ from zoneinfo import ZoneInfo
 
 LONDON = ZoneInfo("Europe/London")
 
-ALERT_TYPES = ("price", "lfc", "parcel", "brief", "gig", "test")
-DEFAULT_PREFS = {name: True for name in ALERT_TYPES if name != "test"}
+ALERT_TYPES = ("price", "lfc", "parcel", "brief", "gig", "deals", "test")
+# FP163: deal keyword alerts collect in the alert centre by
+# default but only buzz if Richie turns "deals" on.
+DEFAULT_PREFS = {name: name != "deals"
+                 for name in ALERT_TYPES if name != "test"}
 DEFAULT_QUIET_START = "21:30"
 DEFAULT_QUIET_END = "05:00"
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -253,7 +256,7 @@ def subscription_wants(sub: dict, alert_type: str, now: datetime,
                        bypass_quiet: bool = False) -> bool:
     if alert_type != "test":
         prefs = sub.get("prefs") or {}
-        if not prefs.get(alert_type, True):
+        if not prefs.get(alert_type, alert_type != "deals"):
             return False
     if not bypass_quiet and in_quiet_hours(
             now, sub.get("quiet_start") or DEFAULT_QUIET_START,

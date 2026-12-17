@@ -10,15 +10,21 @@
  * - Public read APIs (football scores, gigs, ticker): stale-while-
  *   revalidate so tab switches feel instant.
  * - Everything else under /api/ (PIN-gated/personal: sleep, RAMS,
- *   receipts, memories, alerts, shopping, parcels, prompts writes):
+ *   receipts, memories, alerts, shopping, parcels, prompts writes,
+ *   widget feed, tools, quotes, deal keywords):
  *   network only, never stored.
+ * - FP163 offline reading is the one deliberate exception, and it
+ *   is NOT this worker: articles Richie explicitly taps "Save
+ *   offline" on are stored by the page in IndexedDB on his phone,
+ *   with a clear-all button. This worker still caches no personal
+ *   API responses.
  *
  * Push (FP149): payloads are empty by design. On push we fetch the
  * newest alert from the PIN-gated /api/alerts with the session
  * cookie and show it; if that fails (locked session), a generic
  * "open Kaivor" notification is shown instead.
  */
-const VERSION = 'fp162-v1';
+const VERSION = 'fp163-v1';
 const SHELL_CACHE = 'kaivor-shell-' + VERSION;
 const PAGE_CACHE = 'kaivor-pages-' + VERSION;
 const API_CACHE = 'kaivor-api-' + VERSION;

@@ -77,7 +77,7 @@ def test_other_views_hide_the_markets_view():
         start = html.index(opener)
         window = html[start:start + len(opener) + 60]
         assert "hideMarketsView();" in window, opener
-    assert html.count("hideMarketsView();") == 10  # one call site per other view (FP114: showTasks joined)
+    assert html.count("hideMarketsView();") == 12  # FP162 watch view + FP163 shared view helper joined
 
 
 def test_markets_rows_show_price_change_range_and_sparkline():

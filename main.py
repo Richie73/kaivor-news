@@ -84,6 +84,10 @@ from hub_tools_store import (
     reading_progress_summary,
 )
 from source_manager import CATEGORIES as SOURCE_CATEGORIES, FeedCheckError, check_feed
+from fp163_store import (
+    clean_keyword, compute_quote, find_deal_matches, fp163_store_or_none,
+    generate_widget_key, quote_as_text, tools_summary,
+)
 from tasks_store import task_store_or_none
 from auto_remember import distinctive_words
 from core.ai.request import AIRequest
@@ -125,6 +129,16 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_ask_ai",
     "api_chat",
     "api_cis_add",
+    "api_widget_key_revoke",
+    "api_widget_key_create",
+    "api_tool_update",
+    "api_tool_remove",
+    "api_tool_add",
+    "api_quote_update",
+    "api_quote_remove",
+    "api_quote_add",
+    "api_deal_keyword_remove",
+    "api_deal_keyword_add",
     "api_cis_remove",
     "api_custom_sources_add",
     "api_custom_sources_check",
@@ -1312,6 +1326,9 @@ def refresh_news(fetcher=None):
         _news_cache["articles"] = report["articles"]
         _news_cache["last_updated"] = time.time()
         _feed_quality_state.update({"checked_at": time.time(), "snapshot": report})
+    # FP163: deal keyword alerts evaluate each refresh in the
+    # background so a slow alerts write never delays the news.
+    _start_deal_keyword_check(report["articles"])
     return report["articles"]
 
 
@@ -4420,6 +4437,474 @@ def _start_auto_remember(user_text, assistant_text):
             print(f"[auto-remember] failed: {exc}", flush=True)
 
     threading.Thread(target=_run, daemon=True).start()
+
+
+# ------------------------------------------------------------------
+# FP163: KWGT widget feed, deal keyword alerts, tool inventory,
+# quote builder. (Offline reading queue is client-side IndexedDB.)
+# Personal data throughout: PIN-gated routes, Supabase via
+# fp163_store (RLS on, no policies), service worker network-only.
+# ------------------------------------------------------------------
+
+def _fp163_store_or_503(label):
+    store = fp163_store_or_none()
+    if store is None:
+        return None, (jsonify({"success": False,
+                                "error": label + " is not configured on this server."}), 503)
+    return store, None
+
+
+# --- Pack 1: KWGT widget feed -------------------------------------
+# KWGT's wg() function can set request headers in newer versions,
+# but the reliable, documented-for-years route is a URL it polls —
+# so the key travels as a ?key= query parameter and is treated as a
+# secret: shown once in PIN-gated Settings, stored only as a hash,
+# regenerable/revocable there. An X-Kaivor-Key header is also
+# accepted for tools that can send one. Unauthenticated requests
+# get 401 and no personal data (sleep/brief never leak).
+
+@app.route("/api/widget/key", methods=["GET"])
+def api_widget_key_status():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _fp163_store_or_503("Widget feed")
+    if error:
+        return error
+    try:
+        return jsonify({"success": True, **store.widget_key_status()})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Widget feed storage is unavailable right now."}), 503
+
+
+@app.route("/api/widget/key", methods=["POST"])
+def api_widget_key_create():
+    store, error = _fp163_store_or_503("Widget feed")
+    if error:
+        return error
+    key = generate_widget_key()
+    try:
+        store.set_widget_key(key)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Widget feed storage is unavailable right now."}), 503
+    # The plain key is returned exactly once, here. Only its hash
+    # is stored, so it cannot be shown again — regenerate instead.
+    return jsonify({"success": True, "key": key,
+                    "feed_path": "/api/widget/feed?key=" + key})
+
+
+@app.route("/api/widget/key", methods=["DELETE"])
+def api_widget_key_revoke():
+    store, error = _fp163_store_or_503("Widget feed")
+    if error:
+        return error
+    try:
+        return jsonify({"success": True, "revoked": store.revoke_widget_key()})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Widget feed storage is unavailable right now."}), 503
+
+
+def _brief_headline(markdown):
+    """First UK headline bullet from brief markdown, plain text."""
+    lines = str(markdown or "").splitlines()
+    in_uk = False
+    first_bullet = ""
+    for raw in lines:
+        line = raw.strip()
+        if line.startswith("#"):
+            in_uk = "uk" in line.lower() and "headline" in line.lower()
+            continue
+        if line.startswith(("- ", "* ")):
+            text = line[2:].strip()
+            text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+            text = text.replace("**", "").strip()
+            if in_uk and text:
+                return text[:300]
+            if not first_bullet and text:
+                first_bullet = text[:300]
+    return first_bullet
+
+
+def _widget_feed_payload():
+    now = datetime.now(LONDON)
+    payload = {"success": True,
+               "generated_at": now.isoformat(),
+               "liverpool": None, "brief": None,
+               "markets": {}, "markets_updated_at": None,
+               "sleep": None}
+    try:
+        fixture = ((get_scores().get("liverpool") or {})
+                   .get("next_fixture") or None)
+        if fixture:
+            kickoff = None
+            countdown_hours = None
+            try:
+                kickoff = datetime.fromisoformat(
+                    str(fixture.get("date") or "").replace("Z", "+00:00"))
+                countdown_hours = round(
+                    (kickoff - now).total_seconds() / 3600, 1)
+            except ValueError:
+                kickoff = None
+            payload["liverpool"] = {
+                "home": fixture.get("home"), "away": fixture.get("away"),
+                "home_short": fixture.get("home_short"),
+                "away_short": fixture.get("away_short"),
+                "competition": fixture.get("competition"),
+                "kickoff": fixture.get("date"),
+                "kickoff_local": (kickoff.astimezone(LONDON).strftime(
+                    "%a %d %b %H:%M") if kickoff else None),
+                "countdown_hours": countdown_hours,
+                "label": "{} v {}".format(
+                    fixture.get("home_short") or fixture.get("home") or "",
+                    fixture.get("away_short") or fixture.get("away") or ""),
+            }
+    except Exception:
+        pass
+    try:
+        response = requests.get(_BRIEF_ALERT_URL, timeout=10)
+        if response.ok:
+            brief = (response.json() or {}).get("brief") or {}
+            if brief:
+                payload["brief"] = {
+                    "title": brief.get("title"),
+                    "date": str(brief.get("created_at") or "")[:10] or None,
+                    "headline": _brief_headline(brief.get("content_markdown")),
+                }
+    except Exception:
+        pass
+    try:
+        _maybe_auto_refresh_finance()
+        with _cache_lock:
+            payload["markets"] = dict(_finance_cache.get("data") or {})
+            updated = float(_finance_cache.get("last_updated") or 0)
+        payload["markets_updated_at"] = (
+            datetime.fromtimestamp(updated, LONDON).isoformat()
+            if updated else None)
+    except Exception:
+        pass
+    try:
+        store = sleep_store_or_none()
+        latest = store.latest_sleep() if store is not None else None
+        if latest:
+            minutes = latest.get("duration_minutes")
+            payload["sleep"] = {
+                "date": str(latest.get("sleep_date") or "")[:10] or None,
+                "duration_minutes": minutes,
+                "duration_label": ("{}h {:02d}m".format(
+                    int(minutes) // 60, int(minutes) % 60)
+                    if minutes is not None else None),
+            }
+    except Exception:
+        pass
+    return payload
+
+
+@app.route("/api/widget/feed", methods=["GET"])
+def api_widget_feed():
+    store, error = _fp163_store_or_503("Widget feed")
+    if error:
+        return error
+    supplied = (request.headers.get("X-Kaivor-Key", "").strip()
+                or request.args.get("key", "").strip())
+    try:
+        authorised = store.check_widget_key(supplied)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Widget feed storage is unavailable right now."}), 503
+    if not authorised:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    response = jsonify(_widget_feed_payload())
+    # KWGT polls on its own schedule; 5 minutes is plenty and keeps
+    # the personal payload out of shared caches.
+    response.headers["Cache-Control"] = "private, max-age=300"
+    return response
+
+
+# --- Pack 3: deal keyword alerts ----------------------------------
+# Keywords start empty (none seeded). Each news refresh matches
+# Deals articles; new matches land in the FP149 alert centre with
+# a stable dedupe key, and push only if Richie turns the "deals"
+# notification type on (default off — see push_store).
+
+@app.route("/api/deal-keywords", methods=["GET"])
+def api_deal_keywords():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _fp163_store_or_503("Deal keyword alerts")
+    if error:
+        return error
+    try:
+        return jsonify({"success": True, "keywords": store.list_keywords()})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Deal keywords are unavailable right now."}), 503
+
+
+@app.route("/api/deal-keywords", methods=["POST"])
+def api_deal_keyword_add():
+    store, error = _fp163_store_or_503("Deal keyword alerts")
+    if error:
+        return error
+    keyword = clean_keyword((request.json or {}).get("keyword"))
+    if len(keyword) < 2:
+        return jsonify({"success": False,
+                        "error": "Type a keyword of at least 2 characters."}), 400
+    try:
+        added = store.add_keyword(keyword)
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Deal keywords are unavailable right now."}), 503
+    # Check the current Deals list straight away so Richie sees
+    # matches for deals already in Kaivor, not just future ones.
+    with _news_lock:
+        articles = list(_news_cache.get("articles") or [])
+    _start_deal_keyword_check(articles)
+    return jsonify({"success": True, "keyword": added})
+
+
+@app.route("/api/deal-keywords/<int:keyword_id>", methods=["DELETE"])
+def api_deal_keyword_remove(keyword_id):
+    store, error = _fp163_store_or_503("Deal keyword alerts")
+    if error:
+        return error
+    try:
+        removed = store.delete_keyword(keyword_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Deal keywords are unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False,
+                        "error": "No keyword with that id."}), 404
+    return jsonify({"success": True})
+
+
+_DEAL_CHECK_LOCK = threading.Lock()
+
+
+def _run_deal_keyword_check(articles) -> dict:
+    """Match Deals against keywords; alert-centre new matches only."""
+    fired = []
+    try:
+        store = fp163_store_or_none()
+        if store is None:
+            return {"fired": fired}
+        keywords = [k["keyword"] for k in store.list_keywords()]
+        if not keywords:
+            return {"fired": fired}
+        for match in find_deal_matches(articles, keywords)[:10]:
+            article = match["article"]
+            title = str(article.get("title") or "Deal")[:160]
+            result = record_and_dispatch(
+                "deals",
+                "🏷️ Deal match: " + match["keyword"],
+                title,
+                "/?view=hub",
+                dedupe_key=match["dedupe_key"],
+            )
+            if result.get("recorded"):
+                fired.append(match["keyword"])
+    except Exception:
+        pass
+    return {"fired": fired}
+
+
+def _start_deal_keyword_check(articles):
+    if not articles:
+        return
+    if not _DEAL_CHECK_LOCK.acquire(blocking=False):
+        return
+
+    def _run():
+        try:
+            _run_deal_keyword_check(articles)
+        finally:
+            _DEAL_CHECK_LOCK.release()
+
+    threading.Thread(target=_run, daemon=True,
+                     name="kaivor-deal-keywords").start()
+
+
+# --- Pack 4: tool & kit inventory ---------------------------------
+# Serial numbers are sensitive: PIN-gated throughout, never logged.
+# No photos — Kaivor still has no safe upload pattern (FP162).
+
+@app.route("/api/tools", methods=["GET"])
+def api_tools():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _fp163_store_or_503("Tool inventory")
+    if error:
+        return error
+    try:
+        items = store.list_tools()
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Tool inventory is unavailable right now."}), 503
+    return jsonify({"success": True, "items": items,
+                    "summary": tools_summary(items)})
+
+
+@app.route("/api/tools", methods=["POST"])
+def api_tool_add():
+    store, error = _fp163_store_or_503("Tool inventory")
+    if error:
+        return error
+    if not str((request.json or {}).get("name") or "").strip():
+        return jsonify({"success": False,
+                        "error": "Give the tool a name."}), 400
+    try:
+        return jsonify({"success": True,
+                        "item": store.add_tool(request.json or {})})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Tool inventory is unavailable right now."}), 503
+
+
+@app.route("/api/tools/<int:tool_id>", methods=["PUT"])
+def api_tool_update(tool_id):
+    store, error = _fp163_store_or_503("Tool inventory")
+    if error:
+        return error
+    if not str((request.json or {}).get("name") or "").strip():
+        return jsonify({"success": False,
+                        "error": "Give the tool a name."}), 400
+    try:
+        updated = store.update_tool(tool_id, request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Tool inventory is unavailable right now."}), 503
+    if updated is None:
+        return jsonify({"success": False,
+                        "error": "No tool with that id."}), 404
+    return jsonify({"success": True, "item": updated})
+
+
+@app.route("/api/tools/<int:tool_id>", methods=["DELETE"])
+def api_tool_remove(tool_id):
+    store, error = _fp163_store_or_503("Tool inventory")
+    if error:
+        return error
+    try:
+        removed = store.delete_tool(tool_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Tool inventory is unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False,
+                        "error": "No tool with that id."}), 404
+    return jsonify({"success": True})
+
+
+# --- Pack 5: quote builder ----------------------------------------
+# Arithmetic only, no tax advice: VAT is a toggle with an editable
+# rate, off by default. Day rate starts blank — never invented.
+
+def _cis_quarter_miles_reference():
+    """Current MTD quarter mileage total from the CIS tracker, as a
+    read-only reference for the quote builder. None if unavailable."""
+    try:
+        store = cis_store_or_none()
+        if store is None:
+            return None
+        today = datetime.now(LONDON).date()
+        quarter_start_month = ((today.month - 1) // 3) * 3 + 1
+        start = today.replace(month=quarter_start_month, day=1)
+        miles = 0.0
+        for entry in store.list_entries():
+            if entry.get("kind") != "mileage":
+                continue
+            try:
+                entry_date = datetime.fromisoformat(
+                    str(entry.get("entry_date"))[:10]).date()
+            except ValueError:
+                continue
+            if start <= entry_date <= today and entry.get("miles"):
+                miles += float(entry["miles"])
+        return {"quarter_start": start.isoformat(),
+                "miles": round(miles, 1)}
+    except Exception:
+        return None
+
+
+@app.route("/api/quotes", methods=["GET"])
+def api_quotes():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _fp163_store_or_503("Quote builder")
+    if error:
+        return error
+    try:
+        quotes = store.list_quotes()
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Quotes are unavailable right now."}), 503
+    return jsonify({"success": True, "quotes": quotes,
+                    "cis_miles_reference": _cis_quarter_miles_reference()})
+
+
+@app.route("/api/quotes", methods=["POST"])
+def api_quote_add():
+    store, error = _fp163_store_or_503("Quote builder")
+    if error:
+        return error
+    try:
+        saved = store.add_quote(request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Quotes are unavailable right now."}), 503
+    return jsonify({"success": True, "quote": saved,
+                    "text": quote_as_text((request.json or {}))})
+
+
+@app.route("/api/quotes/<int:quote_id>", methods=["PUT"])
+def api_quote_update(quote_id):
+    store, error = _fp163_store_or_503("Quote builder")
+    if error:
+        return error
+    try:
+        updated = store.update_quote(quote_id, request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Quotes are unavailable right now."}), 503
+    if updated is None:
+        return jsonify({"success": False,
+                        "error": "No quote with that id."}), 404
+    return jsonify({"success": True, "quote": updated,
+                    "text": quote_as_text((request.json or {}))})
+
+
+@app.route("/api/quotes/<int:quote_id>", methods=["DELETE"])
+def api_quote_remove(quote_id):
+    store, error = _fp163_store_or_503("Quote builder")
+    if error:
+        return error
+    try:
+        removed = store.delete_quote(quote_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Quotes are unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False,
+                        "error": "No quote with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/quotes/preview", methods=["POST"])
+def api_quote_preview():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    data = request.json or {}
+    return jsonify({"success": True, "quote": compute_quote(data),
+                    "text": quote_as_text(data)})
 
 
 _startup()
