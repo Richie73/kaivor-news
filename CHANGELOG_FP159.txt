@@ -27,5 +27,11 @@ Tests: tests/test_moscow_times_fp159.py (source present with direct
 URL/tier/fallback, existing World sources kept, URLs unique) plus
 the existing news-freshness suite.
 
-Live verification: pending at first push; results appended after
-deploy + refresh check.
+Live verification (17 Dec 2026, commit f006ed8, Cloud Run rev
+kaivor-news-00033-6h6): homepage 200; cron refresh triggered;
+ /api/publisher-feeds shows World|The Moscow Times status ok,
+article_count 15, error null. Homepage carries 15 unique Moscow
+Times stories in World with direct themoscowtimes.com article
+links (so the direct feed answers Cloud Run and the Google News
+fallback is not currently needed), e.g. "Pro-War Blogger Under
+House Arrest in Fraud Case" (17 Dec 2026).
