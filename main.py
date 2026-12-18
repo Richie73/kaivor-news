@@ -1676,6 +1676,27 @@ def api_finance_history():
     })
 
 
+# FP166: publishers that block Kaivor's honest-UA article fetch
+# (FP165 live evidence), so their cards can never get the
+# publisher's own picture. Their stock bar is strict (two
+# headline-keyword hits) and the fallback is a designed
+# monogram tile — never a loosely-related stock photo, and
+# never a spoofed preview-bot user-agent (Richie's choice,
+# 18 Dec 2026).
+_FP166_BLOCKED_SOURCES = frozenset({
+    "financial times", "ft", "the washington post",
+    "washington post", "bloomberg", "the economist", "economist",
+})
+
+
+def _fp166_stock_kwargs(source):
+    """Stock relevance bar for a source: strict for blocked
+    publishers, strong for everyone else (FP166)."""
+    if (source or "").strip().lower() in _FP166_BLOCKED_SOURCES:
+        return {"strict": True}
+    return {"strong": True}
+
+
 @app.route("/api/stock_image", methods=["GET"])
 def api_stock_image():
     """FP089: a stock photo for one headline, via Openverse.
@@ -1701,9 +1722,12 @@ def api_stock_image():
     except ValueError:
         attempt = 0
     attempt = max(0, min(attempt, 64))
-    result = get_stock_image(headline, category, attempt)
+    # FP166: strong/strict bar — weak stock loses to the tile.
+    result = get_stock_image(
+        headline, category, attempt,
+        **_fp166_stock_kwargs(request.args.get("source")))
     if not result:
-        return jsonify({"success": False})
+        return jsonify({"success": False, "fallback": "monogram"})
     return jsonify({"success": True, "image_url": result["url"],
                     "credit": result["credit"], "query": result["query"]})
 
@@ -1719,8 +1743,11 @@ def api_article_image():
     headline and ?category= as /api/stock_image; ?attempt=
     rotates the stock pick on duplicates; ?stock_only=1 skips the
     publisher image (the client asks for it when that image is
-    already showing on another card or failed to load). A miss
-    everywhere is success:false — the card stays text-only.
+    already showing on another card or failed to load). FP166:
+    stock must clear the strong bar (strict for blocked
+    publishers, ?source= names the publisher); a miss everywhere
+    is success:false with fallback "monogram" — the card shows
+    its designed publisher tile, never a blank box.
     """
     headline = (request.args.get("q") or "").strip()
     if not headline or len(headline) > 200:
@@ -1741,9 +1768,11 @@ def api_article_image():
                             "alt": publisher["alt"],
                             "illustrative": False,
                             "source": "publisher"})
-    result = get_stock_image(headline, category, attempt)
+    result = get_stock_image(
+        headline, category, attempt,
+        **_fp166_stock_kwargs(request.args.get("source")))
     if not result:
-        return jsonify({"success": False})
+        return jsonify({"success": False, "fallback": "monogram"})
     return jsonify({"success": True, "image_url": result["url"],
                     "credit": result["credit"], "query": result["query"],
                     "illustrative": True, "source": "stock"})

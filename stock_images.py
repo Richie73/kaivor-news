@@ -463,9 +463,23 @@ def _score_image(item, keywords, category):
     return _score_words(_item_words(item), keywords, category)
 
 
-def _words_pass(words, keywords, category):
-    """The relevance gate, on a word set — see _image_passes."""
+def _words_pass(words, keywords, category, strong=False, strict=False):
+    """The relevance gate, on a word set — see _image_passes.
+
+    FP166: strong/strict are the monogram-tile era bars. Stock now
+    competes with a designed publisher tile, not a blank box, so a
+    merely-passing photo is no longer good enough: strong needs
+    two headline-keyword hits, or one keyword corroborated by two
+    further distinct signals; strict (publishers whose own image
+    fetch is blocked — FT, WaPo, Bloomberg, Economist) needs two
+    headline-keyword hits outright, no category corroboration."""
     keyword_hits, category_hits = _score_words(words, keywords, category)
+    if strict:
+        return len(keyword_hits) >= 2
+    if strong:
+        return (len(keyword_hits) >= 2
+                or (len(keyword_hits) >= 1
+                    and len(keyword_hits | category_hits) >= 3))
     if category not in _CATEGORY_WORDS:
         return len(keyword_hits) >= 1
     # FP132: one word doing all the work is never enough. A
@@ -486,7 +500,7 @@ def _words_pass(words, keywords, category):
     return len(keyword_hits | category_hits) >= 2
 
 
-def _image_passes(item, keywords, category):
+def _image_passes(item, keywords, category, strong=False, strict=False):
     """Does this photo belong with its headline? For a gated
     category (Sport, Technology, Android, Science, Business, Deals,
     World, UK) it passes when it matches on at least two INDEPENDENT
@@ -499,7 +513,8 @@ def _image_passes(item, keywords, category):
     ungated category (Culture) needs one keyword match. A
     photo that passes nothing is worse than no photo at all.
     """
-    return _words_pass(_item_words(item), keywords, category)
+    return _words_pass(_item_words(item), keywords, category,
+                       strong=strong, strict=strict)
 
 
 def _trim_item(item):
@@ -573,14 +588,16 @@ def _extend_pool(query, pool):
     return pool
 
 
-def _passing_candidates(items, keywords, category):
+def _passing_candidates(items, keywords, category,
+                        strong=False, strict=False):
     """Pool items that pass the relevance gate for this headline,
     as (score, item) pairs, best first (score desc, then URL for
     a stable order). The score is keyword hits plus category
     hits, as in FP089.2."""
     scored = []
     for item in items:
-        if not _words_pass(item["words"], keywords, category):
+        if not _words_pass(item["words"], keywords, category,
+                           strong=strong, strict=strict):
             continue
         keyword_hits, category_hits = _score_words(
             item["words"], keywords, category)
@@ -621,7 +638,8 @@ def _pick_index(headline, attempt, count):
     return (base + attempt) % count
 
 
-def get_stock_image(headline, category=None, attempt=0):
+def get_stock_image(headline, category=None, attempt=0,
+                    strong=False, strict=False):
     """Best Openverse image for a headline, or None.
 
     Returns {"url", "credit", "query"} on a hit. Tries the
@@ -636,7 +654,9 @@ def get_stock_image(headline, category=None, attempt=0):
     to _STOCK_POOL_MAX_PAGES); only when the pool is exhausted
     does the next query get tried, and only when every query is
     exhausted is None returned — no photo still beats a
-    repeated or wrong photo.
+    repeated or wrong photo. FP166: strong/strict raise the
+    relevance bar (see _words_pass) because the fallback is now
+    a designed monogram tile, not an empty space.
     """
     if (category or "").strip().lower() in _NO_STOCK_CATEGORIES:
         return None
@@ -654,7 +674,8 @@ def get_stock_image(headline, category=None, attempt=0):
         pool = _pool_for_query(query)
         while True:
             scored = _passing_candidates(pool["items"], distinctive,
-                                         category)
+                                         category, strong=strong,
+                                         strict=strict)
             band = _band_for_attempt(scored, attempt)
             if attempt < len(band):
                 pick = band[_pick_index(headline, attempt, len(band))]

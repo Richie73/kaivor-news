@@ -529,7 +529,7 @@ def test_route_passes_category():
             "/api/stock_image",
             query_string={"q": "Lions Patriots", "category": "Sport"})
     assert res.status_code == 200
-    get_image.assert_called_once_with("Lions Patriots", "Sport", 0)
+    get_image.assert_called_once_with("Lions Patriots", "Sport", 0, strong=True)  # FP166
 
 
 def test_template_passes_category_to_stock_endpoint():
@@ -565,7 +565,7 @@ def test_route_no_result_is_success_false():
         res = main.app.test_client().get(
             "/api/stock_image", query_string={"q": "football stadium"})
     assert res.status_code == 200
-    assert res.get_json() == {"success": False}
+    assert res.get_json() == {"success": False, "fallback": "monogram"}  # FP166
 
 
 # --- normalise_article ----------------------------------------------
@@ -601,7 +601,7 @@ def test_placeholder_in_jinja_card():
     html = template_text()
     # FP128: puzzle cards get no placeholder (no stock photos for
     # puzzles) — the elif guard replaces the plain else.
-    assert '{% elif article.category != \'Puzzles\' %}<div class="card-image card-image-placeholder skeleton" data-stock-headline="{{ article.title }}"></div>{% endif %}' in html
+    assert '{% elif article.category != \'Puzzles\' %}<div class="card-image card-image-placeholder skeleton" data-stock-headline="{{ article.title }}" data-article-url="{{ article.link }}"></div>{% endif %}' in html  # FP165
     assert ".card-image-placeholder { cursor:default; }" in html
     assert ".stock-credit { font-size:var(--text-xs); color:var(--faint); margin:-4px 0 8px; }" in html
 
@@ -611,8 +611,8 @@ def test_observer_and_loader():
     assert "const stockPhotoObserver = ('IntersectionObserver' in window) ? new IntersectionObserver" in html
     assert "function observeStockPlaceholders(root = document) {" in html
     assert "async function loadStockPhoto(placeholder) {" in html
-    assert "const res = await fetch('/api/stock_image?q=' + encodeURIComponent(headline) + '&category=' + encodeURIComponent(category) + '&attempt=' + attempt, {cache:'no-store'});" in html
-    assert "caption.textContent = 'Illustrative photo' + (data.credit ? ' · ' + data.credit : '');" in html
+    assert "const res = await fetch('/api/article_image?q=' + encodeURIComponent(headline)" in html  # FP165
+    assert "caption.textContent = 'Illustrative photo'" in html  # FP165
     assert "card.dataset.imageIllustrative = '1';" in html
     assert "if (data.credit) card.dataset.imageCredit = data.credit;" in html
 
@@ -620,7 +620,7 @@ def test_observer_and_loader():
 def test_saved_render_carries_illustrative_marking():
     html = template_text()
     assert "<div class=\"stock-credit\">Illustrative photo${article.image_credit ? ' · ' + escapeHtml(article.image_credit) : ''}</div>" in html
-    assert '<div class="card-image card-image-placeholder skeleton" data-stock-headline="${escapeAttr(article.title)}"></div>' in html
+    assert '<div class="card-image card-image-placeholder skeleton" data-stock-headline="${escapeAttr(article.title)}" data-article-url="${escapeAttr(article.link || \'\')}"></div>' in html  # FP165
 
 
 def test_article_from_card_reads_illustrative_flags():

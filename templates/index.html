@@ -1643,6 +1643,50 @@
         #articles-container .card .published { margin-bottom:6px; }
         #articles-container .card .article-description { margin-bottom:9px; }
 
+
+        /* FP166: designed monogram tiles. When a card has no feed
+           image and the publisher's own picture cannot be fetched
+           (FT/WaPo/Bloomberg/Economist block the honest-UA fetch)
+           and no stock photo clears the strong relevance bar, the
+           placeholder IS the design: publisher-branded tile, same
+           16/9 box as a photo so layout never jumps. Brand colours
+           are fixed publisher identity in every theme; generic
+           sources take a tonal FP160 monogram colour. No animation,
+           so reduced-motion needs nothing. */
+        .fp166-tile { position:relative; display:flex; flex-direction:column;
+            align-items:center; justify-content:center; gap:5px;
+            text-align:center; overflow:hidden; box-sizing:border-box;
+            padding:16px 20px; border:1px solid var(--border);
+            background:color-mix(in srgb, var(--fp166-bg, #33526b) 84%, #000);
+            color:#fff; }
+        .fp166-tile::before { content:''; position:absolute; left:0; top:0;
+            bottom:0; width:5px; background:var(--fp160-cat, var(--brand)); }
+        .fp166-tile .fp166-mono { font-size:52px; font-weight:800;
+            line-height:1; letter-spacing:.02em; }
+        .fp166-tile .fp166-name { font-size:13px; font-weight:700;
+            letter-spacing:.14em; text-transform:uppercase; opacity:.92; }
+        .fp166-tile .fp166-cat { font-size:11px; font-weight:700;
+            letter-spacing:.22em; text-transform:uppercase; opacity:.68; }
+        .fp166-tile[data-brand="ft"] { background:#fff1e5; color:#33302e;
+            border-color:#e6d9ce; }
+        .fp166-tile[data-brand="ft"] .fp166-mono {
+            font-family:Georgia, 'Times New Roman', serif; font-size:60px;
+            font-weight:700; }
+        .fp166-tile[data-brand="economist"] { background:#e3120b; color:#fff;
+            border-color:#b30d08; }
+        .fp166-tile[data-brand="economist"] .fp166-mono {
+            font-family:Georgia, 'Times New Roman', serif; font-size:34px;
+            font-weight:700; font-style:italic; }
+        .fp166-tile[data-brand="bloomberg"] { background:#0a0a0a; color:#fff;
+            border-color:#2a2a2a; }
+        .fp166-tile[data-brand="bloomberg"] .fp166-mono { font-size:36px;
+            font-weight:800; letter-spacing:-.01em; }
+        .fp166-tile[data-brand="wapo"] { background:#101010; color:#fff;
+            border-color:#2c2c2c; }
+        .fp166-tile[data-brand="wapo"] .fp166-mono {
+            font-family:Georgia, 'Times New Roman', serif; font-size:27px;
+            font-weight:700; line-height:1.15; }
+
         /* FP160 pack 3: brief source chips + archive. Chips keep
            the FP155-157 readable link colour, visited included. */
         #hub-daily-brief a.fp160-src-chip,
@@ -2667,6 +2711,102 @@ function cacheNewsContainer() {
 // FP130: no photo repeats on the page — shown URLs are tracked,
 // and a duplicate answer is retried with a higher attempt number
 // (the server rotates its pick) up to STOCK_PHOTO_MAX_ATTEMPTS.
+
+/* FP166: designed monogram tiles (see CSS). The placeholder is
+   dressed as the publisher tile immediately, so a card never shows
+   a blank/shimmer box; a real publisher picture or a strong-match
+   stock photo swaps in over it, and any failure simply keeps the
+   tile. Brand tiles: FT salmon, Economist red, Bloomberg black,
+   WaPo masthead black/white; other sources get a tonal FP160
+   monogram colour. No UA spoofing anywhere in this chain. */
+const FP166_BRANDS = {
+    'financial times': {brand:'ft', mono:'FT', name:'Financial Times'},
+    'ft': {brand:'ft', mono:'FT', name:'Financial Times'},
+    'the economist': {brand:'economist', mono:'The Economist', name:''},
+    'economist': {brand:'economist', mono:'The Economist', name:''},
+    'bloomberg': {brand:'bloomberg', mono:'Bloomberg', name:''},
+    'the washington post': {brand:'wapo', mono:'The Washington Post', name:''},
+    'washington post': {brand:'wapo', mono:'The Washington Post', name:''}
+};
+const FP166_MONOGRAMS = {
+    'the moscow times':'MT','moscow times':'MT','bbc news':'BBC','bbc':'BBC',
+    'the guardian':'G','guardian':'G','the new york times':'NYT',
+    'new york times':'NYT','the independent':'IND','independent':'IND',
+    'cnn':'CNN','npr':'NPR','the register':'REG','techradar':'TR',
+    'trusted reviews':'TRV','expert reviews':'ER','sammobile':'SM',
+    'sammyfans':'SF','9to5google':'9TO5','android authority':'AA',
+    'android central':'AC','xda':'XDA','gsmarena':'GSM','pocket-lint':'PL',
+    'hotukdeals':'HUKD','freebooksy':'FB','bfi':'BFI','cnbc':'CNBC'
+};
+const FP166_COLOURS = ['#2e6fb0','#b03a2e','#3d9970','#7d5ba6',
+    '#b08a2e','#2e9db0','#b02e7a','#4a6b4f','#8a5a2e','#33526b'];
+function fp166Monogram(source) {
+    const name = String(source || '').trim();
+    if (!name) return 'K';
+    const known = FP166_MONOGRAMS[name.toLowerCase()];
+    if (known) return known;
+    const words = name.replace(/^the\s+/i, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+    if (!words.length) return 'K';
+    if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+    return words.slice(0, 3).map(w => w.charAt(0).toUpperCase()).join('');
+}
+function fp166Colour(source) {
+    let hash = 0; const name = String(source || '');
+    for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+    return FP166_COLOURS[hash % FP166_COLOURS.length];
+}
+function fp166DressTile(el, card) {
+    const source = (card && card.dataset.source) || '';
+    const category = (card && card.dataset.category) || '';
+    const brand = FP166_BRANDS[source.trim().toLowerCase()];
+    el.classList.remove('skeleton');
+    el.classList.add('fp166-tile');
+    el.dataset.brand = brand ? brand.brand : 'generic';
+    if (!brand) el.style.setProperty('--fp166-bg', fp166Colour(source));
+    el.setAttribute('aria-hidden', 'true');
+    el.textContent = '';
+    const mono = document.createElement('span');
+    mono.className = 'fp166-mono';
+    mono.textContent = brand ? brand.mono : fp166Monogram(source);
+    el.appendChild(mono);
+    const nameText = brand ? brand.name : source;
+    if (nameText) {
+        const name = document.createElement('span');
+        name.className = 'fp166-name';
+        name.textContent = nameText;
+        el.appendChild(name);
+    }
+    if (category) {
+        const cat = document.createElement('span');
+        cat.className = 'fp166-cat';
+        cat.textContent = category;
+        el.appendChild(cat);
+    }
+    return el;
+}
+function fp166TileElement(card) {
+    const el = document.createElement('div');
+    el.className = 'card-image';
+    return fp166DressTile(el, card);
+}
+function fp166KeepTile(placeholder) {
+    /* Failure end-state: the designed tile stays. */
+    if (!placeholder.classList.contains('fp166-tile')) {
+        fp166DressTile(placeholder, placeholder.closest('.card'));
+    }
+    placeholder.dataset.fp166Final = '1';
+}
+/* A feed image that fails to load becomes the tile too, instead
+   of the old inline onerror hiding it into a blank gap. Swapped-in
+   FP165 images carry fp166Swapped and keep their own handler. */
+document.addEventListener('error', (event) => {
+    const img = event.target;
+    if (!img || img.tagName !== 'IMG' || !img.classList.contains('card-image')) return;
+    if (img.dataset.fp166Swapped) return;
+    const card = img.closest('.card');
+    if (card) img.replaceWith(fp166TileElement(card));
+}, true);
+
 const shownStockUrls = new Set();
 const STOCK_PHOTO_MAX_ATTEMPTS = 8;
 const stockPhotoObserver = ('IntersectionObserver' in window) ? new IntersectionObserver((entries) => {
@@ -2680,6 +2820,11 @@ const stockPhotoObserver = ('IntersectionObserver' in window) ? new Intersection
 
 function observeStockPlaceholders(root = document) {
     root.querySelectorAll('.card-image-placeholder').forEach(el => {
+        /* FP166: designed tile first — never a blank box while
+           the picture chain runs. */
+        if (!el.classList.contains('fp166-tile')) {
+            fp166DressTile(el, el.closest('.card'));
+        }
         if (stockPhotoObserver) stockPhotoObserver.observe(el);
         else loadStockPhoto(el);
     });
@@ -2691,7 +2836,7 @@ async function loadStockPhoto(placeholder) {
        this exact story), Openverse stock only as fallback and
        only then labelled "Illustrative photo". */
     const headline = placeholder.dataset.stockHeadline || '';
-    if (!headline) { placeholder.remove(); return; }
+    if (!headline) { fp166KeepTile(placeholder); return; }
     const articleUrl = placeholder.dataset.articleUrl || '';
     const card = placeholder.closest('.card');
     const category = card ? (card.dataset.category || '') : '';
@@ -2702,14 +2847,15 @@ async function loadStockPhoto(placeholder) {
             const res = await fetch('/api/article_image?q=' + encodeURIComponent(headline)
                 + '&category=' + encodeURIComponent(category)
                 + '&attempt=' + attempt
+                + '&source=' + encodeURIComponent(card ? (card.dataset.source || '') : '')
                 + '&url=' + encodeURIComponent(articleUrl)
                 + (stockOnly ? '&stock_only=1' : ''), {cache:'no-store'});
             data = await res.json();
         } catch (e) {
-            placeholder.remove();
+            fp166KeepTile(placeholder);
             return;
         }
-        if (!data.success || !data.image_url) { placeholder.remove(); return; }
+        if (!data.success || !data.image_url) { fp166KeepTile(placeholder); return; }
         if (shownStockUrls.has(data.image_url)) {
             /* Same picture already on another card: a publisher
                image will not rotate, so drop to the stock pool
@@ -2720,6 +2866,7 @@ async function loadStockPhoto(placeholder) {
         shownStockUrls.add(data.image_url);
         const img = document.createElement('img');
         img.className = 'card-image';
+        img.dataset.fp166Swapped = '1';
         img.alt = data.alt || '';
         img.loading = 'lazy';
         img.referrerPolicy = 'no-referrer';
@@ -2741,7 +2888,9 @@ async function loadStockPhoto(placeholder) {
                 try {
                     const res = await fetch('/api/article_image?q=' + encodeURIComponent(headline)
                         + '&category=' + encodeURIComponent(category)
-                        + '&attempt=0&stock_only=1', {cache:'no-store'});
+                        + '&attempt=0&stock_only=1'
+                        + '&source=' + encodeURIComponent(card ? (card.dataset.source || '') : ''),
+                        {cache:'no-store'});
                     const fallback = await res.json();
                     if (fallback.success && fallback.image_url
                             && !shownStockUrls.has(fallback.image_url)) {
@@ -2760,7 +2909,9 @@ async function loadStockPhoto(placeholder) {
                     }
                 } catch (e) { /* fall through to removal */ }
             }
-            img.remove();
+            /* FP166: designed tile instead of a blank gap. */
+            if (card) img.replaceWith(fp166TileElement(card));
+            else img.remove();
             if (caption) caption.remove();
             if (card) { delete card.dataset.imageIllustrative; delete card.dataset.imageCredit; }
         };
@@ -2779,7 +2930,7 @@ async function loadStockPhoto(placeholder) {
         }
         return;
     }
-    placeholder.remove();
+    fp166KeepTile(placeholder);
 }
 observeStockPlaceholders();
 function restoreNewsContainer() {

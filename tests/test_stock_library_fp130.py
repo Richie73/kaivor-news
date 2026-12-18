@@ -216,7 +216,7 @@ def test_route_passes_attempt():
             query_string={"q": "Lions Patriots", "category": "Sport",
                           "attempt": "2"})
     assert res.status_code == 200
-    get_image.assert_called_once_with("Lions Patriots", "Sport", 2)
+    get_image.assert_called_once_with("Lions Patriots", "Sport", 2, strong=True)  # FP166
 
 
 def test_route_bad_attempt_defaults_to_zero():
@@ -226,13 +226,13 @@ def test_route_bad_attempt_defaults_to_zero():
             "/api/stock_image",
             query_string={"q": "Lions Patriots", "attempt": "abc"})
     assert res.status_code == 200
-    get_image.assert_called_once_with("Lions Patriots", "", 0)
+    get_image.assert_called_once_with("Lions Patriots", "", 0, strong=True)  # FP166
     with patch.object(main, "get_stock_image",
                       return_value=None) as get_image:
         main.app.test_client().get(
             "/api/stock_image",
             query_string={"q": "Lions Patriots", "attempt": "99"})
-    get_image.assert_called_once_with("Lions Patriots", "", 64)
+    get_image.assert_called_once_with("Lions Patriots", "", 64, strong=True)  # FP166
 
 
 def test_template_dedupes_shown_stock_photos():
@@ -240,5 +240,5 @@ def test_template_dedupes_shown_stock_photos():
     assert "const shownStockUrls = new Set();" in html
     assert "const STOCK_PHOTO_MAX_ATTEMPTS = 8;" in html
     assert "for (let attempt = 0; attempt < STOCK_PHOTO_MAX_ATTEMPTS; attempt++) {" in html
-    assert "if (shownStockUrls.has(data.image_url)) continue;" in html
+    assert "if (shownStockUrls.has(data.image_url)) {" in html  # FP165
     assert "shownStockUrls.add(data.image_url);" in html

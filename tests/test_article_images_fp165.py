@@ -116,7 +116,7 @@ def test_endpoint_chain_publisher_then_stock():
             patch.object(main, "get_stock_image", return_value=None):
         data = client.get(
             "/api/article_image?q=Headline&stock_only=1").get_json()
-    assert data == {"success": False}
+    assert data == {"success": False, "fallback": "monogram"}  # FP166
 
 
 def test_template_wiring_both_render_paths():
@@ -127,4 +127,4 @@ def test_template_wiring_both_render_paths():
     assert "if (data.illustrative)" in html
     assert "img.addEventListener('load'" in html
     sw = (ROOT / "static" / "service-worker.js").read_text(encoding="utf-8")
-    assert "fp165-v1" in sw
+    assert "fp166-v1" in sw
