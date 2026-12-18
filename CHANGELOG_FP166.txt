@@ -1,0 +1,51 @@
+FP166: designed monogram tiles for blocked publishers (18 Dec 2026)
+
+Richie chose monogram placeholders over preview-bot UA spoofing
+(20:44). Research: spoofing disproven for Bloomberg (blocks
+preview bots harder), nil gain for NYT (feed images already),
+ToS breach incl. WaPo header-forgery ban, tail-risk to the
+working RSS feeds. No UA is spoofed anywhere in this chain.
+
+Chain: feed image -> publisher og:image (honest UA, FP165) ->
+strong-match stock only -> designed publisher tile.
+
+- Tile: the placeholder is dressed immediately (observeStock-
+  Placeholders), same 16/9 card-image box, so no blank/shimmer
+  box and no layout jump; a real picture swaps in over it, any
+  failure keeps the tile (placeholder.remove() is gone). FT
+  salmon #fff1e5 dark serif FT, Economist red italic wordmark,
+  Bloomberg black sans wordmark, WaPo masthead black/white
+  serif; other sources tonal FP160 monogram colour + monogram +
+  source name + category label, category colour edge (::before
+  var(--fp160-cat)). Brand colours fixed in every theme/seed;
+  no animation (reduced-motion safe); aria-hidden (source name
+  already on the card). Feed-image load failures also become
+  tiles (capture-phase error listener; FP165 swapped images
+  keep their stock-fallback handler via fp166Swapped).
+- Stock gate: strong for all sources (two headline-keyword
+  hits, or one keyword + two further distinct signals), strict
+  for FT/Washington Post/Bloomberg/Economist (two keyword hits
+  outright, no category corroboration). ?source= travels from
+  the card on both article_image fetches. Miss returns
+  {success:false, fallback:"monogram"}. "Illustrative photo"
+  caption still only on actual stock. Legacy /api/stock_image
+  gets the same bar.
+- Both render paths (server cards + Saved) share the placeholder
+  observer; Hub/search/For You reuse the same cards. SW
+  fp166-v1. Glyphs, ticker, FP164 cards unchanged.
+
+Tests: tests/test_monogram_tiles_fp166.py (5 new) + FP165/
+FP164/FP153/FP128/FP089/FP130/FP131/FP132/FP133/FP134/FP141
+suites = 109 passed (stale FP089/FP130/FP128 assertions updated
+for FP165/FP166 behaviour). Inline JS node --check clean.
+
+Live verification (rev kaivor-news-00041-tx6, commit 57988b1,
+push read back blob-matched): homepage 200 in 2.70s warm after
+refresh (694 cards: 472 feed images, 210 placeholder chain, 94
+blocked-publisher placeholders FT 39 / WaPo 26 / Bloomberg 15 /
+Economist 14), zero cards with duplicate Save offline, SW
+fp166-v1 served, /reading 200. Endpoint samples: blocked
+publishers 12/12 fallback monogram (3 each FT/WaPo/Bloomberg/
+Economist — no weak stock, no spoofing); SammyFans 3/3 and
+Independent 3/3 still publisher images. No headless browser on
+the VM: Richie's screenshot is the visual tap test.
