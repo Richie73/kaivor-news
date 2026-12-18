@@ -21,6 +21,7 @@ from confidence_aware_ai import build_ai_brief_messages, build_ai_brief_fallback
 from brief_quality_validation import validate_brief
 from article_extractor import extract_article_text
 from stock_images import get_stock_image
+from article_images import get_publisher_image
 
 from evidence_engine import evidence_sentence
 from story_intelligence import enrich_articles
@@ -1705,6 +1706,47 @@ def api_stock_image():
         return jsonify({"success": False})
     return jsonify({"success": True, "image_url": result["url"],
                     "credit": result["credit"], "query": result["query"]})
+
+
+@app.route("/api/article_image", methods=["GET"])
+def api_article_image():
+    """FP165: the best picture for one story card.
+
+    Chain: the publisher's own preview image for that exact
+    article (og:image — what a link preview shows, so it actually
+    matches the headline), else the Openverse stock fallback
+    labelled illustrative. ?url= is the article link, ?q= the
+    headline and ?category= as /api/stock_image; ?attempt=
+    rotates the stock pick on duplicates; ?stock_only=1 skips the
+    publisher image (the client asks for it when that image is
+    already showing on another card or failed to load). A miss
+    everywhere is success:false — the card stays text-only.
+    """
+    headline = (request.args.get("q") or "").strip()
+    if not headline or len(headline) > 200:
+        return jsonify({"success": False,
+                        "error": "missing or invalid headline"}), 400
+    category = (request.args.get("category") or "").strip()
+    try:
+        attempt = int(request.args.get("attempt") or 0)
+    except ValueError:
+        attempt = 0
+    attempt = max(0, min(attempt, 64))
+    if request.args.get("stock_only") != "1":
+        publisher = get_publisher_image(
+            (request.args.get("url") or "").strip())
+        if publisher:
+            return jsonify({"success": True,
+                            "image_url": publisher["url"],
+                            "alt": publisher["alt"],
+                            "illustrative": False,
+                            "source": "publisher"})
+    result = get_stock_image(headline, category, attempt)
+    if not result:
+        return jsonify({"success": False})
+    return jsonify({"success": True, "image_url": result["url"],
+                    "credit": result["credit"], "query": result["query"],
+                    "illustrative": True, "source": "stock"})
 
 
 @app.route("/api/finance/refresh", methods=["POST"])

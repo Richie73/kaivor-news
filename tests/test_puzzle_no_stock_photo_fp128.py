@@ -82,4 +82,4 @@ def test_js_card_skips_placeholder_for_puzzles():
     html = template_text()
     assert "article.category === 'Puzzles' ? ''" in html
     # The placeholder still exists for every other card.
-    assert '<div class="card-image card-image-placeholder skeleton" data-stock-headline="${escapeAttr(article.title)}"></div>' in html
+    assert "data-article-url=\"${escapeAttr(article.link || '')}\"" in html

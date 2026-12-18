@@ -1,0 +1,50 @@
+FP165: publisher article images before stock fallback (18 Dec 2026)
+
+Richie 06:57: "Can you find a better source for the news article
+pictures that are more appropriate and better related to the
+headline it sits next to".
+
+Audit (live homepage, 18 Dec morning): 739 cards, 507 with a feed
+image, 195 placeholders falling through to Openverse stock. The
+stock-bound cards are dominated by feeds that carry no image:
+FT 32, Washington Post 29, Bloomberg 15, SamMobile 15 (Google News
+fallback links), CNBC 15, ScienceDaily 15, Economist 14,
+Independent 13, BFI 12, SammyFans/Freebooksy 10 each.
+
+New chain for imageless cards: feed image (unchanged) ->
+publisher's own og:image/twitter:image for that exact article
+(the picture the publisher chose; same image link previews show)
+-> Openverse stock, still labelled "Illustrative photo". The
+"Illustrative photo" caption now appears only when the picture
+really is stock.
+
+- article_images.py: fetches the article page through the FP162
+  SSRF-safe fetcher (public IPs only, validated-IP connect,
+  redirects re-validated), 4s timeout, first 1MB only
+  (truncate_ok added to fetch_feed_safely; feed checking keeps
+  strict behaviour). Parses og:image / og:image:secure_url /
+  twitter:image / image_src from <head> only, with og:image:alt.
+  Rejects generic site graphics (logos, default share images,
+  favicons), data:/credentialled URLs, and Google News redirect
+  links (their og:image is a generic Google graphic — verified:
+  SamMobile and Trusted Reviews returned the identical
+  googleusercontent image). In-process cache per article URL:
+  hits for process life (600 max), misses 1 hour. Never raises.
+  Images are hotlinked from the publisher CDN as link previews
+  do; nothing downloaded or rehosted.
+- GET /api/article_image?q=&category=&url=&attempt=&stock_only=
+  returns {image_url, illustrative, source: publisher|stock}.
+  /api/stock_image unchanged.
+- Client: placeholders carry data-article-url (both render
+  paths); loadStockPhoto asks article_image lazily on scroll
+  into view, so homepage render never waits on publisher
+  fetches. Duplicate publisher image on the page drops that card
+  to the rotating stock pool; a publisher image that fails to
+  load retries once with stock, then the card goes text-only —
+  no blank boxes. FP153 reveal fail-safes intact.
+- SW cache fp165-v1. Glyphs, ticker, FP164 decluttered cards
+  unchanged.
+
+Tests: tests/test_article_images_fp165.py (7 new) + FP153/FP162/
+FP141/FP128/FP164/FP133 suites = 102 passed. FP128/FP164
+assertions updated for data-article-url and fp165-v1.

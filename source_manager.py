@@ -434,6 +434,9 @@ def fetch_feed_safely(
     max_redirects=3,
     resolver=None,
     connector=None,
+    user_agent=None,
+    accept=None,
+    truncate_ok=False,
 ) -> dict:
     """Fetch ``url`` with the SSRF defences in the module docstring.
 
@@ -450,6 +453,13 @@ def fetch_feed_safely(
     object.  It defaults to a real socket (+ TLS) connection.
 
     Returns ``{"final_url": str, "status": 200, "content": bytes}``.
+
+    FP165: ``user_agent``/``accept`` override the feed defaults
+    (article-page fetching for og:image), and ``truncate_ok``
+    returns the first ``max_bytes`` of an oversized body instead
+    of failing — og tags live in <head>, so a huge article body
+    must not sink the lookup. Feed checking keeps the strict
+    default behaviour.
     """
     if not timeout or timeout <= 0:
         raise FeedCheckError("That feed check was not set up correctly.")
@@ -466,8 +476,8 @@ def fetch_feed_safely(
         validated = _validate_and_resolve(current_url, resolver=resolver)
         headers = {
             "Host": _host_header(validated),
-            "User-Agent": _USER_AGENT,
-            "Accept": _ACCEPT,
+            "User-Agent": user_agent or _USER_AGENT,
+            "Accept": accept or _ACCEPT,
             "Accept-Encoding": "identity",
             "Connection": "close",
         }
@@ -547,7 +557,8 @@ def fetch_feed_safely(
                     declared = int(content_length)
                 except (TypeError, ValueError):
                     declared = None
-                if declared is not None and declared > max_bytes:
+                if (declared is not None and declared > max_bytes
+                        and not truncate_ok):
                     raise FeedCheckError(
                         "That feed is too large to check "
                         "(over %d bytes)." % max_bytes
@@ -556,7 +567,7 @@ def fetch_feed_safely(
                 content = response.read(max_bytes + 1)
             except (OSError, http.client.HTTPException) as exc:
                 raise _connection_error(exc)
-            if len(content) > max_bytes:
+            if len(content) > max_bytes and not truncate_ok:
                 raise FeedCheckError(
                     "That feed is too large to check "
                     "(over %d bytes)." % max_bytes
@@ -564,7 +575,7 @@ def fetch_feed_safely(
             return {
                 "final_url": validated.normalized,
                 "status": status,
-                "content": content,
+                "content": content[:max_bytes],
             }
         finally:
             try:

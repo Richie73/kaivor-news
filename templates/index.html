@@ -2108,7 +2108,7 @@
             <div class="card-source"><span class="source-tag">{{ article.category }}</span>
             <span class="intel-badge provider-badge">{{ article_provider_label(article) }}</span>
             <div class="source-name">{{ article.source }}</div></div>
-            {% if article.image_url %}<img class="card-image" src="{{ article.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">{% elif article.category != 'Puzzles' %}<div class="card-image card-image-placeholder skeleton" data-stock-headline="{{ article.title }}"></div>{% endif %}
+            {% if article.image_url %}<img class="card-image" src="{{ article.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">{% elif article.category != 'Puzzles' %}<div class="card-image card-image-placeholder skeleton" data-stock-headline="{{ article.title }}" data-article-url="{{ article.link }}"></div>{% endif %}
             {% if article.app_link %}<h3><a href="{{ article.app_link }}" target="_blank" rel="noopener">{{ article.title }}</a></h3>{% else %}<h3><a href="{{ article.link }}" onclick="openReaderFromCard(this.closest('.card')); return false;">{{ article.title }}</a></h3>{% endif %}
             <div class="published">{{ article.published | display_date }}</div>
             <div class="intel-row">
@@ -2686,48 +2686,96 @@ function observeStockPlaceholders(root = document) {
 }
 
 async function loadStockPhoto(placeholder) {
+    /* FP165: publisher's own article image first (og:image via
+       /api/article_image — the picture the publisher chose for
+       this exact story), Openverse stock only as fallback and
+       only then labelled "Illustrative photo". */
     const headline = placeholder.dataset.stockHeadline || '';
     if (!headline) { placeholder.remove(); return; }
+    const articleUrl = placeholder.dataset.articleUrl || '';
     const card = placeholder.closest('.card');
     const category = card ? (card.dataset.category || '') : '';
+    let stockOnly = false;
     for (let attempt = 0; attempt < STOCK_PHOTO_MAX_ATTEMPTS; attempt++) {
         let data;
         try {
-            const res = await fetch('/api/stock_image?q=' + encodeURIComponent(headline) + '&category=' + encodeURIComponent(category) + '&attempt=' + attempt, {cache:'no-store'});
+            const res = await fetch('/api/article_image?q=' + encodeURIComponent(headline)
+                + '&category=' + encodeURIComponent(category)
+                + '&attempt=' + attempt
+                + '&url=' + encodeURIComponent(articleUrl)
+                + (stockOnly ? '&stock_only=1' : ''), {cache:'no-store'});
             data = await res.json();
         } catch (e) {
             placeholder.remove();
             return;
         }
         if (!data.success || !data.image_url) { placeholder.remove(); return; }
-        if (shownStockUrls.has(data.image_url)) continue;
+        if (shownStockUrls.has(data.image_url)) {
+            /* Same picture already on another card: a publisher
+               image will not rotate, so drop to the stock pool
+               (which rotates by attempt) for this card. */
+            if (!data.illustrative && !stockOnly) { stockOnly = true; attempt = -1; }
+            continue;
+        }
         shownStockUrls.add(data.image_url);
         const img = document.createElement('img');
         img.className = 'card-image';
-        img.alt = '';
+        img.alt = data.alt || '';
         img.loading = 'lazy';
         img.referrerPolicy = 'no-referrer';
-        /* FP153: stock images are swapped in after FP144 enhanced
-           the card, so nothing added fp144-loaded and the CSS
-           fade-in left them at opacity 0 — credit showing over a
-           blank box. Reveal on load (handler attached before src
-           so a cached image cannot race past it). */
+        /* FP153: swapped-in images reveal on load (handler before
+           src) so the fade-in cannot leave them invisible. */
         img.addEventListener('load', () => img.classList.add('fp144-loaded'), {once: true});
-        const caption = document.createElement('div');
-        caption.className = 'stock-credit';
-        caption.textContent = 'Illustrative photo' + (data.credit ? ' · ' + data.credit : '');
-        img.onerror = () => {
+        let caption = null;
+        if (data.illustrative) {
+            caption = document.createElement('div');
+            caption.className = 'stock-credit';
+            caption.textContent = 'Illustrative photo' + (data.credit ? ' \u00b7 ' + data.credit : '');
+        }
+        img.onerror = async () => {
+            /* Publisher CDN refused the hotlink etc.: one stock
+               fallback try, then the card goes text-only — never
+               a blank box. */
+            if (!data.illustrative && !img.dataset.stockTried) {
+                img.dataset.stockTried = '1';
+                try {
+                    const res = await fetch('/api/article_image?q=' + encodeURIComponent(headline)
+                        + '&category=' + encodeURIComponent(category)
+                        + '&attempt=0&stock_only=1', {cache:'no-store'});
+                    const fallback = await res.json();
+                    if (fallback.success && fallback.image_url
+                            && !shownStockUrls.has(fallback.image_url)) {
+                        shownStockUrls.add(fallback.image_url);
+                        img.alt = '';
+                        img.src = fallback.image_url;
+                        const cap = document.createElement('div');
+                        cap.className = 'stock-credit';
+                        cap.textContent = 'Illustrative photo' + (fallback.credit ? ' \u00b7 ' + fallback.credit : '');
+                        img.after(cap);
+                        if (card) {
+                            card.dataset.imageIllustrative = '1';
+                            if (fallback.credit) card.dataset.imageCredit = fallback.credit;
+                        }
+                        return;
+                    }
+                } catch (e) { /* fall through to removal */ }
+            }
             img.remove();
-            caption.remove();
+            if (caption) caption.remove();
             if (card) { delete card.dataset.imageIllustrative; delete card.dataset.imageCredit; }
         };
         img.src = data.image_url;
         placeholder.replaceWith(img);
         if (img.complete && img.naturalWidth) img.classList.add('fp144-loaded');
-        img.after(caption);
+        if (caption) img.after(caption);
         if (card) {
-            card.dataset.imageIllustrative = '1';
-            if (data.credit) card.dataset.imageCredit = data.credit;
+            if (data.illustrative) {
+                card.dataset.imageIllustrative = '1';
+                if (data.credit) card.dataset.imageCredit = data.credit;
+            } else {
+                delete card.dataset.imageIllustrative;
+                delete card.dataset.imageCredit;
+            }
         }
         return;
     }
@@ -2868,7 +2916,7 @@ async function showSaved(element) {
                 <div class="card-source"><span class="source-tag">${escapeHtml(article.category)}</span>
                 <span class="intel-badge provider-badge">${escapeHtml(article.provider || "Other")}</span>
                 <div class="source-name">${escapeHtml(article.source)}</div></div>
-                ${article.image_url ? `<img class="card-image" src="${escapeAttr(article.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">${article.image_illustrative ? `<div class="stock-credit">Illustrative photo${article.image_credit ? ' · ' + escapeHtml(article.image_credit) : ''}</div>` : ''}` : article.category === 'Puzzles' ? '' : `<div class="card-image card-image-placeholder skeleton" data-stock-headline="${escapeAttr(article.title)}"></div>`}
+                ${article.image_url ? `<img class="card-image" src="${escapeAttr(article.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">${article.image_illustrative ? `<div class="stock-credit">Illustrative photo${article.image_credit ? ' · ' + escapeHtml(article.image_credit) : ''}</div>` : ''}` : article.category === 'Puzzles' ? '' : `<div class="card-image card-image-placeholder skeleton" data-stock-headline="${escapeAttr(article.title)}" data-article-url="${escapeAttr(article.link || '')}"></div>`}
                 ${article.app_link ? `<h3><a href="${escapeAttr(article.app_link)}" target="_blank" rel="noopener">${escapeHtml(article.title)}</a></h3>` : `<h3><a href="${escapeAttr(article.link)}" onclick="openReaderFromCard(this.closest('.card')); return false;">${escapeHtml(article.title)}</a></h3>`}
                 <div class="published" data-published="${escapeHtml(article.published)}">${escapeHtml(formatDisplayDate(article.published))}</div>
                 <div class="intel-row">
