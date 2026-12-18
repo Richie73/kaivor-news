@@ -48,3 +48,15 @@ really is stock.
 Tests: tests/test_article_images_fp165.py (7 new) + FP153/FP162/
 FP141/FP128/FP164/FP133 suites = 102 passed. FP128/FP164
 assertions updated for data-article-url and fp165-v1.
+
+Live verification (rev kaivor-news-00040-5pf, commit 3dd2b96):
+homepage 200, 737 cards / 501 feed images / 203 placeholders all
+carrying data-article-url; warm timing ~2.84s vs ~2.5-2.8s
+before (lazy per-card fetch, render unblocked). Sampled 30
+placeholder cards (3 each, 10 sources) via /api/article_image:
+publisher image 18/30 — CNBC, ScienceDaily, BFI, Freebooksy,
+SammyFans, Independent all 3/3 (e.g. SammyFans HDR10+ story ->
+Samsung-NVIDIA-1000x600.jpg, 200 image/jpeg). FT, Washington
+Post, Bloomberg, Economist block the server fetch (fast 403s)
+and fall through to stock/none exactly as before FP165 — no
+regression, honest limitation. No preview-bot UA spoofing.
