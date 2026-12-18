@@ -46,3 +46,13 @@ Service worker fp163-v1 -> fp164-v1.
 Tests: new test_card_declutter_fp164 (6) + FP148/FP160-163
 suites 44 passed; assistant validator tests 5 passed.
 Live verification: (filled in after deploy)
+
+Live verification (18 Dec 2026):
+- News commit c080378, revision kaivor-news-00039-vtw;
+  assistant commit 4671c4b, revision kaivor-assistant-00005-m2w.
+  Pushes read back from GitHub.
+- After deploy refresh: homepage 200, 712 server-rendered
+  story cards each with exactly one primary row, one secondary
+  row, one More panel and one Save offline button (713 counts
+  incl. the Saved-view JS template). Reading 200.
+- Assistant health online; /run-brief not triggered.
