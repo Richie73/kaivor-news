@@ -69,4 +69,4 @@ def test_anchors_untouched():
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in html
     with open(os.path.join(ROOT, "static", "service-worker.js")) as fh:
-        assert "fp163-v1" in fh.read()  # bumped by FP163
+        assert "fp164-v1" in fh.read()  # bumped by FP163

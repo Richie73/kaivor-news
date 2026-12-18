@@ -38,7 +38,8 @@ def test_secondary_actions_and_shortened_label():
     # Tooltips retained.
     assert 'title="{{ article_subscription_access(article).label }}"' in html
     assert 'title="Open using your existing subscription"' in html
-    assert html.count('class="btn-link btn-secondary"') == 2
+    # FP164: +1 for Unlock via Freedium joining the secondary style.
+    assert html.count('class="btn-link btn-secondary"') == 3
 
 
 def test_hierarchy_css_themes_and_touch_target():

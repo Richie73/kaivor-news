@@ -345,7 +345,7 @@ def test_fp163_ui_surfaces_and_offline_store():
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in html
     sw = _read("static", "service-worker.js")
-    assert "fp163-v1" in sw
+    assert "fp164-v1" in sw
     # SW still network-only for personal APIs; offline store is page-side.
     assert "url.pathname.startsWith('/api/')" in sw
     assert "/api/widget/feed" not in sw.split("SWR_PATHS")[1].split("]")[0]

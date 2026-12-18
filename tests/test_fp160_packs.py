@@ -103,5 +103,5 @@ def test_template_fp160_markers_and_glyphs_unchanged():
 def test_service_worker_cache_bumped_and_personal_apis_uncached():
     sw = open(os.path.join(ROOT, "static", "service-worker.js"),
               encoding="utf-8").read()
-    assert "fp163-v1" in sw  # bumped again by FP163
+    assert "fp164-v1" in sw  # bumped again by FP163
     assert "/api/hub/health" not in sw.split("SWR_PATHS")[1].split("]")[0]

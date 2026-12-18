@@ -1761,6 +1761,29 @@
         .fp162-grid { display:flex; gap:8px; flex-wrap:wrap; }
         .fp162-grid > * { flex:1; min-width:130px; }
         .fp162-status { font-size:var(--text-sm); margin-top:6px; min-height:18px; }
+
+        /* FP164: story-card action declutter. Two calm rows on the
+           card (primary + compact secondary); everything else lives
+           behind "More". Meta scores move into Evidence & sources. */
+        .fp164-actions { display:block; }
+        .fp164-primary-row, .fp164-secondary-row { display:flex; gap:6px; }
+        .fp164-secondary-row { margin-top:6px; }
+        .fp164-primary-row .btn-primary { flex:1 1 auto; justify-content:center; }
+        .fp164-primary-row .btn-save { flex:0 0 auto; min-width:84px; min-height:var(--touch-min);
+            display:inline-flex; align-items:center; justify-content:center; }
+        .fp164-secondary-row > button { flex:1 1 0; min-width:0; min-height:var(--touch-min);
+            padding:7px 4px; font-size:var(--text-sm); white-space:nowrap;
+            display:inline-flex; align-items:center; justify-content:center; }
+        .fp164-more { display:none; flex-wrap:wrap; gap:6px; margin-top:6px;
+            padding-top:8px; border-top:1px solid var(--border); }
+        .fp164-more.open { display:flex; }
+        .fp164-more > button, .fp164-more > .btn-link { min-height:var(--touch-min);
+            display:inline-flex; align-items:center; padding:7px 10px; font-size:var(--text-sm); }
+        .fp164-more-toggle[aria-expanded="true"] { background:color-mix(in srgb, var(--brand) 16%, var(--surface-2)); }
+        .evidence-details .intel-row { margin:2px 0 8px; }
+        @media (prefers-reduced-motion: reduce) {
+            .fp164-more { transition:none; animation:none; }
+        }
     </style>
 </head>
 <body>
@@ -2090,35 +2113,43 @@
             <div class="published">{{ article.published | display_date }}</div>
             <div class="intel-row">
                 <span class="intel-badge">{{ article.evidence_status }}</span>
-                <span class="intel-badge importance-badge">Importance: {{ article.importance_label|default('Medium') }} · {{ article.importance_score|default(0) }}/100</span>
-                <span class="intel-badge confidence-badge">Confidence: {{ article.confidence_label|default('Low') }}</span>
-                <span class="intel-badge relevance-badge">Relevance: {{ article.relevance_label|default('Low') }} · {{ article.relevance_score|default(0) }}/100</span>
-                {% if article.source_count > 1 %}<span class="intel-badge">{{ article.source_count }} independent sources</span>{% endif %}
-                {% if article.report_count > 1 %}<span class="intel-badge">{{ article.report_count }} related reports</span>{% endif %}
             </div>
             <p class="intel-hint">{{ article.why_matters_hint }}</p>
             <details class="evidence-details">
                 <summary>Evidence &amp; sources</summary>
                 <div class="evidence-details-body">
+                    <div class="intel-row">
+                        <span class="intel-badge importance-badge">Importance: {{ article.importance_label|default('Medium') }} · {{ article.importance_score|default(0) }}/100</span>
+                        <span class="intel-badge confidence-badge">Confidence: {{ article.confidence_label|default('Low') }}</span>
+                        <span class="intel-badge relevance-badge">Relevance: {{ article.relevance_label|default('Low') }} · {{ article.relevance_score|default(0) }}/100</span>
+                        {% if article.source_count > 1 %}<span class="intel-badge">{{ article.source_count }} independent sources</span>{% endif %}
+                        {% if article.report_count > 1 %}<span class="intel-badge">{{ article.report_count }} related reports</span>{% endif %}
+                    </div>
                     <p class="evidence-note">{{ article.what_we_know_hint }}</p>
                     <p class="evidence-note"><strong>Evidence detail:</strong> {{ article.evidence_detail }}</p>
                     <p class="evidence-note"><strong>Sources:</strong> {{ article.story_sources | join(', ') if article.story_sources else article.source }}</p>
                 </div>
             </details>
             <p class="article-description">{{ article.description }}</p>
-            <div class="btn-group">
-                <a href="{{ article.app_link or article.link }}" target="_blank" rel="noopener" class="btn-link btn-primary">{% if article.app_link %}Open in app{% else %}Open in Chrome{% endif %}</a>
-                {% if article_subscription_access(article).supported %}<a href="{{ article.link }}" target="_blank" rel="noopener" class="btn-link btn-secondary" title="{{ article_subscription_access(article).label }}">Subscription · {{ article_subscription_access(article).publisher }}</a>{% endif %}
-                {% if article_freedium_access(article).available %}<a href="{{ article_freedium_access(article).url }}" target="_blank" rel="noopener" class="btn-link" title="Open the full article through the Freedium Mirror reader">Unlock via Freedium</a>{% endif %}
-                <button class="btn-secondary" onclick="openManualTextBrief(this)">Summarise pasted text</button>
-                <button onclick="triggerWhyMatters(this)">Why it matters</button>
-                <button onclick="triggerStoryTimeline(this)">Timeline</button>
-                <button onclick="triggerAiBrief(this)">AI Brief</button>
-                <button onclick="triggerReadText(this)">Read full text</button>
+            <div class="btn-group fp164-actions">
+                <div class="fp164-primary-row">
+                    <a href="{{ article.app_link or article.link }}" target="_blank" rel="noopener" class="btn-link btn-primary">{% if article.app_link %}Open in app{% else %}Open in Chrome{% endif %}</a>
+                    <button class="btn-save{% if article.id in saved_ids %} saved{% endif %}" onclick="toggleSave(this)">{{ 'Saved ✓' if article.id in saved_ids else 'Save' }}</button>
+                </div>
+                <div class="fp164-secondary-row">
+                    <button class="btn-secondary" onclick="triggerReadText(this)">Read full text</button>
                     <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
-                <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
-                <button onclick="openAskModal(this)">Ask AI</button>
-                <button class="btn-save{% if article.id in saved_ids %} saved{% endif %}" onclick="toggleSave(this)">{{ 'Saved ✓' if article.id in saved_ids else 'Save' }}</button>
+                    <button class="btn-secondary" onclick="openAskModal(this)">Ask AI</button>
+                    <button type="button" class="btn-secondary fp164-more-toggle" aria-expanded="false" onclick="fp164ToggleMore(this)">More</button>
+                </div>
+                <div class="fp164-more">
+                    {% if article_subscription_access(article).supported %}<a href="{{ article.link }}" target="_blank" rel="noopener" class="btn-link btn-secondary" title="{{ article_subscription_access(article).label }}">Subscription · {{ article_subscription_access(article).publisher }}</a>{% endif %}
+                    {% if article_freedium_access(article).available %}<a href="{{ article_freedium_access(article).url }}" target="_blank" rel="noopener" class="btn-link btn-secondary" title="Open the full article through the Freedium Mirror reader">Unlock via Freedium</a>{% endif %}
+                    <button class="btn-secondary" onclick="openManualTextBrief(this)">Summarise pasted text</button>
+                    <button class="btn-secondary" onclick="triggerWhyMatters(this)">Why it matters</button>
+                    <button class="btn-secondary" onclick="triggerStoryTimeline(this)">Timeline</button>
+                    <button class="btn-secondary" onclick="triggerAiBrief(this)">AI Brief</button>
+                </div>
             </div>
             <div class="ai-drawer" data-drawer="brief"></div>
             <div class="ai-drawer" data-drawer="timeline"></div>
@@ -2842,32 +2873,42 @@ async function showSaved(element) {
                 <div class="published" data-published="${escapeHtml(article.published)}">${escapeHtml(formatDisplayDate(article.published))}</div>
                 <div class="intel-row">
                     <span class="intel-badge">${escapeHtml(article.evidence_status || article.confidence || 'Single-source')}</span>
-                    <span class="intel-badge">Importance: ${escapeHtml(article.importance_label || 'Medium')} · ${Number(article.importance_score || 0)}/100</span>
-                    <span class="intel-badge">Confidence: ${escapeHtml(article.confidence_label || 'Low')}</span>
-                    <span class="intel-badge">Relevance: ${escapeHtml(article.relevance_label || 'Low')} · ${Number(article.relevance_score || 0)}/100</span>
-                    ${Number(article.source_count || 1) > 1 ? `<span class="intel-badge">${escapeHtml(String(article.source_count))} independent sources</span>` : ''}
-                    ${Number(article.report_count || article.related_count + 1) > 1 ? `<span class="intel-badge">${escapeHtml(String(article.report_count || article.related_count + 1))} related reports</span>` : ''}
                 </div>
                 <p class="intel-hint">${escapeHtml(article.why_matters_hint || article.impact_hint || 'Kaivor currently has limited evidence for this report.')}</p>
                 <details class="evidence-details">
                     <summary>Evidence &amp; sources</summary>
                     <div class="evidence-details-body">
+                        <div class="intel-row">
+                            <span class="intel-badge">Importance: ${escapeHtml(article.importance_label || 'Medium')} · ${Number(article.importance_score || 0)}/100</span>
+                            <span class="intel-badge">Confidence: ${escapeHtml(article.confidence_label || 'Low')}</span>
+                            <span class="intel-badge">Relevance: ${escapeHtml(article.relevance_label || 'Low')} · ${Number(article.relevance_score || 0)}/100</span>
+                            ${Number(article.source_count || 1) > 1 ? `<span class="intel-badge">${escapeHtml(String(article.source_count))} independent sources</span>` : ''}
+                            ${Number(article.report_count || article.related_count + 1) > 1 ? `<span class="intel-badge">${escapeHtml(String(article.report_count || article.related_count + 1))} related reports</span>` : ''}
+                        </div>
                         <p class="evidence-note">${escapeHtml(article.what_we_know_hint || '')}</p>
                         <p class="evidence-note"><strong>Evidence detail:</strong> ${escapeHtml(article.evidence_detail || article.what_we_know_hint || article.evidence_status || 'Single-source')}</p>
                         <p class="evidence-note"><strong>Sources:</strong> ${escapeHtml((article.story_sources || []).join(', ') || article.source || 'Unknown source')}</p>
                     </div>
                 </details>
                 <p class="article-description">${escapeHtml(article.description)}</p>
-                <div class="btn-group">
-                    <a href="${escapeAttr(article.app_link || article.link)}" target="_blank" rel="noopener" class="btn-link btn-primary">${article.app_link ? "Open in app" : "Open in Chrome"}</a>
-                    ${subscriptionReaderLink(article)}
-                    <button class="btn-secondary" onclick="openManualTextBrief(this)">Summarise pasted text</button>
-                    <button onclick="triggerWhyMatters(this)">Why it matters</button>
-                    <button onclick="triggerStoryTimeline(this)">Timeline</button>
-                    <button onclick="triggerAiBrief(this)">AI Brief</button>
-                    <button onclick="triggerReadText(this)">Read full text</button>
-                    <button onclick="openAskModal(this)">Ask AI</button>
-                    <button class="btn-save saved" onclick="toggleSave(this)">Saved ✓</button>
+                <div class="btn-group fp164-actions">
+                    <div class="fp164-primary-row">
+                        <a href="${escapeAttr(article.app_link || article.link)}" target="_blank" rel="noopener" class="btn-link btn-primary">${article.app_link ? "Open in app" : "Open in Chrome"}</a>
+                        <button class="btn-save saved" onclick="toggleSave(this)">Saved ✓</button>
+                    </div>
+                    <div class="fp164-secondary-row">
+                        <button class="btn-secondary" onclick="triggerReadText(this)">Read full text</button>
+                        <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
+                        <button class="btn-secondary" onclick="openAskModal(this)">Ask AI</button>
+                        <button type="button" class="btn-secondary fp164-more-toggle" aria-expanded="false" onclick="fp164ToggleMore(this)">More</button>
+                    </div>
+                    <div class="fp164-more">
+                        ${subscriptionReaderLink(article)}
+                        <button class="btn-secondary" onclick="openManualTextBrief(this)">Summarise pasted text</button>
+                        <button class="btn-secondary" onclick="triggerWhyMatters(this)">Why it matters</button>
+                        <button class="btn-secondary" onclick="triggerStoryTimeline(this)">Timeline</button>
+                        <button class="btn-secondary" onclick="triggerAiBrief(this)">AI Brief</button>
+                    </div>
                 </div>
                 <div class="ai-drawer" data-drawer="brief"></div><div class="ai-drawer" data-drawer="timeline"></div><div class="ai-drawer" data-drawer="ask"></div>
             </div>`).join('');
@@ -9452,10 +9493,19 @@ document.addEventListener('DOMContentLoaded',()=>{
             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
     }
+    window.fp164ToggleMore = function (button) {
+        var card = button.closest('.card');
+        if (!card) return;
+        var panel = card.querySelector('.fp164-more');
+        if (!panel) return;
+        var open = panel.classList.toggle('open');
+        button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        button.textContent = open ? 'Less' : 'More';
+    };
     function addFollowButtons() {
         cards().forEach(function (card) {
-            var group = card.querySelector('.btn-group');
-            if (!group || group.querySelector('.btn-follow')) return;
+            var group = card.querySelector('.fp164-more') || card.querySelector('.btn-group');
+            if (!group || card.querySelector('.btn-follow')) return;
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'btn-secondary btn-follow';

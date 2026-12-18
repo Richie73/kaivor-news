@@ -270,7 +270,7 @@ def test_pack_ui_surfaces_present():
     reading = _read("templates", "reading.html")
     assert "fp162-progress-slot" in reading
     assert "loadReadingProgressSlots" in reading
-    assert "fp163-v1" in _read("static", "service-worker.js")
+    assert "fp164-v1" in _read("static", "service-worker.js")
 
 
 def test_custom_feed_refresh_uses_ssrf_safe_fetch(monkeypatch):

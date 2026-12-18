@@ -1,0 +1,48 @@
+FP164: story-card action declutter + brief link validator
+tightening (18 Dec 2026)
+
+Richie's 06:18 screenshot: a story card carrying ~11 large
+buttons in five stacked rows (Save offline twice), four meta
+chips and the Evidence bar — mostly chrome.
+
+Card declutter (templates/index.html, both render paths —
+server news cards and the Saved view; Hub/search/For You reuse
+the same cards):
+- Primary row only: Open in Chrome/app (filled, FP148
+  hierarchy) + Save.
+- One compact secondary row: Read full text, Save offline
+  (exactly once — FP163 had literally duplicated the button
+  in the server template; root cause removed), Ask AI, More.
+- More expands inline (aria-expanded, More/Less) revealing
+  Subscription, Unlock via Freedium, Summarise pasted text,
+  Why it matters, Timeline, AI Brief and Follow story (the
+  FP149 follow button now appends into the More panel).
+  Every action preserved, just demoted.
+- Meta chips: only the evidence status (e.g. Single-source)
+  stays on the card face — it is the one at-a-glance trust
+  signal. Importance/Confidence/Relevance and source/report
+  counts move inside Evidence & sources.
+- 44px touch targets, consistent radii/heights, themes/seeds
+  unchanged, reduced-motion respected. Bottom-nav glyphs,
+  markets ticker, snow Hub-only untouched.
+- Visible buttons per card: 12 -> 6; button rows 5 -> 2
+  (~360px -> ~94px of button chrome at phone width, plus
+  meta chips two rows -> one).
+
+Brief validator (kaivor-assistant main.py, separate commit):
+18 Dec brief had 8 unique links but 2 linkless UK headlines
+and 1 mangled near-duplicate football link. Root cause found:
+headings were "UK News / Local News / Football", which the
+FP160 section keys never matched. Now: short section keys,
+ANY linkless headline bullet invalid, malformed link
+attempts/URLs invalid, near-duplicate URLs (same host,
+similarity >= 0.90) invalid and stripped like exact
+duplicates before validation. Regenerate once, keep better
+attempt, never invent links. Verified against the real
+16/17/18 Dec briefs: all three now flagged invalid; a clean
+synthetic brief passes. /run-brief not triggered.
+
+Service worker fp163-v1 -> fp164-v1.
+Tests: new test_card_declutter_fp164 (6) + FP148/FP160-163
+suites 44 passed; assistant validator tests 5 passed.
+Live verification: (filled in after deploy)
