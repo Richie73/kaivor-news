@@ -40,7 +40,7 @@ def test_strict_gate_needs_two_keyword_hits():
                        strict=True)
 
 
-def test_endpoint_bars_by_source_and_monogram_fallback():
+def test_endpoint_bars_by_source_and_category_fallback():
     client = main.app.test_client()
     seen = {}
 
@@ -49,16 +49,18 @@ def test_endpoint_bars_by_source_and_monogram_fallback():
         return None
 
     with patch.object(main, "get_publisher_image", return_value=None), \
+            patch.object(main, "get_entity_image", return_value=None), \
             patch.object(main, "get_stock_image", side_effect=fake_stock):
         data = client.get(
             "/api/article_image?q=Markets fall&category=Business"
             "&source=Financial%20Times"
             "&url=https://www.ft.com/content/x").get_json()
     assert seen == {"strict": True}
-    assert data == {"success": False, "fallback": "monogram"}
+    assert data == {"success": False, "fallback": "category"}  # FP167
 
     seen.clear()
     with patch.object(main, "get_publisher_image", return_value=None), \
+            patch.object(main, "get_entity_image", return_value=None), \
             patch.object(main, "get_stock_image", side_effect=fake_stock):
         client.get(
             "/api/article_image?q=Galaxy launch&category=Android"
@@ -67,26 +69,28 @@ def test_endpoint_bars_by_source_and_monogram_fallback():
 
 
 def test_tile_design_and_wiring():
-    # Brand tiles + generic tonal tile, same 16/9 card box.
+    # FP167: category illustration tiles replace FP166 publisher
+    # branding (Richie: "the paper branding ones don't look good").
+    assert ".fp167-tile" in HTML
+    assert "fp167DressTile" in HTML
+    assert "fp167KeepTile" in HTML
+    assert "FP167_CATEGORIES" in HTML
+    assert "FP167_GLYPHS" in HTML
     for brand in ('data-brand="ft"', 'data-brand="economist"',
-                  'data-brand="bloomberg"', 'data-brand="wapo"'):
-        assert brand in HTML
-    assert "#fff1e5" in HTML          # FT salmon
-    assert "#e3120b" in HTML          # Economist red
-    assert ".fp166-tile" in HTML
-    assert "fp166DressTile" in HTML
-    assert "fp166KeepTile" in HTML
+                  'data-brand="bloomberg"', 'data-brand="wapo"',
+                  "#fff1e5", "#e3120b", "fp166"):
+        assert brand not in HTML
     # Failure paths keep the tile; placeholder is never removed.
     assert "placeholder.remove()" not in HTML
     # Source travels to the endpoint for the strict bar, both fetches.
     assert HTML.count("&source=' + encodeURIComponent") == 2
     # Feed-image failures become tiles; swapped images keep FP165 handler.
-    assert "fp166Swapped" in HTML
+    assert "fp167Swapped" in HTML
     # No preview-bot impersonation anywhere.
     for bot in ("Twitterbot", "facebookexternalhit", "Slackbot"):
         assert bot not in HTML
     sw = (ROOT / "static" / "service-worker.js").read_text(encoding="utf-8")
-    assert "fp166-v1" in sw
+    assert "fp167-v1" in sw
 
 
 def test_stock_module_has_no_spoofed_ua():

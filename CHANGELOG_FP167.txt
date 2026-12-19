@@ -1,0 +1,50 @@
+FP167: Wikipedia entity photos + category illustration tiles
+(19 Dec 2026)
+
+Richie: "look at a better alternative to appropriate pictures
+alongside the news articles, the paper branding ones don't look
+good" — FP166 publisher-branding tiles retired.
+
+Options assessed on live samples (19 Dec, 80 blocked-publisher
+placeholder cards on the homepage: FT/WaPo/Bloomberg/Economist):
+- Strict Openverse stock (FP166 bar): 1/16 sampled headlines.
+- Wikipedia lead image of the headline's main named entity:
+  33/80 relevant hits (Gabriel Attal, House of Lords, Luigi
+  Mangione, Dario Amodei, The Nutcracker, Harbin, Andy
+  Burnham, BepiColombo...), exact-title acceptance only.
+- Category illustration tile as the honest end of chain.
+Chosen: hybrid of the last two.
+
+Chain: feed image -> publisher og:image (honest UA, FP165) ->
+Wikipedia entity lead image (FP167) -> strong/strict stock ->
+category illustration tile. No UA spoofing anywhere.
+
+- entity_images.py: conservative candidate extraction (quoted
+  titles, capitalised sequences/pairs, "X and Y Surname",
+  proper nouns; generic headline furniture stoplisted after
+  live false hits — Trustee, Speculation, Aircraft, Prison,
+  Wire). One batched Wikipedia API request (titles=, pageimages
+  + pageprops, redirects). Accepted only on exact title
+  (parenthetical aside) or surname redirect to a full name
+  (Lutnick -> Howard Lutnick); disambiguation pages and
+  flag/coat-of-arms/logo/map lead images rejected (they look
+  like branding). Artist + licence from Commons extmetadata as
+  the credit line ("Illustrative photo · Wikimedia Commons ·
+  ..."). Hotlinked, nothing rehosted. Cached per headline
+  (hits process life, misses 1h), 3s timeout, never raises.
+  Entity step runs on attempt 0 only so duplicates rotate into
+  stock instead of repeating.
+- Tile: deep tonal gradient per category + dot pattern + large
+  soft line glyph for the section (globe World, landmark UK,
+  chart Business, chip Technology, phone Android, flask
+  Science, trophy Sport, film Culture, tag Deals, puzzle
+  Puzzles, newspaper default), category + source in small
+  type, category colour edge kept. Dark in every theme, same
+  16/9 box, no animation. FP166 brand CSS/JS removed;
+  fallback value renamed "monogram" -> "category".
+- SW fp167-v1. Glyphs, ticker, FP164 cards unchanged.
+
+Tests: tests/test_entity_images_fp167.py (6 new) + FP166/FP165/
+FP164/FP153/FP141/FP128/FP089/FP130-FP134 suites = 115 passed
+(stale SW/fallback assertions updated). Inline JS node --check
+clean (Jinja placeholders stubbed).

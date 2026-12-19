@@ -565,7 +565,7 @@ def test_route_no_result_is_success_false():
         res = main.app.test_client().get(
             "/api/stock_image", query_string={"q": "football stadium"})
     assert res.status_code == 200
-    assert res.get_json() == {"success": False, "fallback": "monogram"}  # FP166
+    assert res.get_json() == {"success": False, "fallback": "category"}  # FP167
 
 
 # --- normalise_article ----------------------------------------------

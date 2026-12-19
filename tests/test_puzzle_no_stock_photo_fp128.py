@@ -69,7 +69,7 @@ def test_stock_image_route_refuses_puzzles():
         "/api/stock_image",
         query_string={"q": WORDLE_TITLE, "category": "Puzzles"})
     assert res.status_code == 200
-    assert res.get_json() == {"success": False, "fallback": "monogram"}  # FP166
+    assert res.get_json() == {"success": False, "fallback": "category"}  # FP167
 
 
 def test_jinja_card_skips_placeholder_for_puzzles():

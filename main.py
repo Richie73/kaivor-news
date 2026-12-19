@@ -22,6 +22,7 @@ from brief_quality_validation import validate_brief
 from article_extractor import extract_article_text
 from stock_images import get_stock_image
 from article_images import get_publisher_image
+from entity_images import get_entity_image
 
 from evidence_engine import evidence_sentence
 from story_intelligence import enrich_articles
@@ -1680,7 +1681,9 @@ def api_finance_history():
 # (FP165 live evidence), so their cards can never get the
 # publisher's own picture. Their stock bar is strict (two
 # headline-keyword hits) and the fallback is a designed
-# monogram tile — never a loosely-related stock photo, and
+# category illustration tile (FP167; FP166 publisher-branding
+# tiles retired at Richie's word) — never a loosely-related
+# stock photo, and
 # never a spoofed preview-bot user-agent (Richie's choice,
 # 18 Dec 2026).
 _FP166_BLOCKED_SOURCES = frozenset({
@@ -1727,7 +1730,7 @@ def api_stock_image():
         headline, category, attempt,
         **_fp166_stock_kwargs(request.args.get("source")))
     if not result:
-        return jsonify({"success": False, "fallback": "monogram"})
+        return jsonify({"success": False, "fallback": "category"})
     return jsonify({"success": True, "image_url": result["url"],
                     "credit": result["credit"], "query": result["query"]})
 
@@ -1738,7 +1741,9 @@ def api_article_image():
 
     Chain: the publisher's own preview image for that exact
     article (og:image — what a link preview shows, so it actually
-    matches the headline), else the Openverse stock fallback
+    matches the headline), else the Wikipedia lead image of the
+    headline's main named entity (FP167, exact-title match only,
+    Wikimedia credit), else the Openverse stock fallback
     labelled illustrative. ?url= is the article link, ?q= the
     headline and ?category= as /api/stock_image; ?attempt=
     rotates the stock pick on duplicates; ?stock_only=1 skips the
@@ -1746,8 +1751,10 @@ def api_article_image():
     already showing on another card or failed to load). FP166:
     stock must clear the strong bar (strict for blocked
     publishers, ?source= names the publisher); a miss everywhere
-    is success:false with fallback "monogram" — the card shows
-    its designed publisher tile, never a blank box.
+    is success:false with fallback "category" — the card shows
+    its category illustration tile, never a blank box. The
+    entity step runs on attempt 0 only, so a duplicate entity
+    photo rotates into the stock pool instead of repeating.
     """
     headline = (request.args.get("q") or "").strip()
     if not headline or len(headline) > 200:
@@ -1768,11 +1775,20 @@ def api_article_image():
                             "alt": publisher["alt"],
                             "illustrative": False,
                             "source": "publisher"})
+    if request.args.get("stock_only") != "1" and attempt == 0:
+        entity = get_entity_image(headline)
+        if entity:
+            return jsonify({"success": True,
+                            "image_url": entity["url"],
+                            "alt": entity["entity"],
+                            "credit": entity["credit"],
+                            "illustrative": True,
+                            "source": "wikimedia"})
     result = get_stock_image(
         headline, category, attempt,
         **_fp166_stock_kwargs(request.args.get("source")))
     if not result:
-        return jsonify({"success": False, "fallback": "monogram"})
+        return jsonify({"success": False, "fallback": "category"})
     return jsonify({"success": True, "image_url": result["url"],
                     "credit": result["credit"], "query": result["query"],
                     "illustrative": True, "source": "stock"})
