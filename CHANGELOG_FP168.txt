@@ -1,0 +1,30 @@
+FP168: Freedium back on the main button row
+(19 Dec 2026)
+
+Richie asked where the Freedium option had gone (FP164 declutter
+demoted it behind More) and chose "Move Freedium back to the
+main button row".
+
+- Paywalled cards (Freedium domains: Medium, NYT, Washington
+  Post, Bloomberg, Reuters, Economist, FT) now show
+  "🔓 Freedium" in the compact secondary row:
+  Read full text · 🔓 Freedium · Save offline · Ask AI · More.
+  Short label so five items fit phone width; full
+  "Unlock via Freedium" wording kept in title + aria-label.
+  Slightly wider flex (1.15) than its neighbours.
+- Removed from the More panel (no duplicate); Subscription,
+  Summarise, Why it matters, Timeline, AI Brief and Follow
+  story stay demoted. Primary row unchanged; exactly one
+  Save offline; 44px touch targets (secondary-row anchors now
+  share the button sizing rule).
+- Saved renderer: previously had no Freedium at all; added
+  freediumReaderLink() mirroring publisher_access
+  FREEDIUM_DOMAINS, same row position and label.
+- Non-paywalled cards unchanged (four-item secondary row).
+- SW fp168-v1. Glyphs, ticker, FP167 pictures unchanged.
+
+Tests: tests/test_freedium_row_fp168.py (6 new) + FP164/FP165/
+FP166/FP167 suites = 30 passed. JS helper node --check clean
+and run against FT (link) / BBC (empty) samples.
+
+Live verification: pending deploy.

@@ -128,4 +128,4 @@ def test_template_wiring_both_render_paths():
     assert "if (data.illustrative)" in html
     assert "img.addEventListener('load'" in html
     sw = (ROOT / "static" / "service-worker.js").read_text(encoding="utf-8")
-    assert "fp167-v1" in sw
+    assert "fp168-v1" in sw

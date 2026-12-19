@@ -90,7 +90,7 @@ def test_tile_design_and_wiring():
     for bot in ("Twitterbot", "facebookexternalhit", "Slackbot"):
         assert bot not in HTML
     sw = (ROOT / "static" / "service-worker.js").read_text(encoding="utf-8")
-    assert "fp167-v1" in sw
+    assert "fp168-v1" in sw
 
 
 def test_stock_module_has_no_spoofed_ua():

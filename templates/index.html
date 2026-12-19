@@ -1808,9 +1808,13 @@
         .fp164-primary-row .btn-primary { flex:1 1 auto; justify-content:center; }
         .fp164-primary-row .btn-save { flex:0 0 auto; min-width:84px; min-height:var(--touch-min);
             display:inline-flex; align-items:center; justify-content:center; }
-        .fp164-secondary-row > button { flex:1 1 0; min-width:0; min-height:var(--touch-min);
+        .fp164-secondary-row > button, .fp164-secondary-row > .btn-link { flex:1 1 0; min-width:0; min-height:var(--touch-min);
             padding:7px 4px; font-size:var(--text-sm); white-space:nowrap;
             display:inline-flex; align-items:center; justify-content:center; }
+        /* FP168: Freedium promoted back to the secondary row on
+           paywalled cards (Richie asked 19 Dec); short label so five
+           items still fit phone width. */
+        .fp164-secondary-row > .fp168-freedium { flex:1.15 1 0; }
         .fp164-more { display:none; flex-wrap:wrap; gap:6px; margin-top:6px;
             padding-top:8px; border-top:1px solid var(--border); }
         .fp164-more.open { display:flex; }
@@ -2175,13 +2179,13 @@
                 </div>
                 <div class="fp164-secondary-row">
                     <button class="btn-secondary" onclick="triggerReadText(this)">Read full text</button>
+                    {% if article_freedium_access(article).available %}<a href="{{ article_freedium_access(article).url }}" target="_blank" rel="noopener" class="btn-link btn-secondary fp168-freedium" title="Unlock via Freedium — open the full article through the Freedium Mirror reader" aria-label="Unlock via Freedium">🔓 Freedium</a>{% endif %}
                     <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
                     <button class="btn-secondary" onclick="openAskModal(this)">Ask AI</button>
                     <button type="button" class="btn-secondary fp164-more-toggle" aria-expanded="false" onclick="fp164ToggleMore(this)">More</button>
                 </div>
                 <div class="fp164-more">
                     {% if article_subscription_access(article).supported %}<a href="{{ article.link }}" target="_blank" rel="noopener" class="btn-link btn-secondary" title="{{ article_subscription_access(article).label }}">Subscription · {{ article_subscription_access(article).publisher }}</a>{% endif %}
-                    {% if article_freedium_access(article).available %}<a href="{{ article_freedium_access(article).url }}" target="_blank" rel="noopener" class="btn-link btn-secondary" title="Open the full article through the Freedium Mirror reader">Unlock via Freedium</a>{% endif %}
                     <button class="btn-secondary" onclick="openManualTextBrief(this)">Summarise pasted text</button>
                     <button class="btn-secondary" onclick="triggerWhyMatters(this)">Why it matters</button>
                     <button class="btn-secondary" onclick="triggerStoryTimeline(this)">Timeline</button>
@@ -3078,6 +3082,7 @@ async function showSaved(element) {
                     </div>
                     <div class="fp164-secondary-row">
                         <button class="btn-secondary" onclick="triggerReadText(this)">Read full text</button>
+                        ${freediumReaderLink(article)}
                         <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
                         <button class="btn-secondary" onclick="openAskModal(this)">Ask AI</button>
                         <button type="button" class="btn-secondary fp164-more-toggle" aria-expanded="false" onclick="fp164ToggleMore(this)">More</button>
@@ -4313,6 +4318,14 @@ function subscriptionReaderLink(article){
     const match = publishers.find(([domain]) => host === domain || host.endsWith('.'+domain));
     if(!match)return '';
     return `<a href="${escapeAttr(article.link)}" target="_blank" rel="noopener" class="btn-link btn-secondary" title="Open using your existing subscription">Subscription · ${escapeHtml(match[1])}</a>`;
+}
+function freediumReaderLink(article){
+    // FP168: mirror of publisher_access.FREEDIUM_DOMAINS for Saved cards.
+    const host = (()=>{try{return new URL(article.link).hostname.toLowerCase().replace(/\.$/,'')}catch(e){return ''}})();
+    const domains = ['medium.com','nytimes.com','washingtonpost.com','bloomberg.com','reuters.com','economist.com','ft.com'];
+    if(!domains.some(d => host === d || host.endsWith('.'+d)))return '';
+    const url = 'https://freedium-mirror.cfd/' + article.link;
+    return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener" class="btn-link btn-secondary fp168-freedium" title="Unlock via Freedium — open the full article through the Freedium Mirror reader" aria-label="Unlock via Freedium">🔓 Freedium</a>`;
 }
 function openManualTextBrief(button){
     try {
