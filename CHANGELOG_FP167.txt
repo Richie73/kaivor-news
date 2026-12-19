@@ -48,3 +48,15 @@ Tests: tests/test_entity_images_fp167.py (6 new) + FP166/FP165/
 FP164/FP153/FP141/FP128/FP089/FP130-FP134 suites = 115 passed
 (stale SW/fallback assertions updated). Inline JS node --check
 clean (Jinja placeholders stubbed).
+
+Live verification (rev kaivor-news-00042-sp7, commit c39f31f,
+push read back blob-matched entity_images.py + index.html):
+homepage 200 after refresh (194 placeholders, 79 blocked-
+publisher, fp167 present, fp166/brand tiles gone), SW
+fp167-v1 served, /reading 200. Endpoint sample of 12 blocked-
+publisher headlines: 6 Wikimedia entity photos (Burnham/City
+of London, Gabriel Attal, Simon Rich, Terminal Warehouse,
+Michaels, House of Lords — all with Commons credits), 1
+strong stock, 5 category-tile fallback. SammyFans 3/3 and
+Independent 3/3 still publisher images. No headless browser
+on the VM: Richie's screenshot is the visual tap test.
