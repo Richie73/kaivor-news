@@ -27,4 +27,13 @@ Tests: tests/test_freedium_row_fp168.py (6 new) + FP164/FP165/
 FP166/FP167 suites = 30 passed. JS helper node --check clean
 and run against FT (link) / BBC (empty) samples.
 
-Live verification: pending deploy.
+Live verification (rev kaivor-news-00043-mjm, commit 589cabd,
+push read back blob-matched index.html + service-worker.js +
+changelog): homepage 200 after refresh, 712 card rows,
+139 Freedium anchors in secondary rows (same count as the
+pre-change More-panel total), 0 in More panels, 573 plain
+rows unchanged, exactly one Save offline per card, SW
+fp168-v1 served, /reading 200. Sample paywalled row:
+Read full text | 🔓 Freedium | Save offline | Ask AI | More.
+No headless browser on the VM: Richie's screenshot is the
+visual tap test.
