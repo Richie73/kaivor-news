@@ -97,6 +97,26 @@ def test_hands_status_normalisation_defensive():
     )["last_task"] == "Typed text"
 
 
+def test_hands_status_exact_assistant_contract():
+    out = normalise_hands_status({
+        "success": True, "enabled": False, "configured": True,
+        "storage": "supabase",
+        "last_task": {"summary": "Opened Spotify",
+                      "at": "2026-12-20T17:00:00Z"},
+        "log": [{"at": "2026-12-20T17:00:00Z", "status": "done",
+                 "summary": "Opened Spotify"}, "kill switch off"],
+    })
+    assert out["success"] is True and out["enabled"] is False
+    assert out["configured"] is True and out["storage"] == "supabase"
+    assert out["last_task"] == "Opened Spotify"
+    assert out["last_task_at"] == "2026-12-20T17:00:00Z"
+    assert out["log"][0]["summary"] == "Opened Spotify"
+    assert out["log"][1] == "kill switch off"
+    empty = normalise_hands_status({})
+    assert empty["configured"] is None and empty["storage"] is None
+    assert empty["log"] == []
+
+
 def test_christmas_tile_gate_expires_27_dec():
     assert christmas_tile_state(date(2026, 12, 20))["days_to_christmas"] == 5
     assert christmas_tile_state(date(2026, 12, 25))["is_christmas_day"]
@@ -216,12 +236,83 @@ def test_brief_quality_and_archive_authed(authed_client, monkeypatch):
 
 
 def test_hands_unavailable_honestly_without_token(authed_client, monkeypatch):
+    monkeypatch.delenv("KAIVOR_CRON_TOKEN", raising=False)
     monkeypatch.delenv("HANDS_TOKEN", raising=False)
     monkeypatch.delenv("CRON_SECRET", raising=False)
     data = authed_client.get("/api/hub/hands").get_json()
-    assert data["available"] is False and "HANDS_TOKEN" in data["reason"]
+    assert data["available"] is False and "KAIVOR_CRON_TOKEN" in data["reason"]
+    assert data["configured"] is None and data["log"] == []
     res = authed_client.post("/api/hub/hands/control", json={"enabled": False})
     assert res.status_code == 503
+
+
+class FakeAssistantResponse:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+def test_assistant_proxies_send_cron_token_server_side(
+        authed_client, monkeypatch):
+    monkeypatch.setenv("KAIVOR_CRON_TOKEN", "test-cron-token")
+    calls = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append(("GET", url, params, headers, None))
+        if url.endswith("/hands/status"):
+            return FakeAssistantResponse({
+                "success": True, "enabled": True, "configured": True,
+                "storage": "supabase", "last_task": "Opened Spotify",
+                "log": ["enabled"]})
+        return FakeAssistantResponse({"success": True, "briefs": [{
+            "id": "1", "title": "Daily Brief",
+            "created_at": "2026-12-20T06:00:00Z",
+            "content_markdown": "## Weather\nDry\n## UK News\n"
+            "* S. [BBC](https://www.bbc.co.uk/1)\n## Football\n* M.\n"}]})
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append(("POST", url, None, headers, json))
+        return FakeAssistantResponse({
+            "success": True, "enabled": False, "configured": True,
+            "storage": "supabase", "last_task": None, "log": []})
+
+    monkeypatch.setattr(main.requests, "get", fake_get)
+    monkeypatch.setattr(main.requests, "post", fake_post)
+
+    hands = authed_client.get("/api/hub/hands")
+    assert hands.get_json()["enabled"] is True
+    assert hands.get_json()["configured"] is True
+    assert hands.get_json()["log"] == ["enabled"]
+    control = authed_client.post("/api/hub/hands/control",
+                                 json={"enabled": False})
+    assert control.get_json()["enabled"] is False
+    quality = authed_client.get("/api/hub/brief-quality")
+    assert quality.get_json()["count"] == 1
+    archive = authed_client.get("/api/hub/briefs-archive?limit=30")
+    assert archive.get_json()["count"] == 1
+
+    # Every assistant call carries exactly the cron-token header;
+    # the token itself never reaches the browser responses.
+    assert [c[1].rsplit("/", 1)[-1] for c in calls] == [
+        "status", "control", "briefs", "briefs"]
+    for _method, _url, _params, headers, _json in calls:
+        assert headers == {"X-Kaivor-Cron-Token": "test-cron-token"}
+    # Hands control body is exactly {"enabled": bool}.
+    assert calls[1][4] == {"enabled": False}
+    for res in (hands, control, quality, archive):
+        assert b"test-cron-token" not in res.data
+
+
+def test_hands_control_rejects_non_bool_enabled(authed_client, monkeypatch):
+    monkeypatch.setenv("KAIVOR_CRON_TOKEN", "test-cron-token")
+    res = authed_client.post("/api/hub/hands/control",
+                             json={"kill_switch": True})
+    assert res.status_code == 400
 
 
 class FakeGigStore:
@@ -283,11 +374,15 @@ def test_template_markers_glyphs_freedium_sw():
                    "removes itself on 27 Dec", "Freedium"):
         assert marker in html, marker
     assert "ASSISTANT + '/briefs" not in html  # archive no longer public-direct
+    # Cron token is server-side only: never in browser code.
+    assert "KAIVOR_CRON_TOKEN" not in html
+    assert "X-Kaivor-Cron-Token" not in html
+    assert "data.configured" in html and "data.log" in html
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in html
     sw = open(os.path.join(ROOT, "static", "service-worker.js"),
               encoding="utf-8").read()
-    assert "fp169-v1" in sw
+    assert "fp169-v2" in sw
     # SerpApi key must never enter Kaivor.
     assert "SERPAPI" not in html
     assert "SERPAPI_API_KEY" not in open(

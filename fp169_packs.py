@@ -227,12 +227,28 @@ def gig_price_changes(previous, incoming) -> list:
     return changes
 
 
-def normalise_hands_status(payload) -> dict:
-    """Defensive view of the assistant /hands/status contract.
+def _hands_log_entry(entry):
+    """One sanitised Hands log entry (string or small dict)."""
+    if isinstance(entry, str):
+        return entry[:200]
+    if isinstance(entry, dict):
+        out = {}
+        for key in ("at", "created_at", "time", "status", "action",
+                    "summary", "message", "detail"):
+            if entry.get(key) is not None:
+                out[key] = str(entry[key])[:200]
+        return out or None
+    return None
 
-    The assistant side is being built in parallel, so accept the
-    plausible field spellings and report only what was actually
-    present — unknown stays None rather than invented.
+
+def normalise_hands_status(payload) -> dict:
+    """View of the assistant /hands/status contract.
+
+    Contract: {success, enabled, configured, storage, last_task,
+    log[]}. Legacy spellings (kill_switch/paused, nested "hands")
+    are still accepted defensively, but only fields actually
+    present are reported — unknown stays None, never invented.
+    last_task is flattened to a display string for the Hub card.
     """
     data = payload if isinstance(payload, dict) else {}
     inner = data.get("hands") if isinstance(data.get("hands"), dict) else data
@@ -246,17 +262,47 @@ def normalise_hands_status(payload) -> dict:
             if isinstance(inner.get(key), bool):
                 enabled = not inner[key]
                 break
+    configured = inner.get("configured")
+    if not isinstance(configured, bool):
+        configured = None
+    storage = inner.get("storage")
+    if isinstance(storage, str):
+        storage = storage[:80] or None
+    elif isinstance(storage, dict):
+        storage = {str(k)[:40]: str(v)[:80]
+                   for k, v in list(storage.items())[:6]
+                   if isinstance(v, (str, int, float, bool))}
+        storage = storage or None
+    elif not isinstance(storage, bool):
+        storage = None
     last_task = inner.get("last_task") or inner.get("lastTask") or \
         inner.get("last_action") or inner.get("task")
+    last_task_at = inner.get("last_task_at") or inner.get("updated_at") \
+        or inner.get("last_seen_at")
     if isinstance(last_task, dict):
+        last_task_at = last_task_at or last_task.get("at") or \
+            last_task.get("created_at") or last_task.get("time")
         last_task = (last_task.get("summary") or last_task.get("title")
-                     or last_task.get("description") or last_task.get("status"))
+                     or last_task.get("description")
+                     or last_task.get("action")
+                     or last_task.get("status"))
+    raw_log = inner.get("log")
+    log = []
+    if isinstance(raw_log, list):
+        for entry in raw_log[:20]:
+            cleaned = _hands_log_entry(entry)
+            if cleaned is not None:
+                log.append(cleaned)
+    success = inner.get("success")
     return {
+        "success": success if isinstance(success, bool) else True,
         "enabled": enabled,
+        "configured": configured,
+        "storage": storage,
         "status": str(inner.get("status") or inner.get("state") or "")[:80] or None,
         "last_task": str(last_task)[:200] if last_task else None,
-        "last_task_at": inner.get("last_task_at") or inner.get("updated_at")
-                        or inner.get("last_seen_at"),
+        "last_task_at": last_task_at,
+        "log": log,
     }
 
 

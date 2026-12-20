@@ -12385,11 +12385,27 @@ async function deleteDealKeyword(id) {
             handsEnabled = data.enabled;
             var status = data.enabled === true ? 'On'
                 : data.enabled === false ? 'Off (kill switch)' : 'Unknown';
+            var detail = '';
+            if (data.configured === false) {
+                detail += '<br>Hands is not configured on the assistant yet.';
+            }
+            if (typeof data.storage === 'string' && data.storage) {
+                detail += '<br>Storage: ' + escapeHtml(data.storage);
+            }
+            if (data.last_task) {
+                detail += '<br>Last task: ' + escapeHtml(String(data.last_task));
+            }
+            var log = Array.isArray(data.log) ? data.log : [];
+            if (log.length) {
+                var last = log[log.length - 1];
+                var line = typeof last === 'string' ? last
+                    : (last.summary || last.message || last.action || last.status || '');
+                if (line) detail += '<br>Latest: ' + escapeHtml(String(line));
+            }
             body.innerHTML = '<div class="fp145-bento-sub">Status: <strong>' +
-                escapeHtml(data.status || status) + '</strong>' +
-                (data.last_task ? '<br>Last task: ' + escapeHtml(data.last_task) : '') +
+                escapeHtml(data.status || status) + '</strong>' + detail +
                 '</div>';
-            btn.disabled = data.enabled === null;
+            btn.disabled = data.enabled === null || data.configured === false;
             btn.textContent = data.enabled ? 'Turn Hands off' : 'Turn Hands on';
         } catch (e) {
             body.innerHTML = '<div class="fp145-bento-sub">Hands status unavailable — check your connection.</div>';

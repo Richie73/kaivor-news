@@ -81,3 +81,28 @@ list fills when an Amazon dp-link item is added). Hands card
 will show status unavailable until HANDS_TOKEN is bound to the
 news service. No headless browser: Richie's screenshot is the
 visual tap test.
+
+Integration fix (20 Dec 2026, assistant side now live):
+- Assistant rev kaivor-assistant-00015-hsr mounts KAIVOR_CRON_TOKEN
+  and accepts X-Kaivor-Cron-Token on GET /hands/status and
+  POST /hands/control. News already mounts the same secret, so
+  the Hands proxy now sends that header server-side from env
+  KAIVOR_CRON_TOKEN (replacing the unbound HANDS_TOKEN/CRON_SECRET
+  guess); the token never reaches the browser.
+- Brief-quality and Past-briefs-archive proxies send the same
+  header to the assistant /briefs, so the assistant archive can
+  be locked with BRIEFS_REQUIRE_AUTH=1 without breaking either
+  tile. Daily Brief /latest-brief untouched.
+- Hands control body is exactly {"enabled": bool} both ways;
+  non-bool enabled is a 400. Status parsing covers the exact
+  contract {success, enabled, configured, storage, last_task,
+  log[]} (legacy kill_switch/paused spellings still accepted);
+  the Hub card shows configured/storage/last task/latest log
+  line and disables the toggle when not configured. SW fp169-v2.
+- Tests: exact-contract normalisation, proxy auth (header on all
+  four assistant calls, exact control body, token absent from
+  browser responses and template), non-bool control rejected,
+  unavailable-without-token updated to KAIVOR_CRON_TOKEN.
+  28 passed (fp169 + fp164 + fp168 suites); rendered homepage
+  200, node --check clean. PIN-gated live paths cannot be
+  PIN-tested from here — Richie's Hub tap is the live test.

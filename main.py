@@ -3523,9 +3523,10 @@ def api_alerts():
 # The archive used to fetch the assistant's public /briefs straight
 # from the browser; now it goes through this server-side proxy
 # behind the Reading PIN (same gate as sleep/memories). The Daily
-# Brief card itself (latest brief) is untouched. Note: this gates
-# Kaivor's archive UI — locking the assistant's own /briefs route
-# is an assistant-side change.
+# Brief card itself (latest brief) is untouched. The proxy sends
+# X-Kaivor-Cron-Token server-side so the assistant's own /briefs
+# route can require auth (BRIEFS_REQUIRE_AUTH) without breaking
+# the archive or brief-quality tiles.
 _ASSISTANT_BASE = "https://kaivor-assistant-394400160142.europe-west2.run.app"
 
 
@@ -3533,12 +3534,24 @@ def _assistant_base():
     return (os.environ.get("KAIVOR_ASSISTANT_URL") or _ASSISTANT_BASE).rstrip("/")
 
 
+def _assistant_auth_headers():
+    """Server-side auth for assistant proxies (briefs + Hands).
+
+    The assistant accepts X-Kaivor-Cron-Token; the value comes from
+    this service's KAIVOR_CRON_TOKEN secret mount and must never be
+    sent to the browser.
+    """
+    token = (os.environ.get("KAIVOR_CRON_TOKEN") or "").strip()
+    return {"X-Kaivor-Cron-Token": token} if token else {}
+
+
 def _fetch_assistant_briefs(limit, query=""):
     params = {"limit": max(1, min(int(limit or 7), 30))}
     if query:
         params["q"] = str(query)[:100]
     response = requests.get(f"{_assistant_base()}/briefs",
-                            params=params, timeout=15)
+                            params=params,
+                            headers=_assistant_auth_headers(), timeout=15)
     response.raise_for_status()
     data = response.json() or {}
     return data.get("briefs") or []
@@ -3572,19 +3585,26 @@ def api_hub_brief_quality():
 
 
 # FP169 pack 4: Kaivor Hands Hub card. Server-side proxy to the
-# assistant's /hands/status and /hands/control (being built in
-# parallel — contract may differ, so parsing is defensive). The
-# proxy needs HANDS_TOKEN (or CRON_SECRET) in THIS service's
-# environment; without it the card honestly reports unavailable
-# and the kill-switch toggle stays disabled. PIN-gated throughout.
+# assistant's /hands/status and /hands/control. Auth is the shared
+# KAIVOR_CRON_TOKEN secret mounted on this service, sent only
+# server-to-server as X-Kaivor-Cron-Token (never to the browser).
+# Assistant contract: {success, enabled, configured, storage,
+# last_task, log[]}; control body is exactly {"enabled": bool}.
+# PIN-gated throughout.
 def _hands_token():
-    return (os.environ.get("HANDS_TOKEN")
-            or os.environ.get("CRON_SECRET") or "").strip()
+    return (os.environ.get("KAIVOR_CRON_TOKEN") or "").strip()
 
 
 def _hands_headers():
-    token = _hands_token()
-    return {"Authorization": f"Bearer {token}", "X-Hands-Token": token}
+    return _assistant_auth_headers()
+
+
+def _hands_unavailable(reason):
+    return {
+        "success": True, "available": False, "reason": reason,
+        "enabled": None, "configured": None, "storage": None,
+        "status": None, "last_task": None, "log": [],
+    }
 
 
 @app.route("/api/hub/hands", methods=["GET"])
@@ -3593,24 +3613,18 @@ def api_hub_hands():
     if denied is not None:
         return denied
     if not _hands_token():
-        return jsonify({
-            "success": True, "available": False,
-            "reason": "Hands status unavailable — no HANDS_TOKEN is "
-                      "bound to the news service yet.",
-            "enabled": None, "status": None, "last_task": None,
-        })
+        return jsonify(_hands_unavailable(
+            "Hands status unavailable — no KAIVOR_CRON_TOKEN is "
+            "bound to the news service yet."))
     try:
         response = requests.get(f"{_assistant_base()}/hands/status",
                                 headers=_hands_headers(), timeout=8)
         response.raise_for_status()
         payload = response.json() or {}
     except Exception:
-        return jsonify({
-            "success": True, "available": False,
-            "reason": "Hands status unavailable — the assistant did not answer.",
-            "enabled": None, "status": None, "last_task": None,
-        })
-    return jsonify({"success": True, "available": True,
+        return jsonify(_hands_unavailable(
+            "Hands status unavailable — the assistant did not answer."))
+    return jsonify({"available": True,
                     **normalise_hands_status(payload)})
 
 
@@ -3620,30 +3634,26 @@ def api_hub_hands_control():
     if not _hands_token():
         return jsonify({
             "success": False, "available": False,
-            "error": "Hands control unavailable — no HANDS_TOKEN is "
+            "error": "Hands control unavailable — no KAIVOR_CRON_TOKEN is "
                      "bound to the news service yet.",
         }), 503
     data = request.json or {}
-    if isinstance(data.get("enabled"), bool):
-        enabled = data["enabled"]
-    elif isinstance(data.get("kill_switch"), bool):
-        enabled = not data["kill_switch"]
-    else:
+    if not isinstance(data.get("enabled"), bool):
         return jsonify({"success": False,
                         "error": "Send {enabled: true/false}."}), 400
+    enabled = data["enabled"]
     try:
         response = requests.post(
             f"{_assistant_base()}/hands/control",
             headers=_hands_headers(),
-            json={"enabled": enabled, "kill_switch": not enabled,
-                  "action": "enable" if enabled else "disable"},
+            json={"enabled": enabled},
             timeout=8)
         response.raise_for_status()
         payload = response.json() or {}
     except Exception:
         return jsonify({"success": False, "available": False,
                         "error": "Hands control unavailable — the assistant did not answer."}), 502
-    return jsonify({"success": True, "available": True,
+    return jsonify({"available": True,
                     **normalise_hands_status(payload)})
 
 
