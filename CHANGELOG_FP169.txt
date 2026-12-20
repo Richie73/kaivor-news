@@ -67,4 +67,17 @@ Render check: Flask test client homepage 200, FP169 markers
 present, node --check clean on extracted scripts. No headless
 browser on the VM: Richie's screenshot is the visual tap test.
 
-Live verification: pending deploy.
+Live verification (rev kaivor-news-00044-9mx, commit 288482c,
+push read back blob-matched all 10 files): homepage 200 with
+FP169 tile markers + glyphs + Freedium, SW fp169-v1 served,
+/reading 200. Unauthenticated: /api/hub/briefs-archive,
+/api/hub/brief-quality, /api/hub/hands, POST /api/hub/hands/
+control, GET /api/cron/amazon-tracked and POST
+/api/cron/amazon-prices-sync all 401. /api/gigs 200: Trivium +
+Bruce Dickinson present, price_min null, prices_checked_at
+null (honest not-checked-yet until the 21 Dec priced sync).
+/api/shopping 200 (8 items, none Amazon/ASIN yet — the tracked
+list fills when an Amazon dp-link item is added). Hands card
+will show status unavailable until HANDS_TOKEN is bound to the
+news service. No headless browser: Richie's screenshot is the
+visual tap test.
