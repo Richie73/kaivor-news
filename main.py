@@ -71,6 +71,10 @@ from health_store import (
 from gig_prices_store import (
     gig_prices_store_or_none, merge_gigs, validate_gig_sync,
 )
+from fp169_packs import (
+    brief_quality_summary, extract_asin, gig_price_changes,
+    is_amazon_item, normalise_hands_status, validate_amazon_sync,
+)
 from push_store import (
     push_store_or_none,
     record_and_dispatch,
@@ -153,6 +157,7 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_watch_project_remove",
     "api_watch_project_update",
     "api_finance_refresh",
+    "api_hub_hands_control",
     "api_memories_add",
     "api_memories_remove",
     "api_parcels_add",
@@ -2560,7 +2565,20 @@ def api_shopping():
         return jsonify({"success": False, "error": "Shopping is not configured on this server."}), 503
     try:
         store.repair_seed_urls()
-        return jsonify({"success": True, "items": store.list_items()})
+        items = store.list_items()
+        # FP169: surface the latest auto-check source/time per item
+        # (best-effort — the list must load without history).
+        try:
+            history_store = price_history_store_or_none()
+            latest = history_store.latest_sources() if history_store else {}
+        except Exception:
+            latest = {}
+        for item in items:
+            point = latest.get(item.get("id")) or {}
+            item["auto_source"] = point.get("source") or ""
+            item["auto_checked_at"] = point.get("checked_at") or None
+            item["asin"] = extract_asin(item.get("url"))
+        return jsonify({"success": True, "items": items})
     except ShoppingNotSetupError as exc:
         return jsonify({"success": False, "error": str(exc), "setup_needed": True}), 503
 
@@ -2946,6 +2964,116 @@ def api_cron_shopping_seed():
             except Exception:
                 pass
     return jsonify({"success": True, "inserted": inserted, "skipped": skipped})
+
+
+# FP169 pack 1: Amazon auto-prices via Muse + SerpApi. Amazon
+# blocks Kaivor's own server checks, so Muse searches Amazon.co.uk
+# through its SerpApi connector and posts results here — the SerpApi
+# key never enters Kaivor (same pattern as Hardcover/parcels/gigs).
+# Cron-token authorised. A failed/invalid/non-GBP result never
+# overwrites a stored price, and a stale result never overwrites a
+# newer check.
+@app.route("/api/cron/amazon-tracked", methods=["GET"])
+def api_cron_amazon_tracked():
+    """Amazon watchlist items for the Muse-side sync script."""
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = shopping_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Shopping is not configured on this server."}), 503
+    try:
+        items = store.list_items()
+    except ShoppingNotSetupError as exc:
+        return jsonify({"success": False, "error": str(exc), "setup_needed": True}), 503
+    tracked = [{
+        "id": item["id"], "name": item.get("name"),
+        "url": item.get("url") or "", "asin": extract_asin(item.get("url")),
+        "price": item.get("price"), "target_price": item.get("target_price"),
+        "last_checked": item.get("last_checked"),
+    } for item in items if is_amazon_item(item) and not item.get("bought")]
+    return jsonify({"success": True, "items": tracked, "count": len(tracked)})
+
+
+@app.route("/api/cron/amazon-prices-sync", methods=["POST"])
+def api_cron_amazon_prices_sync():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    store = shopping_store_or_none()
+    if store is None:
+        return jsonify({"success": False, "error": "Shopping is not configured on this server."}), 503
+    try:
+        accepted, rejected = validate_amazon_sync(request.json or {})
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    try:
+        items = store.list_items()
+    except ShoppingNotSetupError as exc:
+        return jsonify({"success": False, "error": str(exc), "setup_needed": True}), 503
+    by_id = {item["id"]: item for item in items}
+    by_asin = {}
+    for item in items:
+        asin = extract_asin(item.get("url"))
+        if asin:
+            by_asin.setdefault(asin, item)
+    history_store = price_history_store_or_none()
+    updated, hits, rises = [], [], []
+    for result in accepted:
+        item = by_id.get(result["item_id"]) if result["item_id"] else None
+        if item is None and result["asin"]:
+            item = by_asin.get(result["asin"])
+        if item is None or not is_amazon_item(item) or item.get("bought"):
+            rejected.append({"item_id": result["item_id"],
+                             "asin": result["asin"], "reason": "no_matching_amazon_item"})
+            continue
+        # Stale guard: an older check never overwrites a newer one.
+        last_checked = item.get("last_checked")
+        if last_checked:
+            try:
+                previous = datetime.fromisoformat(
+                    str(last_checked).replace("Z", "+00:00"))
+                if previous.tzinfo is None:
+                    previous = previous.replace(tzinfo=timezone.utc)
+                if result["checked_at"] < previous:
+                    rejected.append({"item_id": item["id"],
+                                     "asin": result["asin"], "reason": "stale"})
+                    continue
+            except ValueError:
+                pass
+        old_price = item.get("price")
+        new_price = result["price"]
+        if history_store is not None:
+            try:
+                history_store.record(
+                    item["id"], new_price, checked_at=result["checked_at"],
+                    source=result["source"], currency=result["currency"])
+            except Exception:
+                pass
+        store.update_item(item["id"], price=new_price,
+                          last_checked=result["checked_at"])
+        item["price"] = new_price
+        item["last_checked"] = result["checked_at"].strftime("%Y-%m-%d %H:%M:%S")
+        updated.append({"id": item["id"], "name": item.get("name"),
+                        "price": new_price, "previous_price": old_price,
+                        "source": result["source"],
+                        "checked_at": result["checked_at"].isoformat()})
+        target = item.get("target_price")
+        if (target is not None and new_price <= target
+                and (old_price is None or old_price > target)):
+            hits.append({"id": item["id"], "name": item.get("name"),
+                         "price": new_price, "target_price": target})
+            _notify_price_drop(item, new_price)
+            record_and_dispatch(
+                "price", f"🎯 Price drop: {item.get('name')}",
+                f"Now £{new_price:.2f} (target £{target:.2f}) at Amazon.",
+                "/?view=hub",
+                dedupe_key=f"price-{item['id']}-{new_price:.2f}",
+            )
+        if old_price is not None and new_price > old_price:
+            rises.append({"id": item["id"], "name": item.get("name"),
+                          "price": new_price, "previous_price": old_price})
+    return jsonify({"success": True, "updated": updated,
+                    "updated_count": len(updated), "hits": hits,
+                    "rises": rises, "rejected": rejected})
 
 
 # Parcels: one place for everything in the post. The table is created
@@ -3388,6 +3516,135 @@ def api_alerts():
     except Exception as exc:
         return jsonify({"success": False, "error": f"Alerts unavailable: {exc}"}), 503
     return jsonify({"success": True, "alerts": alerts})
+
+
+
+# FP169 pack 2: brief quality + PIN-gated Past briefs archive.
+# The archive used to fetch the assistant's public /briefs straight
+# from the browser; now it goes through this server-side proxy
+# behind the Reading PIN (same gate as sleep/memories). The Daily
+# Brief card itself (latest brief) is untouched. Note: this gates
+# Kaivor's archive UI — locking the assistant's own /briefs route
+# is an assistant-side change.
+_ASSISTANT_BASE = "https://kaivor-assistant-394400160142.europe-west2.run.app"
+
+
+def _assistant_base():
+    return (os.environ.get("KAIVOR_ASSISTANT_URL") or _ASSISTANT_BASE).rstrip("/")
+
+
+def _fetch_assistant_briefs(limit, query=""):
+    params = {"limit": max(1, min(int(limit or 7), 30))}
+    if query:
+        params["q"] = str(query)[:100]
+    response = requests.get(f"{_assistant_base()}/briefs",
+                            params=params, timeout=15)
+    response.raise_for_status()
+    data = response.json() or {}
+    return data.get("briefs") or []
+
+
+@app.route("/api/hub/briefs-archive", methods=["GET"])
+def api_hub_briefs_archive():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    try:
+        briefs = _fetch_assistant_briefs(
+            request.args.get("limit", 30), request.args.get("q", ""))
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Past briefs unavailable — the brief service did not answer."}), 502
+    return jsonify({"success": True, "briefs": briefs, "count": len(briefs)})
+
+
+@app.route("/api/hub/brief-quality", methods=["GET"])
+def api_hub_brief_quality():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    try:
+        briefs = _fetch_assistant_briefs(7)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Brief quality unavailable — the brief service did not answer."}), 502
+    return jsonify({"success": True, **brief_quality_summary(briefs)})
+
+
+# FP169 pack 4: Kaivor Hands Hub card. Server-side proxy to the
+# assistant's /hands/status and /hands/control (being built in
+# parallel — contract may differ, so parsing is defensive). The
+# proxy needs HANDS_TOKEN (or CRON_SECRET) in THIS service's
+# environment; without it the card honestly reports unavailable
+# and the kill-switch toggle stays disabled. PIN-gated throughout.
+def _hands_token():
+    return (os.environ.get("HANDS_TOKEN")
+            or os.environ.get("CRON_SECRET") or "").strip()
+
+
+def _hands_headers():
+    token = _hands_token()
+    return {"Authorization": f"Bearer {token}", "X-Hands-Token": token}
+
+
+@app.route("/api/hub/hands", methods=["GET"])
+def api_hub_hands():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    if not _hands_token():
+        return jsonify({
+            "success": True, "available": False,
+            "reason": "Hands status unavailable — no HANDS_TOKEN is "
+                      "bound to the news service yet.",
+            "enabled": None, "status": None, "last_task": None,
+        })
+    try:
+        response = requests.get(f"{_assistant_base()}/hands/status",
+                                headers=_hands_headers(), timeout=8)
+        response.raise_for_status()
+        payload = response.json() or {}
+    except Exception:
+        return jsonify({
+            "success": True, "available": False,
+            "reason": "Hands status unavailable — the assistant did not answer.",
+            "enabled": None, "status": None, "last_task": None,
+        })
+    return jsonify({"success": True, "available": True,
+                    **normalise_hands_status(payload)})
+
+
+@app.route("/api/hub/hands/control", methods=["POST"])
+def api_hub_hands_control():
+    # PIN gate via _GUARDED_MUTATION_ENDPOINTS (before_request).
+    if not _hands_token():
+        return jsonify({
+            "success": False, "available": False,
+            "error": "Hands control unavailable — no HANDS_TOKEN is "
+                     "bound to the news service yet.",
+        }), 503
+    data = request.json or {}
+    if isinstance(data.get("enabled"), bool):
+        enabled = data["enabled"]
+    elif isinstance(data.get("kill_switch"), bool):
+        enabled = not data["kill_switch"]
+    else:
+        return jsonify({"success": False,
+                        "error": "Send {enabled: true/false}."}), 400
+    try:
+        response = requests.post(
+            f"{_assistant_base()}/hands/control",
+            headers=_hands_headers(),
+            json={"enabled": enabled, "kill_switch": not enabled,
+                  "action": "enable" if enabled else "disable"},
+            timeout=8)
+        response.raise_for_status()
+        payload = response.json() or {}
+    except Exception:
+        return jsonify({"success": False, "available": False,
+                        "error": "Hands control unavailable — the assistant did not answer."}), 502
+    return jsonify({"success": True, "available": True,
+                    **normalise_hands_status(payload)})
 
 
 _ALERTS_CHECK_LOCK = threading.Lock()
@@ -3919,11 +4176,18 @@ def api_gigs():
             synced = []
     skiddle = result.get("gigs") or []
     merged = merge_gigs(skiddle, synced)
+    # FP169 pack 3: when gig prices were last actually checked —
+    # null (honest "not checked yet") until a priced gig exists.
+    priced = [g for g in synced if g.get("price_min") is not None
+              and g.get("synced_at")]
+    prices_checked_at = max((g["synced_at"] for g in priced), default=None)
     if merged:
         return jsonify({"success": True, "status": "ok", "gigs": merged,
-                        "synced_count": len(synced)})
+                        "synced_count": len(synced),
+                        "prices_checked_at": prices_checked_at})
     return jsonify({"success": result.get("status") == "ok", **result,
-                    "gigs": [], "synced_count": 0})
+                    "gigs": [], "synced_count": 0,
+                    "prices_checked_at": prices_checked_at})
 
 
 @app.route("/api/cron/gigs-sync", methods=["POST"])
@@ -3937,11 +4201,30 @@ def api_cron_gigs_sync():
         gigs = validate_gig_sync(request.json or {})
     except ValueError as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
+    # FP169 pack 3: compare against the previously stored prices
+    # BEFORE replacing, and alert (alert centre, deduped) on any
+    # price_min change. First pricing never alerts.
+    try:
+        previous = store.list_gigs()
+    except Exception:
+        previous = []
+    changes = gig_price_changes(previous, gigs)
     try:
         stored = store.replace_gigs(gigs)
     except Exception as exc:
         return jsonify({"success": False, "error": f"Gig prices sync unavailable: {exc}"}), 503
-    return jsonify({"success": True, "gigs_stored": stored})
+    for change in changes:
+        arrow = "📉" if change["direction"] == "drop" else "📈"
+        record_and_dispatch(
+            "gig",
+            f"{arrow} Gig price {change['direction']}: {change['artist']}",
+            f"{change['event']} · {change.get('venue') or ''} · "
+            f"{change['date']}: £{change['old_price_min']:.2f} → "
+            f"£{change['new_price_min']:.2f} (lowest ticket).",
+            "/?view=hub", dedupe_key=change["dedupe_key"],
+        )
+    return jsonify({"success": True, "gigs_stored": stored,
+                    "price_changes": changes})
 
 
 @app.route("/api/relevance_profile", methods=["GET", "PUT"])

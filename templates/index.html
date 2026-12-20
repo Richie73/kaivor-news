@@ -5488,7 +5488,11 @@ async function loadMorningHubGigs() {
         if (result.status === 'not_configured') { el.textContent = 'Gig alerts aren\'t set up yet — the Skiddle key is on its way.'; return; }
         if (!result.success) { el.textContent = result.error || 'Gig listings unavailable.'; return; }
         const gigs = (result.gigs || []).slice(0, 5);
-        if (!gigs.length) { el.textContent = 'No gigs from your saved artists coming up near you.'; return; }
+        const pricesNote = result.prices_checked_at
+            ? 'Ticket prices checked ' + new Date(result.prices_checked_at).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + '.'
+            : 'Ticket prices not checked yet.';
+        if (!gigs.length) { el.innerHTML = 'No gigs from your saved artists coming up near you.' +
+            '<div class="hub-story" style="color:var(--muted);">' + escapeHtml(pricesNote) + '</div>'; return; }
         el.innerHTML = gigs.map(gig => {
             const place = [gig.venue, gig.town].filter(Boolean).join(', ');
             const date = gig.date ? new Date(gig.date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}) : '';
@@ -5504,7 +5508,8 @@ async function loadMorningHubGigs() {
             return gig.link
                 ? '<a class="hub-story" href="' + escapeAttr(gig.link) + '" target="_blank" rel="noopener">' + line + '</a>'
                 : '<div class="hub-story">' + line + '</div>';
-        }).join('');
+        }).join('') + '<div class="hub-story" style="color:var(--muted);">' +
+            escapeHtml(pricesNote) + '</div>';
     } catch (error) {
         el.textContent = 'Gig listings unavailable — check your connection and try again.';
     }
@@ -5605,8 +5610,15 @@ function shoppingRowHtml(item) {
     if (price === null && !item.bought) {
         detail += (detail ? ' · ' : '') + 'No price yet';
     }
-    if (!item.bought && !item.checkable) {
+    if (!item.bought && !item.checkable && !item.auto_source) {
         detail += (detail ? ' · ' : '') + 'Tap the link to check';
+    }
+    if (item.auto_source) {
+        const when = item.auto_checked_at
+            ? new Date(String(item.auto_checked_at).replace(' ', 'T')).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})
+            : '';
+        detail += (detail ? ' · ' : '') + 'Auto-checked' +
+            (when ? ' ' + when : '') + ' · ' + escapeHtml(item.auto_source);
     }
     if (item.notes) {
         detail += (detail ? ' · ' : '') + escapeHtml(item.notes);
@@ -5675,7 +5687,11 @@ async function loadShoppingHistory(item) {
             else if (delta > 0) html += '<div class="hub-story">↑ £' + delta.toFixed(2) + ' since last check</div>';
             else html += '<div class="hub-story">Unchanged since last check</div>';
         }
-        if (item.last_checked) html += '<div class="hub-story" style="color:var(--muted);">Last checked ' + escapeHtml(String(item.last_checked).slice(0, 16)) + '</div>';
+        if (item.last_checked) {
+            const lastPoint = points.length ? points[points.length - 1] : null;
+            html += '<div class="hub-story" style="color:var(--muted);">Last checked ' + escapeHtml(String(item.last_checked).slice(0, 16)) +
+                (lastPoint && lastPoint.source ? ' · ' + escapeHtml(lastPoint.source) : '') + '</div>';
+        }
         box.innerHTML = html;
     } catch (error) {
         box.textContent = '';
@@ -11266,9 +11282,16 @@ document.addEventListener('DOMContentLoaded',()=>{
         if (!list) return;
         list.innerHTML = '<div class="fp145-bento-sub">Loading past briefs…</div>';
         try {
-            var url = ASSISTANT + '/briefs?limit=30' +
+            // FP169: PIN-gated server proxy, not the assistant's
+            // public /briefs straight from the browser.
+            var url = '/api/hub/briefs-archive?limit=30' +
                 (query ? '&q=' + encodeURIComponent(query) : '');
             var res = await fetch(url, {cache: 'no-store'});
+            if (res.status === 401 || res.status === 503) {
+                list.innerHTML = '<div class="fp145-bento-sub">' +
+                    'Unlock via the 📚 Reading tab (same PIN) to see past briefs.</div>';
+                return;
+            }
             var data = await res.json();
             var briefs = (data && data.briefs) || [];
             if (!briefs.length) {
@@ -12284,6 +12307,167 @@ async function deleteDealKeyword(id) {
         loadDealKeywords();
     } catch (e) { snack(e.message); }
 }
+
+/* FP169: Hub tiles — brief quality (pack 2), Kaivor Hands status +
+   kill switch (pack 4), Christmas countdown (pack 5, visible
+   through 26 Dec 2026, auto-expires 27 Dec 2026). Hub only. */
+(function () {
+    function tile(id, half, html) {
+        var card = document.getElementById(id);
+        if (!card) {
+            card = document.createElement('div');
+            card.className = 'card' + (half ? ' fp145-half' : '');
+            card.id = id;
+            card.innerHTML = html;
+        }
+        return card;
+    }
+    function christmasState(now) {
+        var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        var lastDay = new Date(2026, 11, 26);
+        if (today > lastDay) return {visible: false};
+        var xmas = new Date(2026, 11, 25);
+        return {visible: true,
+                days: Math.max(0, Math.round((xmas - today) / 86400000)),
+                isDay: today.getTime() === xmas.getTime(),
+                isBoxing: today.getTime() === lastDay.getTime()};
+    }
+    window.fp169ChristmasState = christmasState;
+    async function loadBriefQuality() {
+        var body = document.getElementById('fp169-brief-quality-body');
+        if (!body) return;
+        try {
+            var res = await fetch('/api/hub/brief-quality', {cache: 'no-store'});
+            if (res.status === 401 || res.status === 503) {
+                body.innerHTML = '<div class="fp145-bento-sub">Unlock via the 📚 Reading tab (same PIN) to see brief quality.</div>';
+                return;
+            }
+            var data = await res.json();
+            if (!data.success) throw new Error(data.error || 'unavailable');
+            var html = '<div class="fp145-bento-sub">Last ' + data.count +
+                ' briefs: ' + data.clean + ' clean, ' + data.with_warnings +
+                ' with warnings · ' + data.total_links + ' source links.</div>';
+            (data.briefs || []).forEach(function (b) {
+                var when = b.created_at ? new Date(b.created_at).toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'}) : '';
+                html += '<div class="hub-story"><strong>' + escapeHtml(when) +
+                    '</strong> · ' + b.unique_links + ' links · ' +
+                    b.section_count + ' sections' +
+                    (b.warnings && b.warnings.length
+                        ? '<br><span style="color:var(--muted);">⚠️ ' +
+                          escapeHtml(b.warnings.join('; ')) + '</span>'
+                        : ' · ✓') + '</div>';
+            });
+            body.innerHTML = html;
+        } catch (e) {
+            body.innerHTML = '<div class="fp145-bento-sub">Brief quality unavailable right now.</div>';
+        }
+    }
+    var handsEnabled = null;
+    async function loadHands() {
+        var body = document.getElementById('fp169-hands-body');
+        var btn = document.getElementById('fp169-hands-toggle');
+        if (!body || !btn) return;
+        try {
+            var res = await fetch('/api/hub/hands', {cache: 'no-store'});
+            if (res.status === 401 || res.status === 503) {
+                body.innerHTML = '<div class="fp145-bento-sub">Unlock via the 📚 Reading tab (same PIN) to see Hands.</div>';
+                btn.disabled = true;
+                return;
+            }
+            var data = await res.json();
+            if (!data.available) {
+                body.innerHTML = '<div class="fp145-bento-sub">' +
+                    escapeHtml(data.reason || 'Hands status unavailable.') + '</div>';
+                btn.disabled = true;
+                btn.textContent = 'Kill switch unavailable';
+                return;
+            }
+            handsEnabled = data.enabled;
+            var status = data.enabled === true ? 'On'
+                : data.enabled === false ? 'Off (kill switch)' : 'Unknown';
+            body.innerHTML = '<div class="fp145-bento-sub">Status: <strong>' +
+                escapeHtml(data.status || status) + '</strong>' +
+                (data.last_task ? '<br>Last task: ' + escapeHtml(data.last_task) : '') +
+                '</div>';
+            btn.disabled = data.enabled === null;
+            btn.textContent = data.enabled ? 'Turn Hands off' : 'Turn Hands on';
+        } catch (e) {
+            body.innerHTML = '<div class="fp145-bento-sub">Hands status unavailable — check your connection.</div>';
+            btn.disabled = true;
+        }
+    }
+    async function toggleHands() {
+        var btn = document.getElementById('fp169-hands-toggle');
+        if (!btn || handsEnabled === null) return;
+        btn.disabled = true;
+        try {
+            var res = await fetch('/api/hub/hands/control', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({enabled: !handsEnabled}),
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Hands control unavailable.');
+            }
+            await loadHands();
+        } catch (e) {
+            var body = document.getElementById('fp169-hands-body');
+            if (body) body.innerHTML = '<div class="fp145-bento-sub">' +
+                escapeHtml(e.message) + '</div>';
+            btn.disabled = false;
+        }
+    }
+    function buildTiles() {
+        var section = document.getElementById('morning-hub-section');
+        if (!section || document.getElementById('fp169-brief-quality-card')) return;
+        var briefEl = document.getElementById('hub-daily-brief');
+        var anchor = briefEl ? briefEl.closest('.card') : null;
+        var cards = [tile('fp169-brief-quality-card', false,
+            '<div class="fp145-bento-k">🌅 Brief quality · last 7</div>' +
+            '<div id="fp169-brief-quality-body"><div class="fp145-bento-sub">Loading…</div></div>')];
+        var xmas = christmasState(new Date());
+        if (xmas.visible) {
+            var headline = xmas.isDay ? '🎄 Merry Christmas'
+                : xmas.isBoxing ? '🎄 Boxing Day'
+                : '🎄 ' + xmas.days + (xmas.days === 1 ? ' day' : ' days') + ' to Christmas';
+            cards.push(tile('fp169-christmas-card', true,
+                '<div class="fp145-bento-k">Christmas</div>' +
+                '<div class="fp145-bento-big">' + (xmas.isDay || xmas.isBoxing ? '🎄' : xmas.days) + '</div>' +
+                '<div class="fp145-bento-sub">' + escapeHtml(headline) +
+                '. Jobs run as normal on Christmas Day — brief, price ' +
+                'checks and alerts keep their usual times. This tile ' +
+                'removes itself on 27 Dec.</div>'));
+        }
+        cards.push(tile('fp169-hands-card', true,
+            '<div class="fp145-bento-k">🖐️ Kaivor Hands</div>' +
+            '<div id="fp169-hands-body"><div class="fp145-bento-sub">Loading…</div></div>' +
+            '<button type="button" class="btn-secondary" id="fp169-hands-toggle" ' +
+            'disabled style="margin-top:8px">Kill switch</button>'));
+        cards.forEach(function (card) {
+            if (anchor && anchor.nextSibling) section.insertBefore(card, anchor.nextSibling);
+            else section.appendChild(card);
+            anchor = card;
+        });
+        var btn = document.getElementById('fp169-hands-toggle');
+        if (btn) btn.addEventListener('click', toggleHands);
+        loadBriefQuality();
+        loadHands();
+    }
+    function init() {
+        buildTiles();
+        document.addEventListener('click', function (event) {
+            if (event.target.closest && event.target.closest('#nav-hub')) {
+                window.setTimeout(function () {
+                    buildTiles(); loadBriefQuality(); loadHands();
+                }, 400);
+            }
+        }, {passive: true});
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else { init(); }
+})();
 
 </script>
 </body>

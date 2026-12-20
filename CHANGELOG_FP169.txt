@@ -1,0 +1,70 @@
+FP169: Amazon auto-prices, brief quality + PIN archive, gig
+price-change alerts, Hands card, Christmas tile
+(20 Dec 2026, Richie approved all five packs)
+
+All new UI is behind the Hub; no new home-screen chrome.
+Bottom-nav glyphs, Freedium main row and no-UA-spoofing unchanged.
+SW fp169-v1.
+
+Pack 1 — Amazon prices via Muse + SerpApi (key never in Kaivor):
+- GET /api/cron/amazon-tracked (cron token): Amazon watchlist
+  items with id/url/ASIN for the Muse-side sync script.
+- POST /api/cron/amazon-prices-sync (cron token): accepts
+  {results:[{item_id|asin, price, currency, checked_at, source}]}.
+  Failed/invalid/non-GBP/stale results never overwrite a stored
+  price; updates price + last_checked, appends price_history
+  (new source/currency columns, exact-point dedupe), target hits
+  alert like the existing check, rises reported in the response.
+- Shopping UI shows "Auto-checked <time> · <source>" on tracked
+  Amazon items; /api/shopping carries auto_source/auto_checked_at.
+
+Pack 2 — Brief quality + archive PIN:
+- Hub "Brief quality · last 7" tile: server-side proxy to the
+  assistant /briefs, per-brief links/sections/warnings (no links,
+  duplicates, expiring grounding links, warning notes, thin
+  sections) plus a clean/warnings summary. PIN-gated.
+- Past briefs archive now fetches /api/hub/briefs-archive
+  (PIN-gated server proxy) instead of the assistant's public
+  /briefs from the browser; locked sessions get an unlock note.
+  The Daily Brief card (latest brief) is untouched. Note: this
+  gates Kaivor's archive UI; locking the assistant's own /briefs
+  route is an assistant-side change.
+
+Pack 3 — Gig prices checked + change alerts:
+- /api/gigs carries prices_checked_at (latest sync with a real
+  price_min; null until then). Hub gigs card footer shows
+  "Ticket prices checked <time>" or honestly "not checked yet".
+- /api/cron/gigs-sync compares price_min against the previously
+  stored list before replacing; any change (drop or rise) alerts
+  via the alert centre with a dedupe key. First pricing and
+  unchanged prices never alert.
+
+Pack 4 — Kaivor Hands Hub card:
+- Half tile: status, last task, kill-switch toggle. PIN-gated
+  server proxy to assistant /hands/status and /hands/control,
+  header from HANDS_TOKEN or CRON_SECRET env, defensive parsing
+  (assistant contract being built in parallel).
+- Checked 20 Dec: neither HANDS_TOKEN nor CRON_SECRET is bound
+  to the kaivor-news service (HANDS_TOKEN exists in Secret
+  Manager), and this deploy is image-only preserving config —
+  so the card honestly shows "status unavailable" with the
+  toggle disabled until the binding is added.
+
+Pack 5 — Christmas tile:
+- Half Hub tile: countdown to Christmas Day 2026, "Jobs run as
+  normal on Christmas Day" note. Visible through 26 Dec 2026,
+  auto-expires 27 Dec 2026 (date-gated in JS + fp169_packs).
+
+Tests: tests/test_fp169_packs.py (13 new: validation, quality,
+gig changes, Hands normalisation, Christmas gate, cron/PIN route
+gates, sync integration with fake stores, template markers).
+Relevant existing suites run alongside; 8 failures pre-exist on
+origin/main (fp160/fp149 SW pins, shopping fp125 x3, fp149
+markers, morning hub fp101 x2) — verified against a clean
+origin/main worktree. SW pins in fp164/fp168 tests and the
+price-history SQL assertion updated for FP169.
+Render check: Flask test client homepage 200, FP169 markers
+present, node --check clean on extracted scripts. No headless
+browser on the VM: Richie's screenshot is the visual tap test.
+
+Live verification: pending deploy.

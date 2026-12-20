@@ -83,20 +83,38 @@ class PostgresPriceHistoryStore:
             )
             # Same RLS posture as the other KaivorDatabase tables:
             # enabled, no policies — the postgres user bypasses it.
+            # FP169: where a point came from (e.g. serpapi-amazon
+            # auto-check vs a manual/server check) and its currency.
+            conn.execute(
+                "ALTER TABLE public.price_history "
+                "ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT ''"
+            )
+            conn.execute(
+                "ALTER TABLE public.price_history "
+                "ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'GBP'"
+            )
             conn.execute(
                 "ALTER TABLE public.price_history ENABLE ROW LEVEL SECURITY"
             )
 
     @staticmethod
     def _point(row):
-        price, checked_at = row
+        price, checked_at = row[0], row[1]
         if isinstance(checked_at, datetime):
             checked_at = checked_at.strftime("%Y-%m-%d %H:%M:%S")
-        return {"price": float(price), "checked_at": checked_at}
+        point = {"price": float(price), "checked_at": checked_at}
+        if len(row) > 2:
+            point["source"] = row[2] or ""
+        if len(row) > 3:
+            point["currency"] = row[3] or "GBP"
+        return point
 
-    def record(self, item_id, price):
+    def record(self, item_id, price, checked_at=None, source="",
+               currency="GBP"):
         """Append one history point. Returns True on success, False
-        when the price is not a usable positive number."""
+        when the price is not a usable positive number or the exact
+        point (item + price + checked_at + source) already exists —
+        a re-sent sync must not duplicate history (FP169)."""
         try:
             price = float(price)
         except (TypeError, ValueError):
@@ -105,12 +123,45 @@ class PostgresPriceHistoryStore:
             return False
         self.ensure_table()
         with self._connection() as conn:
-            conn.execute(
-                "INSERT INTO public.price_history (item_id, price) "
-                "VALUES (%s, %s)",
-                (int(item_id), round(price, 2)),
-            )
+            if checked_at is not None:
+                existing = conn.execute(
+                    "SELECT 1 FROM public.price_history WHERE item_id = %s "
+                    "AND price = %s AND checked_at = %s AND source = %s",
+                    (int(item_id), round(price, 2), checked_at,
+                     str(source or "")[:60]),
+                ).fetchone()
+                if existing:
+                    return False
+                conn.execute(
+                    "INSERT INTO public.price_history "
+                    "(item_id, price, checked_at, source, currency) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (int(item_id), round(price, 2), checked_at,
+                     str(source or "")[:60], str(currency or "GBP")[:8]),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO public.price_history "
+                    "(item_id, price, source, currency) VALUES (%s, %s, %s, %s)",
+                    (int(item_id), round(price, 2),
+                     str(source or "")[:60], str(currency or "GBP")[:8]),
+                )
         return True
+
+    def latest_sources(self):
+        """{item_id: latest point} — one query for the shopping list
+        so the UI can show auto-checked time/source (FP169)."""
+        self.ensure_table()
+        with self._connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT ON (item_id)
+                    item_id, price, checked_at, source, currency
+                FROM public.price_history
+                ORDER BY item_id, checked_at DESC, id DESC
+                """
+            ).fetchall()
+        return {row[0]: self._point(row[1:]) for row in rows}
 
     def history(self, item_id, limit=90):
         """Oldest-first history points for one item (max `limit`)."""
@@ -119,7 +170,7 @@ class PostgresPriceHistoryStore:
         with self._connection() as conn:
             rows = conn.execute(
                 """
-                SELECT price, checked_at
+                SELECT price, checked_at, source, currency
                 FROM public.price_history
                 WHERE item_id = %s
                 ORDER BY checked_at ASC, id ASC

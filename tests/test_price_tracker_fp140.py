@@ -327,7 +327,7 @@ def test_history_store_sql(fake_psycopg):
     assert "ON DELETE CASCADE" in sql
     assert "idx_price_history_item_checked" in sql
     assert "ENABLE ROW LEVEL SECURITY" in sql
-    assert "INSERT INTO public.price_history (item_id, price)" in sql
+    assert "INSERT INTO public.price_history (item_id, price, source, currency)" in sql  # FP169
     assert "ORDER BY checked_at ASC, id ASC" in sql
 
 
