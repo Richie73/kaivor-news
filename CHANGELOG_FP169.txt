@@ -106,3 +106,25 @@ Integration fix (20 Dec 2026, assistant side now live):
   28 passed (fp169 + fp164 + fp168 suites); rendered homepage
   200, node --check clean. PIN-gated live paths cannot be
   PIN-tested from here — Richie's Hub tap is the live test.
+
+Integration live verification (20 Dec 2026):
+- News commit a5f887b pushed, read back blob-matched all 8
+  files; image-only deploy rev kaivor-news-00045-ptm (config
+  and secret mounts preserved). Homepage 200 with Hands tile +
+  configured/log JS, token name absent from served HTML, SW
+  fp169-v2, /reading 200. Unauthenticated /api/hub/hands,
+  POST /api/hub/hands/control, /api/hub/briefs-archive and
+  /api/hub/brief-quality all 401.
+- Assistant token check (value never printed): authenticated
+  GET /briefs and GET /hands/status both 200; Hands payload
+  keys exactly {success, enabled, configured, storage,
+  last_task, log} with bool/str/list types as contracted.
+- Archive locked: BRIEFS_REQUIRE_AUTH=1 set on kaivor-assistant
+  (rev kaivor-assistant-00016-5f2). Unauthenticated /briefs now
+  401, authenticated /briefs still 200 (so the PIN-gated news
+  proxies keep working), /latest-brief 200, health / 200
+  {"status":"online"}, unauthenticated /hands/status 401.
+  /run-brief not triggered.
+- Still cannot PIN-test the Hub tiles from here: Richie's tap
+  on Brief quality / Past briefs / Hands toggle is the live
+  PIN test.
