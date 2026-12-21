@@ -11,7 +11,8 @@
  *   revalidate so tab switches feel instant.
  * - Everything else under /api/ (PIN-gated/personal: sleep, RAMS,
  *   receipts, memories, alerts, shopping, parcels, prompts writes,
- *   widget feed, tools, quotes, deal keywords):
+ *   widget feed, tools, quotes, deal keywords, system health,
+ *   selling tracker):
  *   network only, never stored.
  * - FP163 offline reading is the one deliberate exception, and it
  *   is NOT this worker: articles Richie explicitly taps "Save
@@ -24,7 +25,7 @@
  * cookie and show it; if that fails (locked session), a generic
  * "open Kaivor" notification is shown instead.
  */
-const VERSION = 'fp169-v2';
+const VERSION = 'fp170-v1';
 const SHELL_CACHE = 'kaivor-shell-' + VERSION;
 const PAGE_CACHE = 'kaivor-pages-' + VERSION;
 const API_CACHE = 'kaivor-api-' + VERSION;

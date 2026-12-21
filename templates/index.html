@@ -841,7 +841,7 @@
         #articles-container .card.fp145-swiping { transition:none; }
         .fp145-swipe-hint { position:absolute; top:14px; padding:5px 12px; border-radius:var(--radius-pill);
             font-weight:800; font-size:var(--text-sm); opacity:0; pointer-events:none; z-index:3; }
-        .fp145-swipe-save { left:14px; background:#3aa76d; color:#fff; }
+        .fp145-swipe-save { left:14px; background:var(--brand); color:#fff; }
         .fp145-swipe-dismiss { right:14px; background:#b3261e; color:#fff; }
         #fp145-peek { position:fixed; inset:0; z-index:1400; display:none; align-items:flex-end; justify-content:center;
             background:rgba(0,0,0,.55); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
@@ -1799,6 +1799,22 @@
         .fp162-grid > * { flex:1; min-width:130px; }
         .fp162-status { font-size:var(--text-sm); margin-top:6px; min-height:18px; }
 
+        /* FP170: system-health tile + selling tracker (Hub only). */
+        .fp170-dot { display:inline-block; width:12px; height:12px;
+            border-radius:50%; margin-right:7px; vertical-align:-1px;
+            background:var(--muted); }
+        .fp170-dot.green { background:var(--brand); }
+        .fp170-dot.amber { background:var(--amber, #e8b04b); }
+        .fp170-health-toggle { width:100%; text-align:left; }
+        .fp170-check { display:flex; gap:8px; align-items:flex-start;
+            padding:7px 0; border-bottom:1px solid var(--border); }
+        .fp170-check .grow { flex:1; min-width:140px; }
+        .fp170-state { flex:0 0 auto; font-size:var(--text-sm);
+            font-weight:700; }
+        .fp170-state.ok { color:var(--brand); }
+        .fp170-state.warn { color:var(--amber, #e8b04b); }
+        .fp170-state.unknown { color:var(--muted); }
+
         /* FP164: story-card action declutter. Two calm rows on the
            card (primary + compact secondary); everything else lives
            behind "More". Meta scores move into Evidence & sources. */
@@ -2126,6 +2142,14 @@
         <div class="card">
             <h3>🧮 Quote Builder</h3>
             <div id="hub-quotes" class="hub-list">Loading quotes…</div>
+        </div>
+        <div class="card" id="hub-system-health-card">
+            <h3>🩺 System Health</h3>
+            <div id="hub-system-health" class="hub-list">Checking Kaivor…</div>
+        </div>
+        <div class="card" id="hub-selling-card">
+            <h3>🏷️ Selling</h3>
+            <div id="hub-selling" class="hub-list">Loading selling tracker…</div>
         </div>
         <div class="card">
             <h3>📥 Offline Reading</h3>
@@ -5401,6 +5425,8 @@ function renderMorningHub() {
     loadMorningHubWatch();
     loadMorningHubTools();
     loadMorningHubQuotes();
+    loadMorningHubSystemHealth();
+    loadMorningHubSelling();
     loadMorningHubOffline();
     loadMorningHubReceipts();
     loadMorningHubTodoist();
@@ -12484,6 +12510,379 @@ async function deleteDealKeyword(id) {
         document.addEventListener('DOMContentLoaded', init);
     } else { init(); }
 })();
+
+/* FP170 pack 3: system-health Hub tile. Server checks come from
+   GET /api/hub/system-health (PIN-gated); the notifications row is
+   finished here because permission + push subscription are phone
+   state. Green only when every row is ok; anything warn/unknown
+   is amber at a glance, detail on tap. Hub only — no home chrome. */
+function fp170When(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleString('en-GB', {day: 'numeric', month: 'short',
+        hour: '2-digit', minute: '2-digit'});
+}
+async function fp170NotificationCheck(server) {
+    var check = {key: 'notifications', label: 'Notifications',
+                 state: 'unknown', detail: '', at: null};
+    var subs = server && typeof server.subscriptions === 'number'
+        ? ' Server has ' + server.subscriptions +
+          ' subscription(s) on file.' : '';
+    if (!('Notification' in window) || !('serviceWorker' in navigator) ||
+            !('PushManager' in window)) {
+        check.detail = 'Push notifications are not supported in ' +
+            'this browser; the alert centre still works.' + subs;
+        return check;
+    }
+    var permission = Notification.permission;
+    var subscribed = false;
+    try {
+        var registration = await navigator.serviceWorker.ready;
+        subscribed = !!(await registration.pushManager.getSubscription());
+    } catch (e) { /* subscription state stays unproven */ }
+    if (permission === 'granted' && subscribed) {
+        check.state = 'ok';
+        check.detail = 'On for this phone (permission granted, ' +
+            'push subscription active).' + subs;
+    } else if (permission === 'granted') {
+        check.state = 'warn';
+        check.detail = 'Permission granted, but this phone has no ' +
+            'push subscription yet — enable notifications in ' +
+            'Settings.' + subs;
+    } else if (permission === 'denied') {
+        check.state = 'warn';
+        check.detail = 'Blocked in Chrome site settings — allow ' +
+            'notifications for Kaivor there, then enable in ' +
+            'Settings.' + subs;
+    } else {
+        check.state = 'warn';
+        check.detail = 'Not enabled yet on this phone — turn them ' +
+            'on in Settings (after PIN unlock).' + subs;
+    }
+    if (server && server.vapid_configured === false) {
+        check.state = 'warn';
+        check.detail += ' Push is not configured on the server yet.';
+    }
+    return check;
+}
+async function loadMorningHubSystemHealth() {
+    var el = document.getElementById('hub-system-health');
+    if (!el) return;
+    try {
+        var res = await fetch('/api/hub/system-health', {cache: 'no-store'});
+        if (res.status === 401) {
+            el.innerHTML = '<div class="hub-market"><span>' +
+                '<span class="fp170-dot amber"></span>' +
+                'Unlock via the 📚 Reading tab (same PIN) to see ' +
+                'system health.</span></div>';
+            return;
+        }
+        var data = await res.json();
+        if (!data.success) throw new Error(data.error || 'unavailable');
+        var checks = (data.checks || []).concat(
+            [await fp170NotificationCheck(data.notifications)]);
+        var attention = checks.filter(function (c) {
+            return c.state !== 'ok';
+        }).map(function (c) { return c.label; });
+        var green = attention.length === 0;
+        var summary = green
+            ? 'All checks green.'
+            : 'Needs attention: ' + attention.join(', ') + '.';
+        var rows = checks.map(function (c) {
+            var mark = c.state === 'ok' ? '✓ OK'
+                : c.state === 'warn' ? '⚠️ Check' : '? Unknown';
+            var when = fp170When(c.at);
+            return '<div class="fp170-check"><span class="grow">' +
+                '<strong>' + escapeHtml(c.label) + '</strong>' +
+                (when ? ' <span class="fp162-muted">· ' +
+                    escapeHtml(when) + '</span>' : '') + '<br>' +
+                '<span class="fp162-muted">' + escapeHtml(c.detail) +
+                '</span></span><span class="fp170-state ' +
+                escapeHtml(c.state) + '">' + mark + '</span></div>';
+        }).join('');
+        el.innerHTML =
+            '<button type="button" class="btn-secondary ' +
+            'fp170-health-toggle" id="fp170-health-toggle" ' +
+            'aria-expanded="false"><span class="fp170-dot ' +
+            (green ? 'green' : 'amber') + '"></span>' +
+            escapeHtml(summary) + ' Tap for detail.</button>' +
+            '<div id="fp170-health-detail" style="display:none">' +
+            rows + '</div>';
+        var toggle = document.getElementById('fp170-health-toggle');
+        var detail = document.getElementById('fp170-health-detail');
+        if (toggle && detail) {
+            toggle.addEventListener('click', function () {
+                var open = detail.style.display !== 'none';
+                detail.style.display = open ? 'none' : '';
+                toggle.setAttribute('aria-expanded', open ? 'false' : 'true');
+            });
+        }
+    } catch (e) {
+        el.innerHTML = '<div class="hub-market"><span>' +
+            '<span class="fp170-dot amber"></span>' +
+            'System health unavailable right now.</span></div>';
+    }
+}
+
+/* FP170 pack 4: selling tracker. Hub tile + page (in-app view,
+   like tools/quotes). PIN-gated API; listing copy is Richie's own
+   text, copied verbatim — nothing generated here. */
+var fp170SellingItems = [];
+var fp170EditingSellingId = null;
+function fp170Money(v) {
+    return v == null ? '—' : '£' + Number(v).toFixed(2);
+}
+function fp170PlatformLabel(platform) {
+    return platform === 'ebay' ? 'eBay'
+        : platform === 'vinted' ? 'Vinted' : 'Other';
+}
+async function loadMorningHubSelling() {
+    var el = document.getElementById('hub-selling');
+    if (!el) return;
+    var open = '<div class="hub-market"><a href="#" ' +
+        'onclick="showSelling(); return false;">' +
+        'Open selling tracker →</a></div>';
+    try {
+        var data = await fp163Api('/api/selling');
+        var s = data.summary || {};
+        var by = s.by_status || {};
+        el.innerHTML = '<div class="hub-market"><span>' +
+            (s.count
+                ? s.count + ' item' + (s.count === 1 ? '' : 's') +
+                  ' · ' + (by.listed || 0) + ' listed · ' +
+                  (by.offer || 0) + ' offer · ' +
+                  (by['not listed'] || 0) + ' not listed · ' +
+                  (by.sold || 0) + ' sold · ' +
+                  fp170Money(s.expected_total) + ' expected'
+                : 'Nothing tracked yet — add your first item.') +
+            '</span></div>' + open;
+    } catch (e) {
+        el.innerHTML = open;
+    }
+}
+function showSelling() {
+    fp170EditingSellingId = null;
+    fp163ShowView('Selling', 'List prices, floors and copy-paste listing text — PIN-gated.', `
+        <div class="card" data-category="Selling">
+            <h3>🏷️ Add an item</h3>
+            <div class="settings-label">Item</div>
+            <input id="selling-item" class="manager-input" type="text" placeholder="e.g. Ghost signed promo card">
+            <div class="fp162-grid">
+                <div><div class="settings-label">Platform</div>
+                <select id="selling-platform" class="manager-input">
+                    <option value="ebay">eBay</option>
+                    <option value="vinted">Vinted</option>
+                    <option value="other">Other</option>
+                </select></div>
+                <div><div class="settings-label">Status</div>
+                <select id="selling-status" class="manager-input">
+                    <option>not listed</option>
+                    <option>listed</option>
+                    <option>offer</option>
+                    <option>sold</option>
+                </select></div>
+            </div>
+            <div class="fp162-grid">
+                <div><div class="settings-label">List price (£)</div>
+                <input id="selling-list-price" class="manager-input" type="number" min="0" step="0.01"></div>
+                <div><div class="settings-label">Floor / lowest accept (£)</div>
+                <input id="selling-floor-price" class="manager-input" type="number" min="0" step="0.01"></div>
+                <div><div class="settings-label">Expected (£)</div>
+                <input id="selling-expected-price" class="manager-input" type="number" min="0" step="0.01"></div>
+                <div><div class="settings-label">Postage charged (£)</div>
+                <input id="selling-postage" class="manager-input" type="number" min="0" step="0.01"></div>
+            </div>
+            <div class="settings-label">Listing title (copy-paste)</div>
+            <input id="selling-listing-title" class="manager-input" type="text">
+            <div class="settings-label">Listing text (copy-paste)</div>
+            <textarea id="selling-listing-text" class="manager-input" rows="8"></textarea>
+            <div class="settings-label">Notes (private — photos to take, floor rules…)</div>
+            <textarea id="selling-notes" class="manager-input" rows="3"></textarea>
+            <div class="fp162-grid">
+                <button type="button" id="selling-save-btn" onclick="saveSellingItem()">Add item</button>
+                <button type="button" class="btn-secondary" onclick="showSelling()">Clear form</button>
+            </div>
+            <div id="selling-status-line" class="fp162-status" role="status"></div>
+        </div>
+        <div class="card" data-category="Selling">
+            <h3>Your items</h3>
+            <div id="selling-summary" class="fp162-status"></div>
+            <div id="selling-list">Loading…</div>
+        </div>`);
+    loadSellingItems();
+}
+async function loadSellingItems() {
+    var list = document.getElementById('selling-list');
+    if (!list) return;
+    try {
+        var data = await fp163Api('/api/selling');
+        fp170SellingItems = data.items || [];
+        renderSellingItems(data.summary);
+    } catch (e) {
+        list.innerHTML = '<p class="evidence-note">' +
+            escapeHtml(e.message) + '</p>';
+    }
+}
+function renderSellingItems(summary) {
+    var list = document.getElementById('selling-list');
+    if (!list) return;
+    var sumEl = document.getElementById('selling-summary');
+    if (sumEl && summary) {
+        var by = summary.by_status || {};
+        sumEl.textContent = summary.count + ' items · ' +
+            (by.listed || 0) + ' listed (' +
+            fp170Money(summary.listed_value) + ' listed value) · ' +
+            (by.offer || 0) + ' offer · ' +
+            (by['not listed'] || 0) + ' not listed · ' +
+            (by.sold || 0) + ' sold · ' +
+            fp170Money(summary.expected_total) +
+            ' expected from unsold items';
+    }
+    var statuses = ['not listed', 'listed', 'offer', 'sold'];
+    list.innerHTML = fp170SellingItems.length
+        ? fp170SellingItems.map(function (item) {
+            var options = statuses.map(function (status) {
+                return '<option' +
+                    (item.status === status ? ' selected' : '') +
+                    '>' + status + '</option>';
+            }).join('');
+            return '<div class="fp162-row"><span class="grow">' +
+                '<strong>' + escapeHtml(item.item) + '</strong> ' +
+                '<span class="fp162-muted">' +
+                escapeHtml(fp170PlatformLabel(item.platform)) +
+                ' · list ' + fp170Money(item.list_price) +
+                ' · floor ' + fp170Money(item.floor_price) +
+                ' · expected ' + fp170Money(item.expected_price) +
+                ' · postage ' + fp170Money(item.postage) +
+                '</span>' +
+                (item.listing_title
+                    ? '<br><span class="fp162-muted">' +
+                      escapeHtml(item.listing_title) + '</span>' : '') +
+                (item.notes
+                    ? '<br><span class="fp162-muted">' +
+                      escapeHtml(item.notes) + '</span>' : '') +
+                (item.listing_text
+                    ? '<details><summary>Listing text</summary>' +
+                      '<pre style="white-space:pre-wrap">' +
+                      escapeHtml(item.listing_text) +
+                      '</pre></details>' : '') +
+                '</span>' +
+                '<select aria-label="Status for ' +
+                escapeAttr(item.item) + '" onchange="' +
+                'setSellingStatus(' + Number(item.id) +
+                ', this.value)">' + options + '</select>' +
+                (item.listing_title
+                    ? '<button type="button" class="btn-secondary" ' +
+                      'onclick="copySellingText(' + Number(item.id) +
+                      ', \'title\')">Copy title</button>' : '') +
+                (item.listing_text
+                    ? '<button type="button" class="btn-secondary" ' +
+                      'onclick="copySellingText(' + Number(item.id) +
+                      ', \'listing\')">Copy listing</button>' : '') +
+                '<button type="button" class="btn-secondary" ' +
+                'onclick="editSellingItem(' + Number(item.id) +
+                ')">Edit</button>' +
+                '<button type="button" class="btn-secondary" ' +
+                'onclick="deleteSellingItem(' + Number(item.id) +
+                ')">Delete</button></div>';
+        }).join('')
+        : '<p class="evidence-note">No items yet — add your first above.</p>';
+}
+function sellingFormData() {
+    var v = function (id) {
+        return (document.getElementById(id) || {}).value || '';
+    };
+    return {item: v('selling-item'), platform: v('selling-platform'),
+            status: v('selling-status'),
+            list_price: v('selling-list-price'),
+            floor_price: v('selling-floor-price'),
+            expected_price: v('selling-expected-price'),
+            postage: v('selling-postage'),
+            listing_title: v('selling-listing-title'),
+            listing_text: v('selling-listing-text'),
+            notes: v('selling-notes')};
+}
+async function saveSellingItem() {
+    var line = document.getElementById('selling-status-line');
+    try {
+        if (fp170EditingSellingId) {
+            await fp163Api('/api/selling/' + fp170EditingSellingId,
+                fp163JsonOptions('PUT', sellingFormData()));
+            snack('Selling item updated ✓');
+        } else {
+            await fp163Api('/api/selling',
+                fp163JsonOptions('POST', sellingFormData()));
+            snack('Selling item added ✓');
+        }
+        showSelling(); loadMorningHubSelling();
+    } catch (e) {
+        if (line) line.textContent = e.message;
+    }
+}
+function editSellingItem(id) {
+    var item = fp170SellingItems.find(function (x) {
+        return Number(x.id) === Number(id);
+    });
+    if (!item) return;
+    fp170EditingSellingId = id;
+    var set = function (elId, value) {
+        var el = document.getElementById(elId);
+        if (el) el.value = value == null ? '' : value;
+    };
+    set('selling-item', item.item);
+    set('selling-platform', item.platform);
+    set('selling-status', item.status);
+    set('selling-list-price', item.list_price);
+    set('selling-floor-price', item.floor_price);
+    set('selling-expected-price', item.expected_price);
+    set('selling-postage', item.postage);
+    set('selling-listing-title', item.listing_title);
+    set('selling-listing-text', item.listing_text);
+    set('selling-notes', item.notes);
+    var btn = document.getElementById('selling-save-btn');
+    if (btn) btn.textContent = 'Save changes';
+    scrollKaivorToTop();
+}
+async function setSellingStatus(id, status) {
+    try {
+        await fp163Api('/api/selling/' + id,
+            fp163JsonOptions('PUT', {status: status}));
+        snack('Status: ' + status + ' ✓');
+        loadSellingItems(); loadMorningHubSelling();
+    } catch (e) { snack(e.message); loadSellingItems(); }
+}
+async function deleteSellingItem(id) {
+    if (!window.confirm('Delete this selling item?')) return;
+    try {
+        await fp163Api('/api/selling/' + id, {method: 'DELETE'});
+        snack('Selling item deleted.');
+        loadSellingItems(); loadMorningHubSelling();
+    } catch (e) { snack(e.message); }
+}
+async function copySellingText(id, kind) {
+    var item = fp170SellingItems.find(function (x) {
+        return Number(x.id) === Number(id);
+    });
+    if (!item) return;
+    var text = kind === 'title' ? item.listing_title : item.listing_text;
+    if (!text) { snack('Nothing to copy yet.'); return; }
+    try {
+        await navigator.clipboard.writeText(text);
+        snack((kind === 'title' ? 'Title' : 'Listing text') +
+              ' copied ✓');
+    } catch (e) {
+        var area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        var copied = false;
+        try { copied = document.execCommand('copy'); } catch (err) {}
+        area.remove();
+        snack(copied ? 'Copied ✓'
+                     : 'Copy failed — long-press the text to copy it.');
+    }
+}
 
 </script>
 </body>

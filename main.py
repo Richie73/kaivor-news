@@ -75,6 +75,11 @@ from fp169_packs import (
     brief_quality_summary, extract_asin, gig_price_changes,
     is_amazon_item, normalise_hands_status, validate_amazon_sync,
 )
+from fp170_packs import (
+    SELLING_PLATFORMS, SELLING_STATUSES, build_system_health,
+    parse_ts as _health_parse_ts, selling_summary,
+)
+from fp170_store import fp170_store_or_none
 from push_store import (
     push_store_or_none,
     record_and_dispatch,
@@ -158,6 +163,9 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_watch_project_update",
     "api_finance_refresh",
     "api_hub_hands_control",
+    "api_selling_add",
+    "api_selling_remove",
+    "api_selling_update",
     "api_memories_add",
     "api_memories_remove",
     "api_parcels_add",
@@ -3657,6 +3665,115 @@ def api_hub_hands_control():
                     **normalise_hands_status(payload)})
 
 
+# FP170 pack 3: system-health Hub tile. One PIN-gated endpoint
+# aggregating real state only: last brief quality (FP169 proxy),
+# gig sync/prices-checked, Hardcover shelf sync, alert centre +
+# push subscriptions, Amazon tracker. Each source is read
+# defensively — a source that cannot be read reports "unknown"
+# in its row instead of failing the whole tile or inventing a
+# timestamp. SerpApi credits have no source in Kaivor (key held
+# by Muse) and the tile says so. The notifications row itself
+# is finished client-side (permission/subscription are phone
+# state); only server facts ride along here. Subscription
+# endpoints are counted, never returned.
+def _system_health_parts():
+    parts = {}
+    try:
+        summary = brief_quality_summary(_fetch_assistant_briefs(7))
+        rows = summary.get("briefs") or []
+        latest = max(rows, key=lambda r: _health_parse_ts(
+            r.get("created_at")) or datetime.min.replace(
+                tzinfo=timezone.utc), default=None)
+        parts["brief"] = {
+            "count": summary.get("count") or 0,
+            "clean": summary.get("clean") or 0,
+            "with_warnings": summary.get("with_warnings") or 0,
+            "latest_at": (latest or {}).get("created_at"),
+            "latest_warnings": (latest or {}).get("warnings") or [],
+        }
+    except Exception:
+        parts["brief"] = None
+    try:
+        store = gig_prices_store_or_none()
+        gigs = store.list_gigs() if store is not None else None
+        if gigs is None:
+            parts["gigs"] = None
+        else:
+            priced = [g for g in gigs
+                      if g.get("price_min") is not None
+                      and g.get("synced_at")]
+            parts["gigs"] = {
+                "synced_count": len(gigs),
+                "priced_count": len(priced),
+                "last_synced_at": max(
+                    (g["synced_at"] for g in gigs if g.get("synced_at")),
+                    default=None),
+                "prices_checked_at": max(
+                    (g["synced_at"] for g in priced), default=None),
+            }
+    except Exception:
+        parts["gigs"] = None
+    try:
+        store = hardcover_store_or_none()
+        shelves = store.list_shelves() if store is not None else None
+        if shelves is None:
+            parts["reading"] = None
+        else:
+            parts["reading"] = {
+                "synced_at": shelves.get("synced_at"),
+                "total_books": sum((shelves.get("counts") or {}).values()),
+                "pending": len(shelves.get("pending_adds") or []),
+            }
+    except Exception:
+        parts["reading"] = None
+    try:
+        store = push_store_or_none()
+        configured = bool(vapid_config().get("configured"))
+        if store is None:
+            parts["alerts"] = {"configured": configured,
+                               "subscriptions": None,
+                               "unavailable": True}
+        else:
+            alerts = store.list_alerts(limit=30)
+            parts["alerts"] = {
+                "configured": configured,
+                "subscriptions": len(store.list_subscriptions()),
+                "alert_count": len(alerts),
+                "last_alert_at": (alerts[0].get("created_at")
+                                  if alerts else None),
+                "last_alert_type": (alerts[0].get("type")
+                                    if alerts else None),
+            }
+    except Exception:
+        parts["alerts"] = None
+    try:
+        store = shopping_store_or_none()
+        items = store.list_items() if store is not None else None
+        if items is None:
+            parts["amazon"] = None
+        else:
+            tracked = [i for i in items if is_amazon_item(i)
+                       and not i.get("bought")]
+            parts["amazon"] = {
+                "tracked": len(tracked),
+                "last_checked_at": max(
+                    (i["last_checked"] for i in tracked
+                     if i.get("last_checked")), default=None),
+            }
+    except Exception:
+        parts["amazon"] = None
+    return parts
+
+
+@app.route("/api/hub/system-health", methods=["GET"])
+def api_hub_system_health():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    return jsonify({"success": True,
+                    **build_system_health(_system_health_parts())})
+
+
 _ALERTS_CHECK_LOCK = threading.Lock()
 _ALERTS_CHECK_STATE = {"last_run": 0.0}
 _BRIEF_ALERT_URL = "https://kaivor-assistant-394400160142.europe-west2.run.app/latest-brief"
@@ -5285,6 +5402,93 @@ def api_quote_preview():
     data = request.json or {}
     return jsonify({"success": True, "quote": compute_quote(data),
                     "text": quote_as_text(data)})
+
+
+# FP170 pack 4: selling tracker. PIN-gated throughout (GET checks
+# the session like tools/quotes; mutations sit in
+# _GUARDED_MUTATION_ENDPOINTS). Storage: public.selling_items via
+# fp170_store (create-on-first-use, RLS on, no policies). Starts
+# empty in code — no seed items. Floor prices/listing copy never
+# logged.
+def _selling_store_or_503():
+    store = fp170_store_or_none()
+    if store is None:
+        return None, (jsonify({"success": False,
+                                "error": "Selling tracker is not configured on this server."}), 503)
+    return store, None
+
+
+@app.route("/api/selling", methods=["GET"])
+def api_selling():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _selling_store_or_503()
+    if error:
+        return error
+    try:
+        items = store.list_items()
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Selling tracker is unavailable right now."}), 503
+    return jsonify({"success": True, "items": items,
+                    "summary": selling_summary(items),
+                    "platforms": list(SELLING_PLATFORMS),
+                    "statuses": list(SELLING_STATUSES)})
+
+
+@app.route("/api/selling", methods=["POST"])
+def api_selling_add():
+    store, error = _selling_store_or_503()
+    if error:
+        return error
+    if not str((request.json or {}).get("item") or "").strip():
+        return jsonify({"success": False,
+                        "error": "Name the item."}), 400
+    try:
+        return jsonify({"success": True,
+                        "item": store.add_item(request.json or {})})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Selling tracker is unavailable right now."}), 503
+
+
+@app.route("/api/selling/<int:item_id>", methods=["PUT"])
+def api_selling_update(item_id):
+    # Merge-update in the store, so a status-only PUT works; an
+    # explicitly blanked item name is still rejected.
+    store, error = _selling_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    if "item" in data and not str(data.get("item") or "").strip():
+        return jsonify({"success": False,
+                        "error": "Name the item."}), 400
+    try:
+        updated = store.update_item(item_id, data)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Selling tracker is unavailable right now."}), 503
+    if updated is None:
+        return jsonify({"success": False,
+                        "error": "No selling item with that id."}), 404
+    return jsonify({"success": True, "item": updated})
+
+
+@app.route("/api/selling/<int:item_id>", methods=["DELETE"])
+def api_selling_remove(item_id):
+    store, error = _selling_store_or_503()
+    if error:
+        return error
+    try:
+        removed = store.delete_item(item_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Selling tracker is unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False,
+                        "error": "No selling item with that id."}), 404
+    return jsonify({"success": True})
 
 
 _startup()

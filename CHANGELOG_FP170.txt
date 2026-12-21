@@ -1,0 +1,44 @@
+FP170: system-health tile, selling tracker, brief selection
+round three, gig rotation rethink, repo secret scan
+(21 Dec 2026, Richie approved all five packs)
+
+All new UI is behind the Hub; no new home-screen chrome.
+Bottom-nav glyphs and Freedium main row unchanged. SW fp170-v1.
+
+Pack 3 — System-health Hub tile:
+- PIN-gated GET /api/hub/system-health aggregating real sources
+  only: last brief quality (FP169 proxy), gig sync/prices-checked
+  state, Reading/Hardcover sync freshness, alerts state (counts
+  only, no endpoints), Amazon tracker count/last checked (credits
+  honestly not visible in Kaivor). Notifications row finished
+  client-side from permission + push subscription.
+- Hub tile: green/amber dot at a glance, tap expands detail.
+  A dead source reads "unknown", never an invented timestamp.
+
+Pack 4 — Selling tracker:
+- PIN-gated Hub tile + page: item, platform (eBay/Vinted/other),
+  list price, floor/lowest accept, expected, postage, status
+  (not listed/listed/offer/sold), listing title + copy-and-paste
+  listing text with copy buttons, notes.
+- public.selling_items, create-on-first-use, RLS on, no policies
+  (FP162/163 pattern). Starts empty; first real save is Richie's
+  tap test. Listing copy pack prepared separately 21 Dec 2026.
+
+Pack 1 — Brief selection round three (kaivor-assistant):
+- Liverpool hard-first in football; AI developer-only (research/
+  safety/poetry out, may be honestly empty); local syndicated
+  national stories out unless the local area is genuinely named.
+  Regression-tested against the real 21 Dec 2026 brief.
+
+Pack 2 — Gig prices rethink (Muse-side, no app change):
+- Ticketmaster top-picks returned Unauthorized 21 Dec while
+  search worked; dead pricing calls stopped, rotation now
+  7 searches/day with reserve. Search priceRanges extracted
+  when present and labelled "from Ticketmaster search listing";
+  absent stays honestly "prices not checked yet".
+
+Pack 5 — Repo secret scan + exposure check (read-only):
+- HEAD clean of real-looking secrets; history contains a deleted
+  zip with a likely exposed OpenRouter key (FP069) — rotation
+  confirmation is Richie's decision. Repo/app not yet safe to
+  link publicly; see build report 21 Dec 2026.
