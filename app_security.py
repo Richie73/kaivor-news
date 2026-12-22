@@ -44,14 +44,7 @@ def mark_authenticated() -> None:
     session.permanent = True
 
 
-def check_mutation_access():
-    """Gate for the news app's mutating API routes (FP069).
-
-    Returns None when the mutation may proceed, else a JSON error response:
-    503 when the PIN/secret are not configured, 401 when the session has
-    not been unlocked. The messages name the fix (configure, then unlock
-    via the Reading section) so a locked app never fails silently.
-    """
+def _check_access(locked_message):
     if not security_is_configured():
         return jsonify({
             "success": False,
@@ -63,11 +56,30 @@ def check_mutation_access():
             ),
         }), 503
     if not is_authenticated_session():
-        return jsonify({
-            "success": False,
-            "error": (
-                "News settings need an unlocked session. "
-                "Please unlock via the Reading section first (same PIN)."
-            ),
-        }), 401
+        return jsonify({"success": False, "error": locked_message}), 401
     return None
+
+
+def check_mutation_access():
+    """Gate for the news app's mutating API routes (FP069).
+
+    Returns None when the mutation may proceed, else a JSON error response:
+    503 when the PIN/secret are not configured, 401 when the session has
+    not been unlocked. The messages name the fix (configure, then unlock
+    via the Reading section) so a locked app never fails silently.
+    """
+    return _check_access(
+        "News settings need an unlocked session. "
+        "Please unlock via the Reading section first (same PIN)."
+    )
+
+
+def check_personal_access():
+    """Gate for personal-data reads (FP171).
+
+    Same PIN session as mutations; the wording is the unlock prompt
+    Hub tiles show verbatim when locked.
+    """
+    return _check_access(
+        "Unlock via the 📚 Reading tab (same PIN) to see this."
+    )

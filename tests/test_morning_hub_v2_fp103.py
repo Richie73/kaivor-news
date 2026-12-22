@@ -258,8 +258,10 @@ def test_hub_calendar_route_is_pin_gated(authed_client):
     assert response.get_json()["success"] is True
 
 
-def test_hub_travel_route_is_open():
-    client = main.app.test_client()
+def test_hub_travel_route_is_pin_gated(authed_client):
+    # FP171: travel routes are personal; locked gets 401 (covered in
+    # test_fp171_gating), unlocked reads normally.
+    client = authed_client
     with patch.object(main, "get_travel", return_value={"rail": {"status": "not_configured"}, "national_highways": {"status": "not_configured"}, "tomtom": {"status": "not_configured"}, "tunnels": {"link": "https://www.merseytravel.gov.uk/travel-updates/", "incidents": []}}):
         response = client.get("/api/hub/travel")
     assert response.status_code == 200

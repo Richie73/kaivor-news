@@ -3067,7 +3067,11 @@ async function showSaved(element) {
     try {
         const res = await fetch('/api/saved', {cache:'no-store'});
         const data = await res.json();
-        if (!data.success || !data.articles.length) {
+        if (!data.success) {
+            container.innerHTML = '<div class="card"><p style="color:#9ca3af">' + escapeHtml(data.error || 'Saved stories unavailable.') + '</p></div>';
+            return;
+        }
+        if (!data.articles.length) {
             container.innerHTML = '<div class="card"><p style="color:#9ca3af">No saved stories yet.</p></div>';
             return;
         }
@@ -3329,7 +3333,7 @@ async function loadPrompts() {
         buildPromptsFilters();
         renderPromptsList();
     } catch (error) {
-        if (list) list.innerHTML = '<p class="prompts-note">Could not load the prompt library — check your connection and try again.</p>';
+        if (list) list.innerHTML = '<p class="prompts-note">' + escapeHtml(error.message && /Unlock/.test(error.message) ? error.message : 'Could not load the prompt library — check your connection and try again.') + '</p>';
     }
 }
 
@@ -5436,8 +5440,8 @@ function renderMorningHub() {
 }
 
 // DAILY BRIEF: the 06:00 Gemini brief saved by kaivor-assistant in
-// Supabase, read through its /latest-brief endpoint (CORS allows
-// this origin). Rendered safely: HTML is escaped first, then only
+// Supabase, read through the PIN-gated /api/hub/latest-brief proxy
+// (FP171). Rendered safely: HTML is escaped first, then only
 // headings, bold, links and line breaks are turned into markup.
 function renderBriefMarkdown(markdown) {
     const lines = String(markdown || '').split('\n');
@@ -5468,7 +5472,7 @@ async function loadDailyBrief() {
     const briefEl = document.getElementById('hub-daily-brief');
     if (!briefEl) return;
     try {
-        const response = await fetch('https://kaivor-assistant-394400160142.europe-west2.run.app/latest-brief', {cache: 'no-store'});
+        const response = await fetch('/api/hub/latest-brief', {cache: 'no-store'});
         const result = await response.json();
         if (!result.success) { briefEl.textContent = result.error || 'Daily brief unavailable.'; return; }
         const brief = result.brief;
@@ -5702,7 +5706,7 @@ async function loadShoppingHistory(item) {
     try {
         const response = await fetch('/api/shopping/' + item.id + '/history', {cache: 'no-store'});
         const result = await response.json();
-        if (!result.success) { box.textContent = ''; return; }
+        if (!result.success) { box.textContent = result.error || ''; return; }
         const points = result.history || [];
         let html = shoppingChartSvg(points);
         if (points.length >= 2) {
@@ -5945,7 +5949,7 @@ async function loadMorningHubParcels() {
 }
 
 // RAMS + RECEIPTS HUB: the newest saved RAMS drafts and scanned
-// receipts on the Hub, reusing the open /api/rams and /api/receipts
+// receipts on the Hub, reusing the PIN-gated /api/rams and /api/receipts
 // reads. Both stores are local JSON files, so on the fresh Cloud Run
 // start they are empty until new ones are saved.
 async function loadMorningHubRams() {
@@ -6101,6 +6105,7 @@ async function loadMorningHubTravel() {
     try {
         const response = await fetch('/api/hub/travel', {cache: 'no-store'});
         const result = await response.json();
+        if (!result.success) { travelEl.textContent = result.error || 'Travel unavailable.'; return; }
         const lines = [];
         const rail = result.rail || {};
         if (rail.status === 'not_configured') {
@@ -6542,6 +6547,7 @@ async function loadReceipts() {
     try {
         const res = await fetch('/api/receipts', {cache: 'no-store'});
         const data = await res.json();
+        if (!data.success) { if (totalEl) totalEl.textContent = data.error || 'Unlock via the 📚 Reading tab (same PIN) to see this.'; list.innerHTML = ''; return; }
         const receipts = data.receipts || [];
         if (totalEl) totalEl.textContent = receipts.length ? receipts.length + ' receipt' + (receipts.length === 1 ? '' : 's') + ' · Total £' + Number(data.total || 0).toFixed(2) : 'No receipts saved yet.';
         list.innerHTML = receipts.length ? receipts.map(r => '<div class="receipt-row"><span>' + escapeHtml(r.merchant || 'Unknown shop') + (r.date ? ' · ' + escapeHtml(r.date) : '') + '</span><span>£' + Number(r.total || 0).toFixed(2) + ' <button class="receipt-delete" onclick="deleteReceipt(\'' + escapeAttr(r.id) + '\')">✕</button></span></div>').join('') : '';
@@ -6559,6 +6565,7 @@ function downloadReceiptsCsv() {
     fetch('/api/receipts', {cache: 'no-store'})
         .then(res => res.json())
         .then(data => {
+            if (!data.success) { const totalEl = document.getElementById('receipts-total'); if (totalEl) totalEl.textContent = data.error || 'Unlock via the 📚 Reading tab (same PIN) to see this.'; return; }
             const rows = [['Date', 'Merchant', 'Total (£)', 'VAT (£)', 'Currency']];
             (data.receipts || []).forEach(r => rows.push([r.date || '', r.merchant || '', r.total ?? '', r.vat ?? '', r.currency || 'GBP']));
             const csv = rows.map(row => row.map(cell => '"' + String(cell).replace(/"/g, '""') + '"').join(',')).join('\n');
@@ -7812,7 +7819,7 @@ document.addEventListener('DOMContentLoaded',()=>{
             }
         } catch (e) {}
         try {
-            var bres = await fetch('https://kaivor-assistant-394400160142.europe-west2.run.app/latest-brief', {cache: 'no-store'});
+            var bres = await fetch('/api/hub/latest-brief', {cache: 'no-store'});
             var bdata = await bres.json();
             var brief = bdata && bdata.brief;
             if (brief && brief.created_at && todayKey(new Date(brief.created_at)) === todayKey()) {
@@ -10151,7 +10158,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         rows.push({time: usualAlarm(), label: 'Alarm', detail: sleepText});
         var briefReady = false;
         try {
-            var bres = await fetch('https://kaivor-assistant-394400160142.europe-west2.run.app/latest-brief', {cache: 'no-store'});
+            var bres = await fetch('/api/hub/latest-brief', {cache: 'no-store'});
             var bdata = await bres.json();
             var brief = bdata && bdata.brief;
             briefReady = !!(brief && brief.created_at &&
@@ -11193,7 +11200,6 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
 
     /* ---------- Pack 6 + 3: brief card live strip + archive ---------- */
-    var ASSISTANT = 'https://kaivor-assistant-394400160142.europe-west2.run.app';
     function briefCard() {
         var el = document.getElementById('hub-daily-brief');
         return el ? el.closest('.card') : null;

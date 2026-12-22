@@ -7,12 +7,12 @@
  *   kept). The homepage HTML contains public news + brief card only;
  *   personal Hub data is fetched by JS from PIN-gated APIs and is
  *   NEVER cached here.
- * - Public read APIs (football scores, gigs, ticker): stale-while-
+ * - Public read APIs (football scores, ticker): stale-while-
  *   revalidate so tab switches feel instant.
  * - Everything else under /api/ (PIN-gated/personal: sleep, RAMS,
- *   receipts, memories, alerts, shopping, parcels, prompts writes,
- *   widget feed, tools, quotes, deal keywords, system health,
- *   selling tracker):
+ *   receipts, memories, alerts, shopping, parcels, prompts, gigs,
+ *   Todoist, saved, relevance profile, daily brief, widget feed,
+ *   tools, quotes, deal keywords, system health, selling tracker):
  *   network only, never stored.
  * - FP163 offline reading is the one deliberate exception, and it
  *   is NOT this worker: articles Richie explicitly taps "Save
@@ -25,7 +25,7 @@
  * cookie and show it; if that fails (locked session), a generic
  * "open Kaivor" notification is shown instead.
  */
-const VERSION = 'fp170-v1';
+const VERSION = 'fp171-v1';
 const SHELL_CACHE = 'kaivor-shell-' + VERSION;
 const PAGE_CACHE = 'kaivor-pages-' + VERSION;
 const API_CACHE = 'kaivor-api-' + VERSION;
@@ -35,7 +35,7 @@ const SHELL = [
   '/icons/kaivor-news-192-v4.png',
   '/icons/kaivor-news-512-v4.png'
 ];
-const SWR_PATHS = ['/api/football/scores', '/api/gigs', '/api/ticker'];
+const SWR_PATHS = ['/api/football/scores', '/api/ticker'];
 
 self.addEventListener('install', event => {
   event.waitUntil(

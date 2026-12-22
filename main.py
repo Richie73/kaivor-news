@@ -128,12 +128,17 @@ app.config["SESSION_COOKIE_SECURE"] = os.environ.get("KAIVOR_COOKIE_SECURE", "fa
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=180)
 from reading_web import reading_bp
 app.register_blueprint(reading_bp)
-from app_security import check_mutation_access
+from app_security import (
+    check_mutation_access, check_personal_access,
+    is_authenticated_session,
+)
 
 # Mutating news API routes (POST/PUT/DELETE) require the shared PIN +
 # signed-session gate (FP069): one unlock via the Reading section covers
-# them all. GET routes stay open for the PWA, and /api/cron/refresh keeps
-# its own bearer-token check and is deliberately not in this set.
+# them all. /api/cron/refresh keeps its own bearer-token check and is
+# deliberately not in this set. FP171: personal-data GETs are gated the
+# same way (see _GUARDED_PERSONAL_GET_ENDPOINTS below); public news,
+# weather, markets, deals and football reads stay open.
 _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_add_feed",
     "api_ai_brief",
@@ -204,9 +209,40 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
 })
 
 
+# FP171: personal-data GET routes. Before this they were world-readable
+# (prompts incl. Richie's own, Todoist tasks, price tracker, gigs from
+# saved artists, relevance profile, parcels, saved stories, receipts,
+# travel routes, feed list incl. custom sources, feed diagnostics).
+# The PIN session unlocks them for Richie; the shared cron token also
+# passes so scheduled syncs that read these lists (parcel sync, gig
+# alerts, Todoist read-back) keep working without a session cookie.
+_GUARDED_PERSONAL_GET_ENDPOINTS = frozenset({
+    "api_gigs",
+    "api_hub_travel",
+    "api_news_quality",
+    "api_parcels",
+    "api_parcels_live",
+    "api_prompts",
+    "api_publisher_feeds",
+    "api_receipts",
+    "api_relevance_profile",  # GET; PUT is a guarded mutation
+    "api_saved",
+    "api_shopping",
+    "api_shopping_history",
+    "api_sources",
+    "api_todoist_tasks",
+})
+
+
 @app.before_request
 def _require_news_mutation_access():
-    if request.method in {"GET", "HEAD", "OPTIONS"}:
+    if request.method in {"GET", "HEAD"}:
+        if request.endpoint not in _GUARDED_PERSONAL_GET_ENDPOINTS:
+            return None
+        if _cron_authorized():
+            return None
+        return check_personal_access()
+    if request.method == "OPTIONS":
         return None
     if request.endpoint not in _GUARDED_MUTATION_ENDPOINTS:
         return None
@@ -1652,7 +1688,18 @@ def index():
     with _news_lock:
         articles = list(_news_cache.get("articles", []))
         news_last_updated = float(_news_cache.get("last_updated") or 0)
-    saved_ids = {item["id"] for item in load_saved_articles()}
+    # FP171: saved markers, personal relevance scores and articles
+    # from Richie's custom sources are his data — locked visitors get
+    # the public news without them.
+    if is_authenticated_session():
+        saved_ids = {item["id"] for item in load_saved_articles()}
+    else:
+        saved_ids = set()
+        articles = [
+            {**article, "relevance_score": 0, "relevance_label": "Low"}
+            for article in articles
+            if article.get("feed_tier") != "custom"
+        ]
     return render_template("index.html", market=market_data, articles=articles, saved_ids=saved_ids, news_last_updated=news_last_updated, article_provider_label=article_provider_label, article_subscription_access=article_subscription_access, article_freedium_access=article_freedium_access)
 
 
@@ -2014,7 +2061,7 @@ def api_remove_saved(article_id_value):
 
 # FP102: receipt capture — scan a photo with AI vision, then save
 # the checked details as an expense. Scan/save/delete are PIN-gated
-# (in _GUARDED_MUTATION_ENDPOINTS); listing is an open read.
+# (in _GUARDED_MUTATION_ENDPOINTS); listing is PIN-gated (FP171).
 @app.route("/api/receipts", methods=["GET"])
 def api_receipts():
     receipts = load_receipts()
@@ -2232,7 +2279,7 @@ def api_rams_remove(rams_id):
 # FP103: morning hub live data. The calendar is private, so its
 # route requires the unlocked session (same PIN as Reading) even
 # though it is a GET — the before-request hook only covers
-# mutations. Travel is public data, so its route is an open read.
+# mutations. Travel routes are personal, so PIN-gated (FP171).
 @app.route("/api/hub/calendar", methods=["GET"])
 def api_hub_calendar():
     denied = check_mutation_access()
@@ -2561,8 +2608,8 @@ def api_tasks_remove(task_id):
 
 
 # FP125: shopping watchlist in the Hub. Postgres-backed like tasks
-# (public.shopping_items, migration 004). Listing is an open
-# read; add/update/delete/check are in _GUARDED_MUTATION_ENDPOINTS.
+# (public.shopping_items, migration 004). Listing is PIN-gated
+# (FP171); add/update/delete/check are guarded mutations.
 # Deleted items stay deleted: the old seed-on-empty behaviour is
 # gone — it re-inserted the original watchlist whenever the table
 # emptied, so a deleted item could come back.
@@ -2728,7 +2775,7 @@ def api_shopping_lookup():
 
 
 # FP140: price history for one watchlist item, oldest first.
-# Open read like /api/shopping.
+# PIN-gated like /api/shopping (FP171).
 @app.route("/api/shopping/<int:item_id>/history", methods=["GET"])
 def api_shopping_history(item_id):
     store = shopping_store_or_none()
@@ -3099,7 +3146,7 @@ def api_parcels():
 
 
 # Live parcel status: the parcels list enriched with 17TRACK scans.
-# Open read like /api/parcels; without KAIVOR_17TRACK_API_KEY the
+# PIN-gated like /api/parcels (FP171); without KAIVOR_17TRACK_API_KEY the
 # parcels come back with live_status null and the Hub shows the
 # manual status instead.
 @app.route("/api/parcels/live", methods=["GET"])
@@ -3530,8 +3577,9 @@ def api_alerts():
 # FP169 pack 2: brief quality + PIN-gated Past briefs archive.
 # The archive used to fetch the assistant's public /briefs straight
 # from the browser; now it goes through this server-side proxy
-# behind the Reading PIN (same gate as sleep/memories). The Daily
-# Brief card itself (latest brief) is untouched. The proxy sends
+# behind the Reading PIN (same gate as sleep/memories). FP171
+# added the Daily Brief card itself to the same proxy pattern.
+# The proxy sends
 # X-Kaivor-Cron-Token server-side so the assistant's own /briefs
 # route can require auth (BRIEFS_REQUIRE_AUTH) without breaking
 # the archive or brief-quality tiles.
@@ -3563,6 +3611,30 @@ def _fetch_assistant_briefs(limit, query=""):
     response.raise_for_status()
     data = response.json() or {}
     return data.get("briefs") or []
+
+
+@app.route("/api/hub/latest-brief", methods=["GET"])
+def api_hub_latest_brief():
+    """Daily Brief card proxy (FP171).
+
+    The assistant's /latest-brief now requires a control token; the
+    browser reads it through here, behind the Reading PIN, and the
+    token stays server-side. Response shape is the assistant's own
+    ({success, brief}) so the card code is unchanged.
+    """
+    denied = check_personal_access()
+    if denied is not None:
+        return denied
+    try:
+        response = requests.get(f"{_assistant_base()}/latest-brief",
+                                headers=_assistant_auth_headers(),
+                                timeout=15)
+        response.raise_for_status()
+        return jsonify(response.json() or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Daily brief unavailable — the brief "
+                                 "service did not answer."}), 502
 
 
 @app.route("/api/hub/briefs-archive", methods=["GET"])
@@ -3776,7 +3848,8 @@ def api_hub_system_health():
 
 _ALERTS_CHECK_LOCK = threading.Lock()
 _ALERTS_CHECK_STATE = {"last_run": 0.0}
-_BRIEF_ALERT_URL = "https://kaivor-assistant-394400160142.europe-west2.run.app/latest-brief"
+def _latest_brief_url():
+    return f"{_assistant_base()}/latest-brief"
 
 
 def _run_alerts_check() -> dict:
@@ -3823,9 +3896,12 @@ def _run_alerts_check() -> dict:
     # Today's brief, once it exists (assistant saves it ~06:00).
     try:
         if now.hour >= 5:
-            response = requests.get(_BRIEF_ALERT_URL, timeout=10)
+            response = requests.get(_latest_brief_url(),
+                                    headers=_assistant_auth_headers(),
+                                    timeout=10)
             if response.ok:
-                brief = response.json() or {}
+                payload = response.json() or {}
+                brief = payload.get("brief") or {}
                 stamp = str(brief.get("created_at") or brief.get("date") or "")
                 if stamp[:10] == now.date().isoformat():
                     result = record_and_dispatch(
@@ -3887,7 +3963,7 @@ def _opportunistic_alerts_check():
 # examples, and any custom prompts he saves from the chat picker.
 # The store is public.prompts in the same Supabase database as
 # Todoist/parcels, created by the store itself on first use.
-# GET is an open read like /api/todoist/tasks; saving and deleting
+# GET is PIN-gated like /api/todoist/tasks (FP171); saving/deleting
 # are PIN-gated mutations (see _GUARDED_MUTATION_ENDPOINTS); the
 # seed POST is authorised by the shared KAIVOR_CRON_TOKEN, like the
 # Todoist sync, and upserts by id so re-seeding never wipes a
@@ -4261,7 +4337,7 @@ def api_cron_prompts_seed():
 
 
 # FP106: Met Office Weather Warnings for Puddington. Public data,
-# so the route is an open read like travel. The feed URL + key are
+# so the route is an open read. The feed URL + key are
 # dashboard secrets; without them the route reports not_configured.
 @app.route("/api/weather/warnings", methods=["GET"])
 def api_weather_warnings():
@@ -4273,7 +4349,7 @@ def api_weather_warnings():
 
 
 # FP110: live football scores (Premier League + England) from ESPN's free
-# scoreboard feed. Public data, so the route is an open read like travel
+# scoreboard feed. Public data, so the route is an open read
 # and warnings. No key is needed; the module caches for 30 seconds.
 @app.route("/api/football/scores", methods=["GET"])
 def api_football_scores():
@@ -4282,8 +4358,8 @@ def api_football_scores():
     return jsonify({"success": result.get("status") == "ok", **result})
 
 
-# FP136: gig alerts for saved artists (Skiddle). Public listings, so
-# the route is an open read like football. The key is a dashboard
+# FP136: gig alerts for saved artists (Skiddle). The artist list is
+# personal, so the route is PIN-gated (FP171). The key is a dashboard
 # secret; without it the route reports not_configured.
 # FP160 pack 2: Muse also syncs Ticketmaster gigs with real seat
 # prices + checkout links (Kaivor holds no Ticketmaster key, same
@@ -5061,7 +5137,9 @@ def _widget_feed_payload():
     except Exception:
         pass
     try:
-        response = requests.get(_BRIEF_ALERT_URL, timeout=10)
+        response = requests.get(_latest_brief_url(),
+                                headers=_assistant_auth_headers(),
+                                timeout=10)
         if response.ok:
             brief = (response.json() or {}).get("brief") or {}
             if brief:

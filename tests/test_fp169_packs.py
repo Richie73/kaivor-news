@@ -357,10 +357,10 @@ def test_gigs_sync_price_change_alerts_and_checked_at(monkeypatch):
     assert not alerts
     # Prices-checked timestamp surfaces; unpriced store stays honest.
     store.gigs[0]["synced_at"] = "2026-12-21T09:47:00+00:00"
-    data = client.get("/api/gigs").get_json()
+    data = client.get("/api/gigs", headers=headers).get_json()
     assert data["prices_checked_at"] == "2026-12-21T09:47:00+00:00"
     store.gigs[0]["price_min"] = None
-    data = client.get("/api/gigs").get_json()
+    data = client.get("/api/gigs", headers=headers).get_json()
     assert data["prices_checked_at"] is None
 
 
@@ -382,7 +382,7 @@ def test_template_markers_glyphs_freedium_sw():
         assert glyph in html
     sw = open(os.path.join(ROOT, "static", "service-worker.js"),
               encoding="utf-8").read()
-    assert "fp170-v1" in sw
+    assert "fp171-v1" in sw
     # SerpApi key must never enter Kaivor.
     assert "SERPAPI" not in html
     assert "SERPAPI_API_KEY" not in open(

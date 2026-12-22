@@ -1,0 +1,47 @@
+FP171 — personal endpoints gated (22 Dec 2026)
+
+Richie asked to resolve the world-readable personal endpoints found
+by the FP170 exposure check so Kaivor and its repo can be linked
+publicly (Reddit showcase draft; not posted by Muse).
+
+News (kaivor-news):
+- Personal-data GETs now require the Reading PIN session (same gate
+  as mutations, tile-friendly unlock wording), with the shared cron
+  token also accepted for scheduled syncs: /api/prompts,
+  /api/todoist/tasks, /api/shopping (+ /history), /api/gigs,
+  /api/relevance_profile, /api/parcels (+ /live), /api/saved,
+  /api/receipts, /api/hub/travel, /api/sources (incl. custom feed
+  URLs), /api/publisher-feeds, /api/news-quality.
+- Public reads stay public: news homepage, /api/ticker, finance
+  history, football scores, weather warnings, stock/article images,
+  /api/health, push public-key config, widget feed (own key).
+- Daily Brief card: new PIN-gated proxy GET /api/hub/latest-brief;
+  the three browser fetches that called the assistant directly now
+  use it. Server-side brief fetches (alerts check, widget feed) send
+  X-Kaivor-Cron-Token; brief-ready alert date nesting fixed.
+- Homepage for locked visitors no longer embeds saved-article
+  markers, personal relevance scores or custom-source articles.
+- Locked-state wording: Saved view, prompt picker, travel tile,
+  receipts view/CSV and shopping price history show the unlock
+  prompt instead of empty/good-service states.
+- Service worker fp171-v1; /api/gigs removed from the SWR cache
+  allowlist (personal now, network-only like other personal APIs).
+- Cron wording updated (parcel sync, gig alerts, Todoist read-back)
+  to send the cron token on those reads.
+- Tests: tests/test_fp171_gating.py (7). Full suite 1,416 passed /
+  51 failed / 4 skipped — same 51 pre-existing failures as FP170
+  (1,411 passed then; +7 new, -2 parametrised open-route cases
+  retired). Six older tests updated to the gated behaviour.
+
+Assistant (kaivor-assistant):
+- GET /latest-brief and GET /briefs always require a control token
+  (X-Kaivor-Cron-Token / X-Cron-Secret / X-Hands-Token); the
+  BRIEFS_REQUIRE_AUTH rollout flag is removed.
+- /docs, /redoc and /openapi.json disabled; CORS middleware removed
+  (browser no longer calls the assistant directly).
+- /run-brief and /brief-context secret compares are constant-time
+  and fail closed on an empty configured secret.
+- Tests: 52 passed (50 before + latest-brief auth + docs disabled).
+
+Deploy order: news first (proxy works while assistant still public),
+then assistant. Live verification recorded in memory 2026-12-22.

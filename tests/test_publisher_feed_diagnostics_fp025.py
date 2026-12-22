@@ -29,7 +29,7 @@ def test_feed_diagnostics_distinguish_http_failure_from_empty_feed(monkeypatch):
     assert diagnostic["error"] is None
 
 
-def test_publisher_feed_endpoint_is_safe_and_reports_version(monkeypatch):
+def test_publisher_feed_endpoint_is_safe_and_reports_version(authed_client):
     with main._publisher_feed_lock:
         main._publisher_feed_state.update({
             "checked_at": 123.0,
@@ -39,7 +39,7 @@ def test_publisher_feed_endpoint_is_safe_and_reports_version(monkeypatch):
                 "checked_at": "2026-10-22T00:00:00Z", "duration_ms": 42, "error": None,
             }]},
         })
-    response = main.app.test_client().get("/api/publisher-feeds")
+    response = authed_client.get("/api/publisher-feeds")
     assert response.status_code == 200
     data = response.get_json()
     assert data["version"] == "FP030.0"

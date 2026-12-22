@@ -51,8 +51,8 @@ def test_refresh_preserves_cache_when_new_feed_is_invalid():
             main._news_cache["last_updated"] = old_updated
 
 
-def test_quality_endpoint_reports_aggregate_counts_only():
-    response = main.app.test_client().get("/api/news-quality")
+def test_quality_endpoint_reports_aggregate_counts_only(authed_client):
+    response = authed_client.get("/api/news-quality")
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["version"] == "FP030.0"

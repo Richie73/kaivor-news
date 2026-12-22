@@ -144,7 +144,7 @@ def test_ask_ai_route_is_guarded(monkeypatch, authed_client):
     assert "No AI provider is configured" in response.get_json()["error"]
 
 
-@pytest.mark.parametrize("path", ["/api/health", "/api/ticker", "/api/saved", "/api/relevance_profile"])
+@pytest.mark.parametrize("path", ["/api/health", "/api/ticker"])
 def test_get_routes_stay_open(monkeypatch, path):
     _unconfigure(monkeypatch)
     response = main.app.test_client().get(path)

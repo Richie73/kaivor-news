@@ -5,7 +5,7 @@ from unittest.mock import patch
 import main
 
 
-def test_saved_articles_include_provider_label():
+def test_saved_articles_include_provider_label(authed_client):
     saved = [
         {
             "id": "newsdata-1",
@@ -17,7 +17,7 @@ def test_saved_articles_include_provider_label():
     ]
 
     with patch.object(main, "load_saved_articles", return_value=saved):
-        response = main.app.test_client().get("/api/saved")
+        response = authed_client.get("/api/saved")
 
     assert response.status_code == 200
     payload = response.get_json()
