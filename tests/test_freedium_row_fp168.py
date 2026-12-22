@@ -41,10 +41,13 @@ def test_short_label_title_and_order():
     assert HTML.count("🔓 Freedium</a>") == 2
     assert HTML.count('aria-label="Unlock via Freedium"') == 2
     assert "Unlock via Freedium — open the full article" in HTML
-    # Order in both rows: Read full text, Freedium, Save offline.
+    # FP172 order in both rows: Open in Chrome (or Read clean on
+    # app-link/Deals cards), Freedium, Save offline. Freedium stays
+    # in the secondary row, never demoted behind More.
     for row in _secondary_rows():
-        assert row.index("Read full text") < row.index("reedium") \
+        assert row.index("Open in Chrome") < row.index("reedium") \
             < row.index("Save offline")
+        assert "Read clean" in row
 
 
 def test_declutter_invariants_kept():
@@ -66,4 +69,4 @@ def test_saved_helper_domains_match_server():
 
 def test_service_worker_bumped():
     sw = (ROOT / "static" / "service-worker.js").read_text()
-    assert "fp171-v1" in sw
+    assert "fp172-v1" in sw

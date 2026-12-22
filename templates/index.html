@@ -1831,6 +1831,18 @@
            paywalled cards (Richie asked 19 Dec); short label so five
            items still fit phone width. */
         .fp164-secondary-row > .fp168-freedium { flex:1.15 1 0; }
+        /* FP172: "Read clean" is the filled primary on news/Saved
+           cards (advert-free in-app reader first); "Open in Chrome"
+           drops to the quiet secondary slot. Same two rows, same
+           button counts as FP164. App deep-links and Deals keep
+           their opening action primary (see card markup). The
+           shared-link unlock form lives inside the reader. */
+        .fp164-primary-row > button.btn-primary { flex:1 1 auto; justify-content:center; }
+        .fp172-unlock { display:flex; flex-direction:column; gap:10px; margin:14px 0; max-width:340px; }
+        .fp172-unlock label { color:var(--text-3); font-size:var(--text-sm); }
+        .fp172-unlock input { min-height:var(--touch-min); padding:8px 12px; border-radius:var(--radius-sm);
+            border:1px solid var(--border-input); background:var(--surface-2); color:var(--text-bright);
+            font-size:var(--text-md); }
         .fp164-more { display:none; flex-wrap:wrap; gap:6px; margin-top:6px;
             padding-top:8px; border-top:1px solid var(--border); }
         .fp164-more.open { display:flex; }
@@ -2197,12 +2209,13 @@
             </details>
             <p class="article-description">{{ article.description }}</p>
             <div class="btn-group fp164-actions">
+                {% set fp172_reader_primary = not article.app_link and article.category != 'Deals' %}
                 <div class="fp164-primary-row">
-                    <a href="{{ article.app_link or article.link }}" target="_blank" rel="noopener" class="btn-link btn-primary">{% if article.app_link %}Open in app{% else %}Open in Chrome{% endif %}</a>
+                    {% if fp172_reader_primary %}<button class="btn-primary fp172-read-clean" onclick="triggerReadText(this)" title="Read clean — full article in Kaivor, no adverts" aria-label="Read clean — full article in Kaivor, no adverts">Read clean</button>{% else %}<a href="{{ article.app_link or article.link }}" target="_blank" rel="noopener" class="btn-link btn-primary">{% if article.app_link %}Open in app{% else %}Open in Chrome{% endif %}</a>{% endif %}
                     <button class="btn-save{% if article.id in saved_ids %} saved{% endif %}" onclick="toggleSave(this)">{{ 'Saved ✓' if article.id in saved_ids else 'Save' }}</button>
                 </div>
                 <div class="fp164-secondary-row">
-                    <button class="btn-secondary" onclick="triggerReadText(this)">Read full text</button>
+                    {% if fp172_reader_primary %}<a href="{{ article.link }}" target="_blank" rel="noopener" class="btn-link btn-secondary fp172-open-chrome">Open in Chrome</a>{% else %}<button class="btn-secondary fp172-read-clean" onclick="triggerReadText(this)" title="Read clean — full article in Kaivor, no adverts" aria-label="Read clean — full article in Kaivor, no adverts">Read clean</button>{% endif %}
                     {% if article_freedium_access(article).available %}<a href="{{ article_freedium_access(article).url }}" target="_blank" rel="noopener" class="btn-link btn-secondary fp168-freedium" title="Unlock via Freedium — open the full article through the Freedium Mirror reader" aria-label="Unlock via Freedium">🔓 Freedium</a>{% endif %}
                     <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
                     <button class="btn-secondary" onclick="openAskModal(this)">Ask AI</button>
@@ -3105,11 +3118,11 @@ async function showSaved(element) {
                 <p class="article-description">${escapeHtml(article.description)}</p>
                 <div class="btn-group fp164-actions">
                     <div class="fp164-primary-row">
-                        <a href="${escapeAttr(article.app_link || article.link)}" target="_blank" rel="noopener" class="btn-link btn-primary">${article.app_link ? "Open in app" : "Open in Chrome"}</a>
+                        ${!article.app_link && article.category !== 'Deals' ? `<button class="btn-primary fp172-read-clean" onclick="triggerReadText(this)" title="Read clean — full article in Kaivor, no adverts" aria-label="Read clean — full article in Kaivor, no adverts">Read clean</button>` : `<a href="${escapeAttr(article.app_link || article.link)}" target="_blank" rel="noopener" class="btn-link btn-primary">${article.app_link ? "Open in app" : "Open in Chrome"}</a>`}
                         <button class="btn-save saved" onclick="toggleSave(this)">Saved ✓</button>
                     </div>
                     <div class="fp164-secondary-row">
-                        <button class="btn-secondary" onclick="triggerReadText(this)">Read full text</button>
+                        ${!article.app_link && article.category !== 'Deals' ? `<a href="${escapeAttr(article.link)}" target="_blank" rel="noopener" class="btn-link btn-secondary fp172-open-chrome">Open in Chrome</a>` : `<button class="btn-secondary fp172-read-clean" onclick="triggerReadText(this)" title="Read clean — full article in Kaivor, no adverts" aria-label="Read clean — full article in Kaivor, no adverts">Read clean</button>`}
                         ${freediumReaderLink(article)}
                         <button class="btn-secondary" onclick="saveOffline(this)">Save offline</button>
                         <button class="btn-secondary" onclick="openAskModal(this)">Ask AI</button>
@@ -4426,11 +4439,12 @@ function readerParagraphs(text){
     for(let i=0;i<sentences.length;i+=3){groups.push(sentences.slice(i,i+3).join(' ').trim());}
     return groups.filter(Boolean);
 }
-/* FP138: in-app reader. Tapping an article title (or "Read full text")
-   opens the clean extracted text in a full-screen overlay instead of
-   the publisher's ad-filled page. Same /api/read_text extraction as
-   FP129, so no AI cost and the Reading PIN gate still applies — a
-   locked session gets the unlock hint and the Chrome fallback. */
+/* FP138: in-app reader. Tapping an article title (or "Read clean",
+   FP172's primary card button) opens the clean extracted text in a
+   full-screen overlay instead of the publisher's ad-filled page.
+   Same /api/read_text extraction as FP129, so no AI cost and the
+   Reading PIN gate still applies — a locked session gets the
+   unlock prompt and the Chrome fallback. */
 function openReaderFromCard(card){ openReader(articleFromCard(card)); }
 function openReaderFromLink(anchor){
     openReader({title: anchor.textContent.trim(), link: anchor.href, source: '', published: '', image_url: ''});
@@ -4445,6 +4459,7 @@ function openReader(article){
     document.getElementById('reader-source').textContent=article.source||'';
     document.getElementById('reader-meta').textContent=article.published||'';
     chromeTop.href=article.link; chromeBottom.href=article.link;
+    chromeTop.style.display=''; chromeBottom.style.display='';
     chromeTop.textContent=isWeb?'Open in Chrome ↗':'Open in app ↗';
     chromeBottom.textContent=chromeTop.textContent;
     const img=document.getElementById('reader-image');
@@ -4462,10 +4477,12 @@ function openReader(article){
         .then(function(pair){
             const data=pair.data||{};
             if(pair.status===401){
-                body.innerHTML='<p class="reader-note">Unlock Reading to read the clean version here — or open the original with “Open in Chrome” above.</p>';
+                body.innerHTML=fp172UnlockHtml(article);
             }else if(data.success&&data.text){
+                fp172ClearPending(article.link);
                 body.innerHTML=readerParagraphs(data.text).map(function(p){return '<p>'+escapeHtml(p)+'</p>';}).join('');
             }else{
+                fp172ClearPending(article.link);
                 body.innerHTML='<p class="reader-note">Kaivor could not pull a clean copy of this article. You can still read it on the publisher’s site with “Open in Chrome” above.</p>';
             }
         })
@@ -4481,6 +4498,117 @@ document.addEventListener('keydown',function(e){ if(e.key==='Escape') { closeRea
 function triggerReadText(button){
     openReaderFromCard(button.closest('.card'));
 }
+
+/* FP172: share-to-Kaivor clean links. The PWA share_target lands on
+   /share (or a direct /read?url= link); the server validates the
+   link and redirects here as /?read=<url>. We stash it, strip it
+   from the address bar, and open the clean reader. Extraction is
+   still the PIN-gated /api/read_text — a locked session gets the
+   unlock form inside the reader, and the shared link survives the
+   unlock (the login form returns to /?read=…, and the stash also
+   resumes on the next home load once unlocked). */
+var FP172_PENDING_KEY='kaivor-pending-read';
+var FP172_PENDING_MAX_AGE_MS=2*60*60*1000;
+var fp172UnlockError=false;
+function fp172ValidCleanUrl(value){
+    if(!value||typeof value!=='string'||value.length>2048) return null;
+    try{
+        var parsed=new URL(value);
+        if(parsed.protocol!=='http:'&&parsed.protocol!=='https:') return null;
+        if(!parsed.hostname||parsed.username||parsed.password) return null;
+        return parsed.href;
+    }catch(e){ return null; }
+}
+function fp172StashPending(url,title){
+    try{ sessionStorage.setItem(FP172_PENDING_KEY,JSON.stringify({url:url,title:title||'',ts:Date.now()})); }catch(e){}
+}
+function fp172Pending(){
+    try{
+        var raw=sessionStorage.getItem(FP172_PENDING_KEY);
+        if(!raw) return null;
+        var pending=JSON.parse(raw);
+        if(!pending||!fp172ValidCleanUrl(pending.url)||
+           Date.now()-(pending.ts||0)>FP172_PENDING_MAX_AGE_MS){
+            sessionStorage.removeItem(FP172_PENDING_KEY);
+            return null;
+        }
+        return pending;
+    }catch(e){ return null; }
+}
+function fp172ClearPending(url){
+    var pending=fp172Pending();
+    if(pending&&(!url||pending.url===url)){
+        try{ sessionStorage.removeItem(FP172_PENDING_KEY); }catch(e){}
+    }
+}
+function fp172UnlockHtml(article){
+    var pending=fp172Pending();
+    var isShared=pending&&pending.url===article.link;
+    var note=fp172UnlockError
+        ? 'That PIN wasn’t correct. Try again to read the clean version here.'
+        : 'Unlock Reading to read the clean version here — or open the original with “Open in Chrome” above.';
+    if(!isShared) return '<p class="reader-note">'+note+'</p>';
+    var next='/?read='+encodeURIComponent(pending.url)+
+        (pending.title?'&read_title='+encodeURIComponent(pending.title):'');
+    return '<p class="reader-note">'+note+'</p>'+
+        '<form class="fp172-unlock" method="post" action="/reading/login">'+
+        '<label for="fp172-pin">Reading PIN</label>'+
+        '<input id="fp172-pin" name="pin" type="password" autocomplete="current-password" required>'+
+        '<input type="hidden" name="next" value="'+escapeAttr(next)+'">'+
+        '<button class="btn-primary" type="submit">Unlock and read clean</button></form>';
+}
+function fp172OpenShared(url,title){
+    var host='';
+    try{ host=new URL(url).hostname; }catch(e){}
+    openReader({title:title||host||'Shared article',link:url,source:host,published:'',image_url:''});
+}
+function fp172ShowShareError(){
+    var overlay=document.getElementById('reader-overlay');
+    document.getElementById('reader-title').textContent='Shared link';
+    document.getElementById('reader-source').textContent='';
+    document.getElementById('reader-meta').textContent='';
+    document.getElementById('reader-image').style.display='none';
+    document.getElementById('reader-chrome-link').style.display='none';
+    document.getElementById('reader-chrome-link-bottom').style.display='none';
+    document.getElementById('reader-body').innerHTML=
+        '<p class="reader-note">Kaivor couldn’t find a readable web link in what you shared. '+
+        'Share a page link from Chrome and it will open here, clean and advert-free.</p>';
+    overlay.classList.add('open');
+    document.body.style.overflow='hidden';
+}
+function fp172InitSharedLink(){
+    var params;
+    try{ params=new URLSearchParams(window.location.search); }catch(e){ return; }
+    var read=params.get('read');
+    var readTitle=(params.get('read_title')||'').slice(0,300);
+    var readError=params.get('read_error');
+    fp172UnlockError=params.get('unlock_error')==='1';
+    if(read||readError||fp172UnlockError){
+        params.delete('read'); params.delete('read_title');
+        params.delete('read_error'); params.delete('unlock_error');
+        var clean=window.location.pathname+(params.toString()?'?'+params.toString():'')+window.location.hash;
+        try{ history.replaceState(null,'',clean); }catch(e){}
+    }
+    if(readError){ fp172ShowShareError(); return; }
+    var url=fp172ValidCleanUrl(read||'');
+    if(url){
+        fp172StashPending(url,readTitle);
+        window.setTimeout(function(){ fp172OpenShared(url,readTitle); },350);
+        return;
+    }
+    /* No fresh share: resume a stashed one only once unlocked, so a
+       locked home load never pops the reader unasked. */
+    var pending=fp172Pending();
+    if(!pending) return;
+    fetch('/api/session-status',{cache:'no-store'})
+        .then(function(res){ return res.json(); })
+        .then(function(data){
+            if(data&&data.authenticated) fp172OpenShared(pending.url,pending.title);
+        })
+        .catch(function(){});
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',fp172InitSharedLink);
+else fp172InitSharedLink();
 
 function openAskModal(button){
     const card=button.closest('.card');

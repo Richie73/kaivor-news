@@ -25,7 +25,7 @@
  * cookie and show it; if that fails (locked session), a generic
  * "open Kaivor" notification is shown instead.
  */
-const VERSION = 'fp171-v1';
+const VERSION = 'fp172-v1';
 const SHELL_CACHE = 'kaivor-shell-' + VERSION;
 const PAGE_CACHE = 'kaivor-pages-' + VERSION;
 const API_CACHE = 'kaivor-api-' + VERSION;
@@ -79,9 +79,13 @@ self.addEventListener('fetch', event => {
   if (url.pathname.startsWith('/api/')) return; // personal: network only
 
   if (request.mode === 'navigate') {
+    // FP172: shared clean links (/share, /read, /?read=…) are
+    // Richie's browsing — never store them in the page cache.
+    const isSharedLink = url.pathname === '/share' ||
+      url.pathname === '/read' || url.searchParams.has('read');
     event.respondWith(
       fetch(request).then(response => {
-        if (response.ok) {
+        if (response.ok && !isSharedLink) {
           const copy = response.clone();
           caches.open(PAGE_CACHE).then(cache => cache.put(request, copy));
         }

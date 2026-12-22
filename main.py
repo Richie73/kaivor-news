@@ -13,7 +13,7 @@ import feedparser
 import requests
 
 from config import secrets as provider_secrets
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, jsonify, redirect, render_template, request, send_from_directory
 from news_quality import quality_rejection_reason
 from news_feed_quality import assess_feed, feed_quality_snapshot
 from publisher_access import freedium_access_info, publisher_access_info
@@ -1415,7 +1415,119 @@ def _startup():
 
 @app.route("/manifest.webmanifest")
 def manifest():
-    return send_from_directory("static", "manifest.webmanifest")
+    # FP172: explicit manifest type + no-cache so Chrome picks up
+    # the share_target promptly instead of a stale cached manifest.
+    response = send_from_directory(
+        "static", "manifest.webmanifest",
+        mimetype="application/manifest+json")
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+# FP172: share-to-Kaivor clean links. Android's share sheet sends
+# title/text/url to /share (manifest share_target, GET); /read is
+# the same thing as a direct clean link. Both only validate and
+# redirect to /?read=… — no fetching happens here. Extraction stays
+# behind the PIN-gated /api/read_text and its SSRF-safe fetcher, so
+# a locked visitor learns nothing and no new fetch path exists.
+_FP172_MAX_URL_LENGTH = 2048
+_FP172_MAX_SHARED_TEXT = 8192
+_FP172_MAX_SHARED_TITLE = 300
+_FP172_URL_IN_TEXT = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+
+
+def _fp172_valid_clean_url(value):
+    """Return the URL if it is a plain http/https link, else None."""
+    url = str(value or "").strip()
+    if not url or len(url) > _FP172_MAX_URL_LENGTH:
+        return None
+    if any(ord(char) <= 32 or ord(char) == 127 for char in url):
+        return None
+    try:
+        parsed = urlparse(url)
+        # Accessing .port raises on an out-of-range/invalid port.
+        _ = parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme not in {"http", "https"}:
+        return None
+    if not parsed.hostname or parsed.username or parsed.password:
+        return None
+    return url
+
+
+def _fp172_extract_shared_url(title="", text="", url=""):
+    """First valid http/https link from a share payload.
+
+    The url parameter wins; when it is empty (or unusable) the
+    first link embedded in the shared text is used, then the
+    title — Chrome usually sends the link in url, other apps bury
+    it in text.
+    """
+    direct = _fp172_valid_clean_url(url)
+    if direct:
+        return direct
+    for blob in (text, title):
+        for match in _FP172_URL_IN_TEXT.finditer(
+                str(blob or "")[:_FP172_MAX_SHARED_TEXT]):
+            candidate = match.group(0).rstrip(").,;:!?]}")
+            # A closing bracket that balances an opening one inside
+            # the link (Wikipedia-style) belongs to the URL.
+            if match.group(0).endswith(")") and "(" in candidate:
+                candidate += ")"
+            valid = _fp172_valid_clean_url(candidate)
+            if valid:
+                return valid
+    return None
+
+
+def _fp172_clean_link_redirect(url, title=""):
+    if not url:
+        target = "/?read_error=1"
+    else:
+        target = "/?read=" + quote(url, safe="")
+        clean_title = str(title or "").strip()[:_FP172_MAX_SHARED_TITLE]
+        if clean_title:
+            target += "&read_title=" + quote(clean_title, safe="")
+    response = redirect(target)
+    # A shared link is Richie's browsing; keep it out of caches.
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/share", methods=["GET"])
+def share_target():
+    """FP172: PWA share_target — open the shared link clean."""
+    url = _fp172_extract_shared_url(
+        title=request.args.get("title", ""),
+        text=request.args.get("text", ""),
+        url=request.args.get("url", ""),
+    )
+    return _fp172_clean_link_redirect(url, request.args.get("title", ""))
+
+
+@app.route("/read", methods=["GET"])
+def read_clean_link():
+    """FP172: direct clean link, e.g. /read?url=https://…"""
+    url = _fp172_extract_shared_url(
+        title=request.args.get("title", ""),
+        text="",
+        url=request.args.get("url", ""),
+    )
+    return _fp172_clean_link_redirect(url, request.args.get("title", ""))
+
+
+@app.route("/api/session-status", methods=["GET"])
+def api_session_status():
+    """FP172: is this browser unlocked? Boolean only, no personal
+    data — lets a stashed shared link resume after PIN unlock
+    without popping the reader on every locked home load."""
+    response = jsonify({
+        "success": True,
+        "authenticated": is_authenticated_session(),
+    })
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/service-worker.js")

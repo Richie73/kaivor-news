@@ -108,15 +108,38 @@ def reading_page():
     )
 
 
+def _safe_login_next(value):
+    """FP172: where to land after unlock (shared clean link).
+
+    Only the home page, optionally with a query string, is allowed
+    — never an absolute or protocol-relative URL, so the login can
+    never be turned into an open redirect.
+    """
+    target = str(value or "").strip()
+    if not target or len(target) > 4096:
+        return None
+    if target == "/":
+        return target
+    if not target.startswith("/?") or "\\" in target:
+        return None
+    if any(ord(char) <= 32 or ord(char) == 127 for char in target):
+        return None
+    return target
+
+
 @reading_bp.post("/reading/login")
 def reading_login():
     supplied = str(request.form.get("pin") or "")
+    next_target = _safe_login_next(request.form.get("next"))
     if not security_is_configured():
         return redirect(url_for("reading.reading_page"))
     if not pin_matches(supplied):
+        if next_target:
+            separator = "&" if "?" in next_target else "?"
+            return redirect(next_target + separator + "unlock_error=1")
         return redirect(url_for("reading.reading_page", error="1"))
     mark_authenticated()
-    return redirect(url_for("reading.reading_page"))
+    return redirect(next_target or url_for("reading.reading_page"))
 
 
 @reading_bp.post("/reading/logout")

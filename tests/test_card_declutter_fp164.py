@@ -23,7 +23,7 @@ def test_primary_and_secondary_rows():
 def test_demoted_actions_still_present():
     for label in ["Subscription ·", "Unlock via Freedium",
                   "Summarise pasted text", "Why it matters", "Timeline",
-                  "AI Brief", "Read full text", "Ask AI", "Follow story"]:
+                  "AI Brief", "Read clean", "Open in Chrome", "Ask AI", "Follow story"]:
         assert label in HTML, label
     # Follow button is appended into the More panel, not the card face.
     assert "card.querySelector('.fp164-more')" in HTML
@@ -47,4 +47,4 @@ def test_touch_targets_and_reduced_motion():
 
 def test_service_worker_bumped():
     sw = (ROOT / "static" / "service-worker.js").read_text()
-    assert "fp171-v1" in sw
+    assert "fp172-v1" in sw

@@ -1,0 +1,61 @@
+FP172 — Read clean first + share-to-Kaivor clean links (22 Dec 2026)
+
+Richie opened a TechRadar article in Chrome and hit first-party
+advert banners Private DNS cannot block. Kaivor's in-app reader was
+already advert-free but sat in the secondary button row, and links
+from outside Kaivor had no clean route in. Richie approved both
+fixes ("Do both").
+
+Button hierarchy (news cards + Saved cards, both render paths):
+- "Read clean" (renamed from "Read full text", aria-label "Read
+  clean — full article in Kaivor, no adverts") is now the filled
+  primary button, paired with Save as before.
+- "Open in Chrome" drops to the quiet secondary slot Read full
+  text vacated. Same two rows, same button counts (FP164
+  declutter kept): secondary is Open in Chrome · [Freedium on
+  paywalled cards, FP168] · Save offline (once) · Ask AI · More.
+- Exceptions: app deep-link articles keep "Open in app" primary
+  (Read clean secondary); Deals cards keep "Open in Chrome"
+  primary — buying intent, the deal page holds the code/retailer
+  link — with Read clean secondary. Reader overlay's own Open in
+  Chrome fallback (top and bottom) unchanged. Bottom-nav glyphs
+  untouched.
+
+Share-to-Kaivor clean links:
+- PWA manifest share_target (GET /share, title/text/url params):
+  Kaivor appears in Android's share sheet. Shared link opens the
+  clean reader. First http/https URL is extracted from the shared
+  text when the url parameter is empty.
+- Direct clean-link route /read?url=… does the same.
+- /share and /read only validate (http/https only, 2048-char cap,
+  no embedded credentials) and redirect to /?read=… with
+  Cache-Control: no-store. No new fetch path: extraction is still
+  the PIN-gated /api/read_text with its SSRF-safe fetcher, so a
+  locked visitor learns nothing.
+- Locked share: reader shows the Reading PIN unlock form inline;
+  login returns to the shared link (next validated to home-page
+  paths only — never an open redirect), wrong PIN returns with an
+  error note, and the link is also stashed in sessionStorage and
+  resumed on the next home load once unlocked (via new boolean-
+  only GET /api/session-status, no personal data).
+- Non-article/blocked links fail gracefully in the reader with
+  the Open in Chrome fallback; a share with no readable link
+  shows a plain explanation. Shared link is stripped from the
+  address bar on open.
+- Manifest served as application/manifest+json with no-cache so
+  Chrome picks up share_target; service worker fp172-v1 and
+  shared-link navigations are never page-cached.
+
+Tests: tests/test_fp172_read_clean_share.py (17) — hierarchy in
+both renderers, app-link/Deals exceptions, counts/Freedium/glyphs
+unchanged, manifest shape + serving, URL extraction/validation
+(text-embedded, non-http rejected, oversized rejected), locked
+share leaks nothing, login next + open-redirect refusal, SW.
+Older tests updated for the rename/SW bump (FP129, FP164, FP168,
+FP169–FP171 SW asserts). Full suite: 1,434 passed / 50 failed /
+3 skipped, ignoring tests/test_mcp_multiconnector_fp062.py
+(httpx absent in this environment; it import-skips where httpx is
+present) — against the FP171 baseline of 1,416 passed / 51
+pre-existing failed / 4 skipped: +17 new tests, failure set did
+not grow (checked failures are stale pre-existing asserts, e.g.
+old SW version strings).
