@@ -70,14 +70,15 @@ function card(i){return `<article class="card">
 // web page (Chrome adds BROWSABLE; launcher activity lacks it, FP126.2),
 // so each link targets a BROWSABLE scheme/host the app actually claims:
 // Pocket Casts pktc:// (its manifest), Spotify/Audible/Kindle custom
-// schemes, https hosts for Morphe/TIDAL/Amazon Music. Fallback is always
+// schemes (TIDAL tidal:// verified 23 Dec — https intent took web
+// fallback on Richie's phone), https hosts for Morphe/Amazon Music. Fallback is always
 // the service's web page, never Play Store.
 const I=(target,scheme,pkg,fb)=>"intent://"+target+"#Intent;scheme="+scheme+";package="+pkg+";S.browser_fallback_url="+encodeURIComponent(fb)+";end";
 const SERVICES=[
  {name:"Spotify",sub:"Music & podcasts",color:"#1db954",icon:"♫",url:I("","spotify","com.spotify.music","https://open.spotify.com/"),search:q=>I("search/"+encodeURIComponent(q),"spotify","com.spotify.music","https://open.spotify.com/search/"+encodeURIComponent(q))},
  {name:"Morphe YouTube",sub:"No adverts",color:"#ef4444",icon:"▶",url:I("www.youtube.com/","https","app.morphe.android.youtube","https://www.youtube.com/"),search:q=>I("www.youtube.com/results?search_query="+encodeURIComponent(q),"https","app.morphe.android.youtube","https://www.youtube.com/results?search_query="+encodeURIComponent(q))},
  {name:"Morphe YT Music",sub:"No adverts",color:"#f43f5e",icon:"♪",url:I("music.youtube.com/","https","app.morphe.android.apps.youtube.music","https://music.youtube.com/"),search:q=>I("music.youtube.com/search?q="+encodeURIComponent(q),"https","app.morphe.android.apps.youtube.music","https://music.youtube.com/search?q="+encodeURIComponent(q))},
- {name:"TIDAL",sub:"Hi-fi music",color:"#e5e7eb",icon:"◆",url:I("tidal.com/","https","com.aspiro.tidal","https://tidal.com/"),search:q=>I("tidal.com/search?q="+encodeURIComponent(q),"https","com.aspiro.tidal","https://tidal.com/search?q="+encodeURIComponent(q))},
+ {name:"TIDAL",sub:"Hi-fi music",color:"#e5e7eb",icon:"◆",url:I("home","tidal","com.aspiro.tidal","https://tidal.com/"),search:q=>I("search?q="+encodeURIComponent(q),"tidal","com.aspiro.tidal","https://tidal.com/search?q="+encodeURIComponent(q))},
  {name:"Audible",sub:"Audiobooks",color:"#f59e0b",icon:"🎧",url:I("","audible","com.audible.application","https://www.audible.co.uk/library"),search:q=>I("www.audible.co.uk/search?keywords="+encodeURIComponent(q),"https","com.audible.application","https://www.audible.co.uk/search?keywords="+encodeURIComponent(q))},
  {name:"Pocket Casts",sub:"Podcasts",color:"#f43f5e",icon:"◎",url:I("open","pktc","au.com.shiftyjelly.pocketcasts","https://pocketcasts.com/"),search:q=>I("open","pktc","au.com.shiftyjelly.pocketcasts","https://pocketcasts.com/search?q="+encodeURIComponent(q))},
  {name:"Amazon Music",sub:"Music",color:"#38bdf8",icon:"a",url:I("music.amazon.co.uk/","https","com.amazon.mp3","https://music.amazon.co.uk/"),search:q=>I("music.amazon.co.uk/search/"+encodeURIComponent(q),"https","com.amazon.mp3","https://music.amazon.co.uk/search/"+encodeURIComponent(q))},
