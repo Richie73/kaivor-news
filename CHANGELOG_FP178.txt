@@ -1,0 +1,11 @@
+FP178 Encore swipe + app buttons (23 Dec 2026)
+- Swipe left/right moves between For you/Music/Watch/Listen/Gigs
+  (clear horizontal swipe only; shelves, tab bar, inputs and
+  vertical scrolling untouched). Tab bar syncs, last tab remembered.
+- Compact app buttons at top of each category: Music =
+  Spotify/TIDAL/Morphe YT Music, Watch = Morphe YouTube,
+  Listen = Pocket Casts/Audible/Kindle/Amazon Music,
+  Gigs = AXS tickets.
+- All 8 app buttons on For you home under Daily Mix.
+- Same intent schemes/web fallback, never Play Store.
+- SW fp178-v1.

@@ -69,6 +69,10 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 .actions .wl{flex:0 0 48px}.actions .wl.on{background:#7dd3fc;color:#000}
 .check{display:flex;align-items:center;gap:10px;color:#d4d4d8;font-size:.9rem;margin:4px 0 14px}
 .check input{width:20px;height:20px;margin:0}
+/* FP178 compact app buttons + swipe */
+.approw{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.approw a{display:flex;align-items:center;gap:8px;background:#141418;border:1px solid #26262e;border-radius:999px;padding:7px 13px 7px 7px;color:#fff;text-decoration:none;font-weight:700;font-size:.84rem}
+.approw .ai{flex-shrink:0;width:30px;height:30px;border-radius:50%;color:#000;display:grid;place-items:center;font-weight:900;font-size:.9rem}
 </style></head><body>
 <header><a href="/" style="color:#a1a1aa;text-decoration:none;font-size:1.2rem" aria-label="Back to Kaivor">‹</a><div class="logo"><i>▶</i> Encore</div><div class="sp"></div>
 <button class="icon" id="searchBtn" aria-label="Search">⌕</button>
@@ -169,6 +173,15 @@ function serviceTilesHTML(names){
  <div style="flex-shrink:0;width:38px;height:38px;border-radius:11px;background:${s.color};color:#000;display:grid;place-items:center;font-weight:900;font-size:1.05rem">${s.icon}</div>
  <div style="min-width:0"><div style="font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.name}</div><div style="color:#a1a1aa;font-size:.75rem">${s.sub}</div></div></a>`).join('')}</div>`;
 }
+function appRowHTML(names){
+ const list=names?SERVICES.filter(s=>names.includes(s.name)):SERVICES;
+ return `<div class="approw">${list.map(s=>`<a href="${s.url}" aria-label="Open ${s.name}"><span class="ai" style="background:${s.color}">${s.icon}</span>${s.name}</a>`).join('')}</div>`;
+}
+function gigAppRowHTML(){
+ const pinned=((HUB&&HUB.gigs)||[]).find(g=>g.pinned);
+ const link=pinned&&pinned.link?pinned.link:'https://www.axs.com/uk';
+ return `<div class="approw"><a href="${link}" target="_blank" rel="noopener" aria-label="Open AXS tickets"><span class="ai" style="background:#38bdf8">🎟</span>AXS tickets</a></div>`;
+}
 function searchEverywhereHTML(){
  return `<h2>Search everywhere</h2><p class="sub2">Type once, pick where it opens</p>
  <input class="search" id="uni" placeholder="Artist, album, book, podcast…">
@@ -266,8 +279,27 @@ function librivoxHTML(){
 
 const HOME_TABS=["For you","Music","Watch","Listen","Gigs"];
 let homeTab=lsGet('gt_home_tab','For you');if(!HOME_TABS.includes(homeTab))homeTab='For you';
+function setHomeTab(t){if(!HOME_TABS.includes(t))return;homeTab=t;lsSet('gt_home_tab',homeTab);render();window.scrollTo(0,0);
+ const el=document.querySelector('[data-htab="'+t+'"]');if(el)el.scrollIntoView({inline:'center',block:'nearest'})}
+// FP178 swipe between categories: clear horizontal swipe only, never
+// from horizontally-scrollable shelves/tab bar or form controls, so
+// vertical scrolling and shelf scrolling are untouched.
+let _sw=null;
+document.addEventListener('touchstart',e=>{
+ if(tab!=="Home"||genre||mixOpen||e.touches.length!==1){_sw=null;return}
+ if(e.target.closest('.shelf,.tabbar,input,select,textarea,dialog,.approw')){_sw=null;return}
+ const t=e.touches[0];_sw={x:t.clientX,y:t.clientY,ts:Date.now()};
+},{passive:true});
+document.addEventListener('touchend',e=>{
+ if(!_sw||tab!=="Home"||genre||mixOpen){_sw=null;return}
+ const t=e.changedTouches[0],dx=t.clientX-_sw.x,dy=t.clientY-_sw.y,dt=Date.now()-_sw.ts;_sw=null;
+ if(dt>600||Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.8)return;
+ const i=HOME_TABS.indexOf(homeTab);
+ const next=dx<0?HOME_TABS[i+1]:HOME_TABS[i-1];
+ if(next)setHomeTab(next);
+},{passive:true});
 function bind(){ bindUni();
- document.querySelectorAll('[data-htab]').forEach(b=>b.onclick=()=>{homeTab=b.dataset.htab;lsSet('gt_home_tab',homeTab);render();window.scrollTo(0,0)});
+ document.querySelectorAll('[data-htab]').forEach(b=>b.onclick=()=>setHomeTab(b.dataset.htab));
  document.querySelectorAll('[data-play]').forEach(a=>a.addEventListener('click',()=>recordPlay(a.dataset.play)));
  document.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>shareItem(lib.find(i=>i.id===b.dataset.share)));
  document.querySelectorAll('[data-wl]').forEach(b=>b.onclick=async()=>{const it=lib.find(i=>i.id===b.dataset.wl);if(!it)return;it.watch_later=!it.watch_later;render();toast(it.watch_later?'On Watch Later ◷':'Removed from Watch Later');try{await fetch('/api/genretube/watch-later',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:it.id,watch_later:it.watch_later})})}catch(e){}});
@@ -328,31 +360,33 @@ function homeHTML(){
  if(homeTab==="For you"){
   body=`<div class="mix"><h2>🔀 Daily Mix</h2><p class="sub2" style="color:#e4e4e7;margin:4px 0 0">${mix.length} videos across your genres${favs.size?', favourites first':''} · fresh every day</p>
   <div class="row"><button id="mixPlay" class="primary">▶ Play mix</button><button id="mixQueue">Queue</button></div></div>
+  ${appRowHTML()}
   ${shelfHTML('Continue','Last played on this phone',continueItems())}
   ${newWeekHTML()}
   ${moodsHTML()}
   ${searchEverywhereHTML()}`;
  }else if(homeTab==="Music"){
-  body=`${because}
+  body=`${appRowHTML(["Spotify","TIDAL","Morphe YT Music"])}
+  ${because}
   ${pickUp.music}
-  ${servicesHTML(["Spotify","TIDAL","Morphe YT Music"])}
   ${radioHTML()}`;
  }else if(homeTab==="Watch"){
-  body=`<h2>Your genres</h2><p class="sub2">${MUSIC.length} music shelves</p>
+  body=`${appRowHTML(["Morphe YouTube"])}
+  <h2>Your genres</h2><p class="sub2">${MUSIC.length} music shelves</p>
   <div class="tiles">${MUSIC.map(g=>tile(g)).join('')}</div>
   <h2>More to explore</h2><p class="sub2">Video shelves</p>
   <div class="tiles">${VIDEO.map(g=>tile(g,false)).join('')}</div>
   ${shelfHTML('◷ Watch Later','Saved for later · playing one clears it',watchLaterItems())}
   ${shelfHTML('Recently added','Newest on your shelves',recentlyAdded(10))}
   <h2>Watch next</h2><p class="sub2">From your genre shelves · opens in Morphe</p>
-  ${picks.map(card).join('')}
-  ${servicesHTML(["Morphe YouTube"])}`;
+  ${picks.map(card).join('')}`;
  }else if(homeTab==="Listen"){
-  body=`${pickUp.listen}
-  ${servicesHTML(["Pocket Casts","Audible","Kindle","Amazon Music"])}
+  body=`${appRowHTML(["Pocket Casts","Audible","Kindle","Amazon Music"])}
+  ${pickUp.listen}
   ${librivoxHTML()}`;
  }else if(homeTab==="Gigs"){
-  body=`${gigsHTML()}
+  body=`${gigAppRowHTML()}
+  ${gigsHTML()}
   ${statsHTML()}`;
  }
  return `<h1>For you</h1><p class="sub">Based on what you actually listen to, watch and read</p>

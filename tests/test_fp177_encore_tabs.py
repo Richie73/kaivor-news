@@ -7,7 +7,7 @@ def test_tabs_present_and_remembered():
     assert 'const HOME_TABS=["For you","Music","Watch","Listen","Gigs"]' in TPL
     assert "gt_home_tab" in TPL
     assert 'class="tabbar"' in TPL and "position:sticky" in TPL
-    assert "fp177-v1" in SW
+    assert "fp178-v1" in SW
 
 def test_shelves_filed_not_removed():
     for fn in ["newWeekHTML()","moodsHTML()","radioHTML()","librivoxHTML()",
@@ -15,9 +15,10 @@ def test_shelves_filed_not_removed():
                "watchLaterItems()","recentlyAdded(10)","continueItems()"]:
         assert fn in TPL, fn
     # service split
-    assert 'servicesHTML(["Spotify","TIDAL","Morphe YT Music"])' in TPL
-    assert 'servicesHTML(["Morphe YouTube"])' in TPL
-    assert 'servicesHTML(["Pocket Casts","Audible","Kindle","Amazon Music"])' in TPL
+    # FP178: category services became compact top app rows
+    assert 'appRowHTML(["Spotify","TIDAL","Morphe YT Music"])' in TPL
+    assert 'appRowHTML(["Morphe YouTube"])' in TPL
+    assert 'appRowHTML(["Pocket Casts","Audible","Kindle","Amazon Music"])' in TPL
 
 def test_bottom_nav_unchanged():
     assert '[["Home","⌂"],["Feed","▦"],["Genres","⊞"],["Following","▶"]]' in TPL
