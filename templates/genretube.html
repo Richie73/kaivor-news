@@ -2,7 +2,11 @@
 <title>Encore — Richie's</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif;padding-bottom:78px}
-header{display:flex;align-items:center;gap:8px;padding:14px 16px 6px}
+header{display:flex;align-items:center;gap:8px;padding:14px 16px 6px;position:sticky;top:0;background:rgba(0,0,0,.96);z-index:9}
+.tabbar{position:sticky;top:58px;z-index:8;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:10px 0 4px;margin:0 -16px;padding-left:16px;padding-right:16px;background:rgba(0,0,0,.96)}
+.tabbar::-webkit-scrollbar{display:none}
+.htab{flex-shrink:0;border:1px solid #26262e;background:#141418;color:#a1a1aa;border-radius:999px;padding:10px 16px;font-weight:700;font-size:.9rem;cursor:pointer}
+.htab.on{background:#fff;color:#000;border-color:#fff}
 .logo{font-weight:700;font-size:1.05rem}.logo i{color:#7dd3fc;font-style:normal}
 header .sp{flex:1}.icon{width:38px;height:38px;border-radius:50%;background:#1c1c22;border:none;color:#fff;font-size:1rem}
 main{padding:6px 16px}
@@ -159,15 +163,22 @@ const SERVICES=[
  {name:"Amazon Music",sub:"Music",color:"#38bdf8",icon:"a",url:I("music.amazon.co.uk/","https","com.amazon.mp3","https://music.amazon.co.uk/"),search:q=>I("music.amazon.co.uk/search/"+encodeURIComponent(q),"https","com.amazon.mp3","https://music.amazon.co.uk/search/"+encodeURIComponent(q))},
  {name:"Kindle",sub:"Books",color:"#a78bfa",icon:"📖",url:I("","kindle","com.amazon.kindle","https://read.amazon.co.uk/"),search:q=>I("","kindle","com.amazon.kindle","https://read.amazon.co.uk/")},
 ];
-function servicesHTML(){
- return `<h2>Your services</h2><p class="sub2">One tap into each app, signed in as you</p>
- <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${SERVICES.map(s=>`<a href="${s.url}" style="background:#141418;border:1px solid #26262e;border-radius:16px;text-decoration:none;display:flex;align-items:center;gap:10px;padding:12px;color:#fff">
+function serviceTilesHTML(names){
+ const list=names?SERVICES.filter(s=>names.includes(s.name)):SERVICES;
+ return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${list.map(s=>`<a href="${s.url}" style="background:#141418;border:1px solid #26262e;border-radius:16px;text-decoration:none;display:flex;align-items:center;gap:10px;padding:12px;color:#fff">
  <div style="flex-shrink:0;width:38px;height:38px;border-radius:11px;background:${s.color};color:#000;display:grid;place-items:center;font-weight:900;font-size:1.05rem">${s.icon}</div>
- <div style="min-width:0"><div style="font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.name}</div><div style="color:#a1a1aa;font-size:.75rem">${s.sub}</div></div></a>`).join('')}</div>
- <h2>Search everywhere</h2><p class="sub2">Type once, pick where it opens</p>
+ <div style="min-width:0"><div style="font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.name}</div><div style="color:#a1a1aa;font-size:.75rem">${s.sub}</div></div></a>`).join('')}</div>`;
+}
+function searchEverywhereHTML(){
+ return `<h2>Search everywhere</h2><p class="sub2">Type once, pick where it opens</p>
  <input class="search" id="uni" placeholder="Artist, album, book, podcast…">
  ${historyChipsHTML()}
  <div id="uniBtns" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>`;
+}
+function servicesHTML(names){
+ return `<h2>Your services</h2><p class="sub2">One tap into each app, signed in as you</p>
+ ${serviceTilesHTML(names)}
+ ${names?'':searchEverywhereHTML()}`;
 }
 function bindUni(){
  const inp=$('uni'); if(!inp) return;
@@ -253,7 +264,10 @@ function librivoxHTML(){
  <div class="tt">📖 ${esc(b.title)}</div><div class="ts">${esc(b.author)}<br>${esc(b.note)}</div></a>`).join('')}</div>`;
 }
 
+const HOME_TABS=["For you","Music","Watch","Listen","Gigs"];
+let homeTab=lsGet('gt_home_tab','For you');if(!HOME_TABS.includes(homeTab))homeTab='For you';
 function bind(){ bindUni();
+ document.querySelectorAll('[data-htab]').forEach(b=>b.onclick=()=>{homeTab=b.dataset.htab;lsSet('gt_home_tab',homeTab);render();window.scrollTo(0,0)});
  document.querySelectorAll('[data-play]').forEach(a=>a.addEventListener('click',()=>recordPlay(a.dataset.play)));
  document.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>shareItem(lib.find(i=>i.id===b.dataset.share)));
  document.querySelectorAll('[data-wl]').forEach(b=>b.onclick=async()=>{const it=lib.find(i=>i.id===b.dataset.wl);if(!it)return;it.watch_later=!it.watch_later;render();toast(it.watch_later?'On Watch Later ◷':'Removed from Watch Later');try{await fetch('/api/genretube/watch-later',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:it.id,watch_later:it.watch_later})})}catch(e){}});
@@ -286,27 +300,64 @@ const SUGGEST=[
   ["Your podcasts","Pocket Casts",I("open","pktc","au.com.shiftyjelly.pocketcasts","https://pocketcasts.com/")],
   ["Your audiobooks","Audible",I("","audible","com.audible.application","https://www.audible.co.uk/library")]]},
 ];
+function suggestSections(){return SUGGEST_LIVE||SUGGEST}
+function suggestHTML(sec,items){
+ const list=items||sec.items;if(!list.length)return '';
+ return `<h2>${esc(sec.kind)}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none">
+  ${list.map(([t,sub,url])=>`<a href="${url}" style="flex-shrink:0;width:150px;background:#141418;border:1px solid #26262e;border-radius:16px;padding:14px;color:#fff;text-decoration:none">
+  <div style="font-weight:700;line-height:1.25;min-height:2.5em">${esc(t)}</div><div style="color:#a1a1aa;font-size:.78rem;margin-top:6px">${esc(sub)}</div></a>`).join('')}</div>`;
+}
+function pickUpSplit(){
+ // "Pick up where you left off": music items to Music tab,
+ // reading/podcast/audiobook items to Listen. Nothing dropped:
+ // anything unrecognised stays on Music.
+ const sec=suggestSections().find(x=>/pick up/i.test(x.kind));
+ if(!sec)return{music:'',listen:''};
+ const listenRe=/kindle|pocket|audible|podcast|audiobook|reading/i;
+ const music=sec.items.filter(([t,sub])=>!listenRe.test(t+' '+sub));
+ const listen=sec.items.filter(([t,sub])=>listenRe.test(t+' '+sub));
+ return{music:suggestHTML(sec,music),listen:suggestHTML(sec,listen)};
+}
 function homeHTML(){
  const picks=[...lib].sort(()=>0.5-Math.random()).slice(0,6);
  const mix=dailyMix();
+ const because=suggestSections().filter(x=>!/pick up/i.test(x.kind)).map(sec=>suggestHTML(sec)).join('');
+ const pickUp=pickUpSplit();
+ const tabbar=`<div class="tabbar" role="tablist">${HOME_TABS.map(t=>`<button class="htab ${t===homeTab?'on':''}" data-htab="${t}" role="tab" aria-selected="${t===homeTab}">${t}</button>`).join('')}</div>`;
+ let body='';
+ if(homeTab==="For you"){
+  body=`<div class="mix"><h2>🔀 Daily Mix</h2><p class="sub2" style="color:#e4e4e7;margin:4px 0 0">${mix.length} videos across your genres${favs.size?', favourites first':''} · fresh every day</p>
+  <div class="row"><button id="mixPlay" class="primary">▶ Play mix</button><button id="mixQueue">Queue</button></div></div>
+  ${shelfHTML('Continue','Last played on this phone',continueItems())}
+  ${newWeekHTML()}
+  ${moodsHTML()}
+  ${searchEverywhereHTML()}`;
+ }else if(homeTab==="Music"){
+  body=`${because}
+  ${pickUp.music}
+  ${servicesHTML(["Spotify","TIDAL","Morphe YT Music"])}
+  ${radioHTML()}`;
+ }else if(homeTab==="Watch"){
+  body=`<h2>Your genres</h2><p class="sub2">${MUSIC.length} music shelves</p>
+  <div class="tiles">${MUSIC.map(g=>tile(g)).join('')}</div>
+  <h2>More to explore</h2><p class="sub2">Video shelves</p>
+  <div class="tiles">${VIDEO.map(g=>tile(g,false)).join('')}</div>
+  ${shelfHTML('◷ Watch Later','Saved for later · playing one clears it',watchLaterItems())}
+  ${shelfHTML('Recently added','Newest on your shelves',recentlyAdded(10))}
+  <h2>Watch next</h2><p class="sub2">From your genre shelves · opens in Morphe</p>
+  ${picks.map(card).join('')}
+  ${servicesHTML(["Morphe YouTube"])}`;
+ }else if(homeTab==="Listen"){
+  body=`${pickUp.listen}
+  ${servicesHTML(["Pocket Casts","Audible","Kindle","Amazon Music"])}
+  ${librivoxHTML()}`;
+ }else if(homeTab==="Gigs"){
+  body=`${gigsHTML()}
+  ${statsHTML()}`;
+ }
  return `<h1>For you</h1><p class="sub">Based on what you actually listen to, watch and read</p>
- <div class="mix"><h2>🔀 Daily Mix</h2><p class="sub2" style="color:#e4e4e7;margin:4px 0 0">${mix.length} videos across your genres${favs.size?', favourites first':''} · fresh every day</p>
- <div class="row"><button id="mixPlay" class="primary">▶ Play mix</button><button id="mixQueue">Queue</button></div></div>
- ${shelfHTML('Continue','Last played on this phone',continueItems())}
- ${shelfHTML('◷ Watch Later','Saved for later · playing one clears it',watchLaterItems())}
- ${gigsHTML()}
- ${newWeekHTML()}
- ${moodsHTML()}
- ${(SUGGEST_LIVE||SUGGEST).map(sec=>`<h2>${sec.kind}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none">
-  ${sec.items.map(([t,sub,url])=>`<a href="${url}" style="flex-shrink:0;width:150px;background:#141418;border:1px solid #26262e;border-radius:16px;padding:14px;color:#fff;text-decoration:none">
-  <div style="font-weight:700;line-height:1.25;min-height:2.5em">${t}</div><div style="color:#a1a1aa;font-size:.78rem;margin-top:6px">${sub}</div></a>`).join('')}</div>`).join('')}
- ${shelfHTML('Recently added','Newest on your shelves',recentlyAdded(10))}
- ${statsHTML()}
- ${radioHTML()}
- ${librivoxHTML()}
- <h2>Watch next</h2><p class="sub2">From your genre shelves · opens in Morphe</p>
- ${picks.map(card).join('')}
- ${servicesHTML()}`;
+ ${tabbar}
+ ${body}`;
 }
 
 function render(){

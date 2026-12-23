@@ -1,0 +1,13 @@
+FP177 Encore tabs (23 Dec 2026)
+- For You restructured into sticky top tabs: For you / Music /
+  Watch / Listen / Gigs. Nothing removed, just filed:
+  For you = Daily Mix, Continue, New this week, mood shelves,
+  Search everywhere. Music = Because you saved them, Pick up
+  (music), Spotify/TIDAL/Morphe YT Music, Radio. Watch = genre
+  tiles, Watch Later, Recently added, Watch next, Morphe
+  YouTube. Listen = Pick up (reading/podcasts/audiobooks),
+  Pocket Casts/Audible/Kindle/Amazon Music, LibriVox.
+  Gigs = Ren countdown + gig shelf, Your stats.
+- Last tab remembered on phone (gt_home_tab). Bottom nav,
+  PIN gate, intent schemes, Kaivor glyphs untouched.
+- SW fp177-v1.
