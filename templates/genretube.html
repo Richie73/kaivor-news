@@ -31,12 +31,26 @@ dialog{background:#141418;color:#fff;border:1px solid #2c2c34;border-radius:18px
 dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radius:12px;border:1px solid #2c2c34;background:#000;color:#fff;padding:0 12px}
 .row{display:flex;gap:8px}.row button{flex:1;height:46px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:700}
 .row button.primary{background:#fff;color:#000}.row button:disabled{opacity:.4}
+.shelf{display:flex;gap:10px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none}
+.mini{flex-shrink:0;width:150px;background:#141418;border:1px solid #26262e;border-radius:16px;overflow:hidden;color:#fff;text-decoration:none}
+.mini img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.mini .mb{padding:9px 10px}.mini .mt{font-weight:700;font-size:.82rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mini .mc{color:#a1a1aa;font-size:.72rem;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mix{background:linear-gradient(135deg,#312e81,#7c2d12);border-radius:18px;padding:16px;margin:14px 0 4px}
+.mix h2{margin:0}.mix .row{margin-top:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px}
+.chips .lbl{color:#a1a1aa;font-size:.78rem}
+.chip{background:#1f1f26;color:#fff;border:none;padding:8px 12px;border-radius:999px;font-weight:600;font-size:.82rem;cursor:pointer}
+.chip.clear{background:none;color:#a1a1aa;text-decoration:underline;padding:8px 4px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;background:#fff;color:#000;font-weight:700;font-size:.85rem;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:20;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+.actions .share{flex:0 0 48px}
 .search{width:100%;height:46px;border-radius:999px;border:1px solid #26262e;background:#141418;color:#fff;padding:0 16px;margin:8px 0 4px}
 </style></head><body>
 <header><a href="/" style="color:#a1a1aa;text-decoration:none;font-size:1.2rem" aria-label="Back to Kaivor">‹</a><div class="logo"><i>▶</i> genretube</div><div class="sp"></div>
 <button class="icon" id="searchBtn" aria-label="Search">⌕</button>
 <button class="icon" id="addBtn" aria-label="Add">+</button></header>
-<main id="view"></main>
+<main id="view"></main><div id="toast" role="status"></div>
 <nav id="nav"></nav>
 <dialog id="dlg"><h3>Add YouTube link</h3>
 <input id="url" type="url" placeholder="Paste YouTube link">
@@ -59,10 +73,47 @@ function tile(g,tick=true){const n=lib.filter(x=>x.genre===g).length;
  return `<button class="tile" data-genre="${g}"><img src="${thumb(g)}" alt="" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=this.src.replace('hqdefault','mqdefault')"><div class="shade"></div>
  ${tick?'<div class="tick">✓</div>':''}<div class="meta"><div class="name">${g}</div><div class="count">${n} videos</div></div></button>`}
 function card(i){return `<article class="card">
- <a href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener"><img loading="lazy" referrerpolicy="no-referrer" src="https://i.ytimg.com/vi/${i.id}/hqdefault.jpg" alt="" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${i.id}/mqdefault.jpg'"></a>
+ <a data-play="${i.id}" href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener"><img loading="lazy" referrerpolicy="no-referrer" src="https://i.ytimg.com/vi/${i.id}/hqdefault.jpg" alt="" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${i.id}/mqdefault.jpg'"></a>
  <div class="body"><p class="title">${esc(i.title)}</p><p class="chan">${esc(i.channel)}</p><span class="pill">${i.genre}</span></div>
- <div class="actions"><a href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener">▶ Play</a>
- <button data-fav="${i.id}">${favs.has(i.id)?'★ Saved':'＋ Save'}</button></div></article>`}
+ <div class="actions"><a data-play="${i.id}" href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener">▶ Play</a>
+ <button data-fav="${i.id}">${favs.has(i.id)?'★ Saved':'＋ Save'}</button>
+ <button class="share" data-share="${i.id}" aria-label="Share ${esc(i.title)}">↗</button></div></article>`}
+
+// FP174: Daily Mix / Recently added / Continue / search history /
+// share. Continue + search history live in localStorage on Richie's
+// phone only (ids/queries, never the library itself).
+let mixOpen=false;
+const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+function toast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
+function recordPlay(id){if(!id)return;const cur=lsGet('gt_continue',[]).filter(x=>x&&x.id!==id);cur.unshift({id:id,ts:Date.now()});lsSet('gt_continue',cur.slice(0,12))}
+function continueItems(){return lsGet('gt_continue',[]).map(x=>lib.find(i=>i.id===(x&&x.id))).filter(Boolean)}
+function saveSearch(q){q=(q||'').trim();if(q.length<2)return;const cur=lsGet('gt_search_history',[]).filter(x=>x.toLowerCase()!==q.toLowerCase());cur.unshift(q);lsSet('gt_search_history',cur.slice(0,8))}
+function historyChipsHTML(){const h=lsGet('gt_search_history',[]);if(!h.length)return '';
+ return `<div class="chips"><span class="lbl">Recent</span>${h.map(q=>`<button class="chip" data-history="${esc(q)}">${esc(q)}</button>`).join('')}<button class="chip clear" data-clear-history="1">Clear</button></div>`}
+function miniCard(i){return `<a class="mini" data-play="${i.id}" href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener">
+ <img loading="lazy" referrerpolicy="no-referrer" src="https://i.ytimg.com/vi/${i.id}/hqdefault.jpg" alt="" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${i.id}/mqdefault.jpg'">
+ <div class="mb"><div class="mt">${esc(i.title)}</div><div class="mc">${esc(i.channel)} · ${esc(i.genre)}</div></div></a>`}
+function shelfHTML(title,sub,items){if(!items.length)return '';
+ return `<h2>${title}</h2>${sub?`<p class="sub2">${sub}</p>`:''}<div class="shelf">${items.map(miniCard).join('')}</div>`}
+function recentlyAdded(n){return [...lib].sort((a,b)=>{
+ const ta=Date.parse(a.added_at||'')||0,tb=Date.parse(b.added_at||'')||0;
+ return tb-ta||(b.db_id||0)-(a.db_id||0)}).slice(0,n||10)}
+// Deterministic per calendar day: same mix all day, favourites
+// weighted up, at most 2 per genre so it spans the shelves.
+function dailyMix(){
+ const d=new Date(),key=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+ let seed=0;for(const c of key)seed=(seed*31+c.charCodeAt(0))>>>0;
+ const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+ const scored=lib.map(i=>({i:i,s:rnd()+(favs.has(i.id)?0.35:0)})).sort((a,b)=>b.s-a.s);
+ const out=[],perGenre={};
+ for(const {i} of scored){if(out.length>=12)break;if((perGenre[i.genre]||0)>=2)continue;perGenre[i.genre]=(perGenre[i.genre]||0)+1;out.push(i)}
+ for(const {i} of scored){if(out.length>=12)break;if(!out.includes(i))out.push(i)}
+ return out;
+}
+async function shareItem(i){if(!i)return;const url='https://www.youtube.com/watch?v='+i.id;
+ if(navigator.share){try{await navigator.share({title:i.title,text:i.title+' — '+i.channel,url:url});return}catch(e){if(e&&e.name==='AbortError')return}}
+ try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast(url)}}
 
 // FP173c: Chrome intent links MUST carry S.browser_fallback_url or an
 // unhandled intent falls back to the Play Store listing (Richie hit this
@@ -91,20 +142,32 @@ function servicesHTML(){
  <div style="min-width:0"><div style="font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.name}</div><div style="color:#a1a1aa;font-size:.75rem">${s.sub}</div></div></a>`).join('')}</div>
  <h2>Search everywhere</h2><p class="sub2">Type once, pick where it opens</p>
  <input class="search" id="uni" placeholder="Artist, album, book, podcast…">
+ ${historyChipsHTML()}
  <div id="uniBtns" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>`;
 }
 function bindUni(){
  const inp=$('uni'); if(!inp) return;
  const draw=()=>{const q=inp.value.trim();
-  $('uniBtns').innerHTML=q?SERVICES.map((s,i)=>`<a href="${s.search(q)}" style="background:#1f1f26;color:#fff;text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:700;font-size:.85rem">${s.name}</a>`).join(''):''};
+  $('uniBtns').innerHTML=q?SERVICES.map((s,i)=>`<a data-uni-go="1" href="${s.search(q)}" style="background:#1f1f26;color:#fff;text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:700;font-size:.85rem">${s.name}</a>`).join(''):'';
+  document.querySelectorAll('[data-uni-go]').forEach(a=>a.onclick=()=>saveSearch(inp.value))};
  inp.oninput=draw;
+ inp.onkeydown=e=>{if(e.key==='Enter')saveSearch(inp.value)};
 }
 
 function bind(){ bindUni();
+ document.querySelectorAll('[data-play]').forEach(a=>a.addEventListener('click',()=>recordPlay(a.dataset.play)));
+ document.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>shareItem(lib.find(i=>i.id===b.dataset.share)));
+ document.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>{const q=b.dataset.history;saveSearch(q);
+  const uni=$('uni');if(uni&&tab!=="Feed"){uni.value=q;uni.dispatchEvent(new Event('input'));uni.scrollIntoView({behavior:'smooth',block:'center'})}
+  else{tab="Feed";genre=null;query=q.toLowerCase();render()}});
+ document.querySelectorAll('[data-clear-history]').forEach(b=>b.onclick=()=>{lsSet('gt_search_history',[]);render();toast('Search history cleared')});
+ const mp=$('mixPlay');if(mp)mp.onclick=()=>{const m=dailyMix();if(!m.length)return;recordPlay(m[0].id);location.href='https://www.youtube.com/watch?v='+m[0].id};
+ const mq=$('mixQueue');if(mq)mq.onclick=()=>{mixOpen=true;render();window.scrollTo(0,0)};
+ const mb=$('mixBack');if(mb)mb.onclick=()=>{mixOpen=false;render()};
  document.querySelectorAll('[data-genre]').forEach(b=>b.onclick=()=>{genre=b.dataset.genre;tab="Feed";render()});
  document.querySelectorAll('[data-fav]').forEach(b=>b.onclick=async()=>{const on=!favs.has(b.dataset.fav);on?favs.add(b.dataset.fav):favs.delete(b.dataset.fav);render();try{await fetch('/api/genretube/favourite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:b.dataset.fav,favourite:on})})}catch(e){}});
  const nt=$('newGenre');if(nt)nt.onclick=()=>openAdd();
- const sh=$('shuffle');if(sh)sh.onclick=()=>{const l=lib;location.href='https://www.youtube.com/watch?v='+l[Math.floor(Math.random()*l.length)].id};
+ const sh=$('shuffle');if(sh)sh.onclick=()=>{const l=lib;const pick=l[Math.floor(Math.random()*l.length)];recordPlay(pick.id);location.href='https://www.youtube.com/watch?v='+pick.id};
 }
 
 const SUGGEST=[
@@ -124,10 +187,15 @@ const SUGGEST=[
 ];
 function homeHTML(){
  const picks=[...lib].sort(()=>0.5-Math.random()).slice(0,6);
+ const mix=dailyMix();
  return `<h1>For you</h1><p class="sub">Based on what you actually listen to, watch and read</p>
+ <div class="mix"><h2>🔀 Daily Mix</h2><p class="sub2" style="color:#e4e4e7;margin:4px 0 0">${mix.length} videos across your genres${favs.size?', favourites first':''} · fresh every day</p>
+ <div class="row"><button id="mixPlay" class="primary">▶ Play mix</button><button id="mixQueue">Queue</button></div></div>
+ ${shelfHTML('Continue','Last played on this phone',continueItems())}
  ${(SUGGEST_LIVE||SUGGEST).map(sec=>`<h2>${sec.kind}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none">
   ${sec.items.map(([t,sub,url])=>`<a href="${url}" style="flex-shrink:0;width:150px;background:#141418;border:1px solid #26262e;border-radius:16px;padding:14px;color:#fff;text-decoration:none">
   <div style="font-weight:700;line-height:1.25;min-height:2.5em">${t}</div><div style="color:#a1a1aa;font-size:.78rem;margin-top:6px">${sub}</div></a>`).join('')}</div>`).join('')}
+ ${shelfHTML('Recently added','Newest on your shelves',recentlyAdded(10))}
  <h2>Watch next</h2><p class="sub2">From your genre shelves · opens in Morphe</p>
  ${picks.map(card).join('')}
  ${servicesHTML()}`;
@@ -135,7 +203,12 @@ function homeHTML(){
 
 function render(){
  const v=$('view');
- if(tab==="Home"&&!genre){ v.innerHTML=homeHTML(); }
+ if(mixOpen){const mix=dailyMix();
+  v.innerHTML=`<h1>Daily Mix</h1><p class="sub">${mix.length} videos · today's queue</p>
+  <div class="row" style="margin-bottom:14px"><button id="mixBack">‹ Back</button><button id="mixPlay" class="primary">▶ Play mix</button></div>
+  ${mix.map(card).join('')}`;
+ }
+ else if(tab==="Home"&&!genre){ v.innerHTML=homeHTML(); }
  else if(tab==="Genres"&&!genre){
   v.innerHTML=`<h1>Genres</h1><p class="sub">Your shelves, no slop</p>
   <h2>Made by you</h2><p class="sub2">Only you see these</p>
@@ -153,14 +226,15 @@ function render(){
   if(genre){title=genre;list=genre==="★ Favourites"?lib.filter(i=>favs.has(i.id)):lib.filter(i=>i.genre===genre)}
   if(query)list=list.filter(i=>(i.title+i.channel+i.genre).toLowerCase().includes(query));
   v.innerHTML=`<h1>${title}</h1><p class="sub">${list.length} videos</p>
-  ${query!==null&&tab==="Feed"&&!genre?'<input class="search" id="q" placeholder="Search artist, title, channel…" value="'+esc(query)+'">':''}
+  ${query!==null&&tab==="Feed"&&!genre?'<input class="search" id="q" placeholder="Search artist, title, channel…" value="'+esc(query)+'">'+historyChipsHTML():''}
   <div class="row" style="margin-bottom:14px"><button id="shuffle" class="primary">🔀 Shuffle play</button></div>
   ${list.length?list.map(card).join(''):'<p style="color:#a1a1aa;text-align:center;padding:30px 0">Nothing here yet. Tap + to add a video.</p>'}`;
-  const q=$('q');if(q){q.oninput=e=>{query=e.target.value.toLowerCase();render();const nq=$('q');nq.focus();nq.setSelectionRange(nq.value.length,nq.value.length)}}
+  const q=$('q');if(q){q.oninput=e=>{query=e.target.value.toLowerCase();clearTimeout(window._gtHistT);window._gtHistT=setTimeout(()=>saveSearch(query),1200);render();const nq=$('q');nq.focus();nq.setSelectionRange(nq.value.length,nq.value.length)};
+  q.onkeydown=e=>{if(e.key==='Enter')saveSearch(query)}}
  }
  $('nav').innerHTML=[["Home","⌂"],["Feed","▦"],["Genres","⊞"],["Following","▶"]].map(([t,ic])=>
   `<button class="${tab===t?'on':''}" data-tab="${t}"><span>${ic}</span>${t}</button>`).join('');
- document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;genre=null;if(tab!=="Feed")query="";render();window.scrollTo(0,0)});
+ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;genre=null;mixOpen=false;if(tab!=="Feed")query="";render();window.scrollTo(0,0)});
  bind();
 }
 let pending=null;

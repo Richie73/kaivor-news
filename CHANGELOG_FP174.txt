@@ -1,0 +1,12 @@
+FP174 GenreTube shelves + Daily Mix (23 Dec 2026)
+- Daily Mix on For you: deterministic per-day shuffled queue across
+  genres (max 2/genre, favourites weighted), Play mix + Queue list.
+- Continue shelf: last played/opened (localStorage gt_continue,
+  recorded on Play/thumb/shelf/shuffle/mix taps, max 12).
+- Recently added shelf by added_at desc (store now returns
+  created_at as added_at).
+- Search history (localStorage, max 8): chips under Feed search and
+  Search everywhere, tap to rerun, Clear option. Recorded on Enter,
+  service tap, or 1.2s typing pause.
+- Share button on cards: Web Share API, clipboard fallback + toast.
+- Intent schemes, bottom-nav glyphs, PIN gate untouched. SW fp174-v1.

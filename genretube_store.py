@@ -37,8 +37,11 @@ class GenreTubeStore:
                 conn.execute("INSERT INTO public.genretube_items (video_id,title,channel,genre,type) VALUES (%s,%s,%s,%s,%s) ON CONFLICT (video_id) DO NOTHING",
                              (s["id"],s["title"],s["channel"],s["genre"],s["type"]))
     @staticmethod
-    def _row(r): return {"db_id":r[0],"id":r[1],"title":r[2],"channel":r[3],"genre":r[4],"type":r[5],"favourite":bool(r[6])}
-    _COLS="id,video_id,title,channel,genre,type,favourite"
+    def _row(r):
+        # FP174: added_at (created_at) drives the Recently added shelf.
+        added = r[7].isoformat() if hasattr(r[7], "isoformat") else (str(r[7]) if r[7] else None)
+        return {"db_id":r[0],"id":r[1],"title":r[2],"channel":r[3],"genre":r[4],"type":r[5],"favourite":bool(r[6]),"added_at":added}
+    _COLS="id,video_id,title,channel,genre,type,favourite,created_at"
     def list_items(self):
         self.ensure_tables()
         with self._connection() as conn:
