@@ -46,6 +46,25 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 #toast.show{opacity:1}
 .actions .share{flex:0 0 48px}
 .search{width:100%;height:46px;border-radius:999px;border:1px solid #26262e;background:#141418;color:#fff;padding:0 16px;margin:8px 0 4px}
+/* FP176 hub shelves */
+.panel{background:#101014;border:1px solid #26262e;border-radius:18px;padding:16px;margin:10px 0 4px}
+.panel .big{font-size:1.35rem;font-weight:800;line-height:1.2}
+.panel .row{margin-top:12px}
+.gig{display:flex;gap:12px;align-items:center;background:#141418;border:1px solid #26262e;border-radius:16px;padding:12px;margin-bottom:10px;color:#fff;text-decoration:none}
+.gig .when{flex-shrink:0;width:54px;text-align:center;background:#1f1f26;border-radius:12px;padding:8px 0}
+.gig .when b{display:block;font-size:1.15rem}.gig .when span{color:#a1a1aa;font-size:.7rem;text-transform:uppercase}
+.gig .gt{font-weight:700;line-height:1.25}.gig .gs{color:#a1a1aa;font-size:.8rem;margin-top:2px}
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stat{background:#141418;border:1px solid #26262e;border-radius:14px;padding:12px}
+.stat b{display:block;font-size:1.25rem}.stat span{color:#a1a1aa;font-size:.75rem}
+.textcard{flex-shrink:0;width:170px;background:#141418;border:1px solid #26262e;border-radius:16px;padding:14px;color:#fff;text-decoration:none}
+.textcard .tt{font-weight:700;line-height:1.25;min-height:2.5em}
+.textcard .ts{color:#a1a1aa;font-size:.78rem;margin-top:6px;line-height:1.35}
+.moodrow{display:flex;align-items:center;gap:8px}.moodrow h2{flex:1}
+.moodplay{background:#fff;color:#000;border:none;border-radius:999px;font-weight:700;padding:9px 14px;cursor:pointer}
+.actions .wl{flex:0 0 48px}.actions .wl.on{background:#7dd3fc;color:#000}
+.check{display:flex;align-items:center;gap:10px;color:#d4d4d8;font-size:.9rem;margin:4px 0 14px}
+.check input{width:20px;height:20px;margin:0}
 </style></head><body>
 <header><a href="/" style="color:#a1a1aa;text-decoration:none;font-size:1.2rem" aria-label="Back to Kaivor">‹</a><div class="logo"><i>▶</i> Encore</div><div class="sp"></div>
 <button class="icon" id="searchBtn" aria-label="Search">⌕</button>
@@ -56,14 +75,15 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 <input id="url" type="url" placeholder="Paste YouTube link">
 <div id="status" style="color:#a1a1aa;font-size:.85rem;min-height:1.2em"></div>
 <select id="genre"></select>
+<label class="check"><input type="checkbox" id="watchLater"> Add to Watch Later</label>
 <div class="row"><button id="cancel">Cancel</button><button id="save" class="primary" disabled>Save</button></div></dialog>
 <script>
 const SEED=[{"id": "VqoyKzgkqR4", "title": "Ghost - Square Hammer (Official Music Video)", "channel": "Ghost", "type": "music", "genre": "Theatrical Metal"}, {"id": "C_ijc7A5oAc", "title": "Ghost - Rats (Official Music Video)", "channel": "Ghost", "type": "music", "genre": "Theatrical Metal"}, {"id": "X4bgXH3sJ2Q", "title": "Iron Maiden - The Trooper (Official Video)", "channel": "Iron Maiden", "type": "music", "genre": "Theatrical Metal"}, {"id": "WxnN05vOuSM", "title": "Iron Maiden - The Number Of The Beast (Official Video)", "channel": "Iron Maiden", "type": "music", "genre": "Theatrical Metal"}, {"id": "W3q8Od5qJio", "title": "Rammstein - Du Hast (Official 4K Video)", "channel": "Rammstein Official", "type": "music", "genre": "Theatrical Metal"}, {"id": "StZcUAPRRac", "title": "Rammstein - Sonne (Official Video)", "channel": "Rammstein Official", "type": "music", "genre": "Theatrical Metal"}, {"id": "NeQM1c-XCDc", "title": "Rammstein - Deutschland (Official Video)", "channel": "Rammstein Official", "type": "music", "genre": "Goth & Darkwave"}, {"id": "7Gr63DiEUxw", "title": "Ghost - Dance Macabre (Official Music Video)", "channel": "Ghost", "type": "music", "genre": "Goth & Darkwave"}, {"id": "k5mX3NkA7jM", "title": "Ghost - Mary On A Cross (Official Audio)", "channel": "Ghost", "type": "music", "genre": "Goth & Darkwave"}, {"id": "bSpqLqC7U6g", "title": "Opeth - Windowpane (Audio)", "channel": "Opeth", "type": "music", "genre": "Goth & Darkwave"}, {"id": "z0NfI2NeDHI", "title": "Rammstein - Radio (Official Video)", "channel": "Rammstein Official", "type": "music", "genre": "Goth & Darkwave"}, {"id": "s_nc1IVoMxc", "title": "Ren - Hi Ren (Official Music Video)", "channel": "Ren", "type": "music", "genre": "Storyteller Folk"}, {"id": "35yALr_opeg", "title": "Ren X Chinchilla - Chalk Outlines (Live)", "channel": "Ren", "type": "music", "genre": "Storyteller Folk"}, {"id": "4kKR0swpEhg", "title": "Amigo the Devil - Hell and You", "channel": "Amigo the Devil", "type": "music", "genre": "Storyteller Folk"}, {"id": "uHDzYr3hcx0", "title": "Amigo the Devil - Murder At The Bingo Hall", "channel": "Amigo the Devil", "type": "music", "genre": "Storyteller Folk"}, {"id": "u0S8RNkL5Wg", "title": "Levellers - One Way (Official Music Video)", "channel": "Levellers", "type": "music", "genre": "Storyteller Folk"}, {"id": "CD-E-LDc384", "title": "Metallica: Enter Sandman (Official Music Video)", "channel": "Metallica", "type": "music", "genre": "Classic Rock"}, {"id": "tAGnKpE4NCI", "title": "Metallica: Nothing Else Matters (Official Music Video)", "channel": "Metallica", "type": "music", "genre": "Classic Rock"}, {"id": "gxEPV4kolz0", "title": "Billy Joel - Piano Man (Official HD Video)", "channel": "Billy Joel", "type": "music", "genre": "Classic Rock"}, {"id": "eFTLKWw542g", "title": "Billy Joel - We Didn't Start the Fire (Official HD Video)", "channel": "Billy Joel", "type": "music", "genre": "Classic Rock"}, {"id": "fC_q9KPczAg", "title": "Barenaked Ladies - One Week (Official Music Video)", "channel": "Barenaked Ladies", "type": "music", "genre": "Classic Rock"}, {"id": "86URGgqONvA", "title": "Iron Maiden - Run To The Hills (Official Video)", "channel": "Iron Maiden", "type": "music", "genre": "Classic Rock"}, {"id": "BAlDEcQMLio", "title": "Opeth - Ghost of Perdition (Live at Red Rocks)", "channel": "Opeth", "type": "video", "genre": "Live Gigs"}, {"id": "pHWv6wp06Qo", "title": "Iron Maiden Flight 666 - Movie Trailer", "channel": "Iron Maiden", "type": "video", "genre": "Music Documentaries"}, {"id": "LFX6IA_4hH8", "title": "Metallica: Some Kind of Monster (DVD Trailer)", "channel": "Metallica", "type": "video", "genre": "Music Documentaries"}, {"id": "bBkqtlkNc4k", "title": "An Evening With Bruce Dickinson - 2019 Tour", "channel": "Iron Maiden", "type": "video", "genre": "Music Documentaries"}, {"id": "pTn6Ewhb27k", "title": "Why No One Has Measured The Speed Of Light", "channel": "Veritasium", "type": "video", "genre": "Tech & Science"}, {"id": "DxL2HoqLbyA", "title": "The Most Misunderstood Concept in Physics", "channel": "Veritasium", "type": "video", "genre": "Tech & Science"}, {"id": "h6fcK_fRYaI", "title": "The Egg - A Short Story", "channel": "Kurzgesagt", "type": "video", "genre": "Tech & Science"}, {"id": "sNhhvQGsMEc", "title": "The Fermi Paradox \u2014 Where Are All The Aliens? (1/2)", "channel": "Kurzgesagt", "type": "video", "genre": "Tech & Science"}, {"id": "_uk_6vfqwTA", "title": "WW2 - OverSimplified (Part 1)", "channel": "OverSimplified", "type": "video", "genre": "History"}, {"id": "B965f8AcNbw", "title": "The Bronze Age Collapse - Mediterranean Apocalypse", "channel": "Fall of Civilizations", "type": "video", "genre": "History"}, {"id": "jB47xpnJzE0", "title": "Hastings 1066 - Normans vs. Anglo-Saxons", "channel": "Kings and Generals", "type": "video", "genre": "History"}];
 const MUSIC=["Theatrical Metal","Goth & Darkwave","Storyteller Folk","Classic Rock"];
 const VIDEO=["Live Gigs","Music Documentaries","Tech & Science","History"];
 const ALL=[...MUSIC,...VIDEO];
-let lib=SEED;let favs=new Set();let SUGGEST_LIVE=null;
-async function loadLib(){try{const r=await fetch('/api/genretube');const d=await r.json();if(d.success&&d.items&&d.items.length){lib=d.items;favs=new Set(d.items.filter(i=>i.favourite).map(i=>i.id));if(d.suggestions)SUGGEST_LIVE=d.suggestions;render()}}catch(e){}}
+let lib=SEED;let favs=new Set();let SUGGEST_LIVE=null;let HUB=null;
+async function loadLib(){try{const r=await fetch('/api/genretube');const d=await r.json();if(d.success&&d.items&&d.items.length){lib=d.items;favs=new Set(d.items.filter(i=>i.favourite).map(i=>i.id));if(d.suggestions)SUGGEST_LIVE=d.suggestions;HUB=d;render()}}catch(e){}}
 let tab="Home",genre=null,query="";
 const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -77,6 +97,7 @@ function card(i){return `<article class="card">
  <div class="body"><p class="title">${esc(i.title)}</p><p class="chan">${esc(i.channel)}</p><span class="pill">${i.genre}</span></div>
  <div class="actions"><a data-play="${i.id}" href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener">▶ Play</a>
  <button data-fav="${i.id}">${favs.has(i.id)?'★ Saved':'＋ Save'}</button>
+ <button class="wl ${i.watch_later?'on':''}" data-wl="${i.id}" aria-label="Watch later ${esc(i.title)}">◷</button>
  <button class="share" data-share="${i.id}" aria-label="Share ${esc(i.title)}">↗</button></div></article>`}
 
 // FP174: Daily Mix / Recently added / Continue / search history /
@@ -86,7 +107,10 @@ let mixOpen=false;
 const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 function toast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
-function recordPlay(id){if(!id)return;const cur=lsGet('gt_continue',[]).filter(x=>x&&x.id!==id);cur.unshift({id:id,ts:Date.now()});lsSet('gt_continue',cur.slice(0,12))}
+function recordPlay(id){if(!id)return;const cur=lsGet('gt_continue',[]).filter(x=>x&&x.id!==id);cur.unshift({id:id,ts:Date.now()});lsSet('gt_continue',cur.slice(0,12));
+ // FP176: server-tracked play for Your stats; playing clears Watch Later.
+ const it=lib.find(i=>i.id===id);if(it)it.watch_later=false;
+ try{fetch('/api/genretube/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:id,action:'play'}),keepalive:true})}catch(e){}}
 function continueItems(){return lsGet('gt_continue',[]).map(x=>lib.find(i=>i.id===(x&&x.id))).filter(Boolean)}
 function saveSearch(q){q=(q||'').trim();if(q.length<2)return;const cur=lsGet('gt_search_history',[]).filter(x=>x.toLowerCase()!==q.toLowerCase());cur.unshift(q);lsSet('gt_search_history',cur.slice(0,8))}
 function historyChipsHTML(){const h=lsGet('gt_search_history',[]);if(!h.length)return '';
@@ -154,9 +178,86 @@ function bindUni(){
  inp.onkeydown=e=>{if(e.key==='Enter')saveSearch(inp.value)};
 }
 
+// FP176 hub shelves. Data rides in HUB from /api/genretube; every
+// shelf hides itself until real data lands (no invented gigs,
+// prices, tracks or history).
+function watchLaterItems(){return lib.filter(i=>i.watch_later)}
+function fmtGigDate(iso){const d=new Date(iso+'T12:00:00');return{day:d.getDate(),mon:d.toLocaleString('en-GB',{month:'short'}),full:d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}}
+function gigsHTML(){
+ const gigs=(HUB&&HUB.gigs)||[];if(!gigs.length)return '';
+ const pinned=gigs.find(g=>g.pinned);
+ let head='';
+ if(pinned){const days=Math.max(0,Math.ceil((new Date(pinned.date+'T18:30:00')-new Date())/86400000));
+  head=`<div class="panel"><div class="big">🎤 Ren at Wembley</div>
+  <p class="sub2" style="margin:6px 0 0">${fmtGigDate(pinned.date).full} · doors ${pinned.doors} · ${days} day${days===1?'':'s'} to go<br>${esc(pinned.note||'')}</p>
+  <div class="row"><a href="${pinned.link}" target="_blank" rel="noopener" style="flex:1;height:46px;border-radius:999px;background:#fff;color:#000;font-weight:700;display:grid;place-items:center;text-decoration:none">AXS event page</a></div></div>`}
+ const rest=gigs.filter(g=>!g.pinned);
+ return `<h2>Gigs</h2><p class="sub2">From your saved artists · prices only when actually checked</p>${head}
+ ${rest.map(g=>{const f=fmtGigDate(g.date);const inner=`<div class="when"><b>${f.day}</b><span>${f.mon}</span></div>
+  <div style="min-width:0"><div class="gt">${esc(g.artist)}</div><div class="gs">${esc(g.event)}${g.venue?' · '+esc(g.venue):''}${g.town?', '+esc(g.town):''}</div>
+  <div class="gs">${esc(g.price_text||'Price not checked yet')}${g.link?' · Tickets ↗':''}</div></div>`;
+  return g.link?`<a class="gig" href="${g.link}" target="_blank" rel="noopener">${inner}</a>`:`<div class="gig">${inner}</div>`}).join('')}
+ ${rest.length?'':'<p class="sub2">No other gigs found near you yet — the daily check keeps looking.</p>'}`;
+}
+function newWeekHTML(){
+ const nw=HUB&&HUB.new_this_week;if(!nw||!nw.playlist_url)return '';
+ const tracks=nw.tracks||[];
+ return `<h2>New this week</h2><p class="sub2">Friday's New Music Friday, from your saved artists</p>
+ <div class="panel"><div class="big">🎧 ${esc(nw.playlist_title)}</div>
+ <p class="sub2" style="margin:6px 0 0">${tracks.length?tracks.length+' new tracks this week':'Track list lands with the next Friday refresh'}</p>
+ <div class="row"><a href="${nw.playlist_url}" target="_blank" rel="noopener" style="flex:1;height:46px;border-radius:999px;background:#1db954;color:#000;font-weight:700;display:grid;place-items:center;text-decoration:none">▶ Open in Spotify</a></div></div>
+ ${tracks.length?`<div class="shelf">${tracks.map(t=>`<a class="textcard" href="${t.url||nw.playlist_url}" target="_blank" rel="noopener"><div class="tt">${esc(t.title)}</div><div class="ts">${esc(t.artist)}</div></a>`).join('')}</div>`:''}`;
+}
+function moodItems(mood){
+ const pool=lib.filter(i=>mood.genres.includes(i.genre));
+ const d=new Date(),key=mood.name+'-'+d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+ let seed=0;for(const c of key)seed=(seed*31+c.charCodeAt(0))>>>0;
+ const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+ return pool.map(i=>({i:i,s:rnd()+(favs.has(i.id)?0.35:0)})).sort((a,b)=>b.s-a.s).slice(0,10).map(x=>x.i);
+}
+function moodsHTML(){
+ const moods=(HUB&&HUB.moods)||[];if(!moods.length)return '';
+ return moods.map((m,idx)=>{const items=moodItems(m);if(!items.length)return '';
+  return `<div class="moodrow"><h2>${esc(m.name)}</h2><button class="moodplay" data-mood-play="${idx}">▶ Play</button></div>
+  <p class="sub2">${esc(m.sub)} · from your shelves</p><div class="shelf">${items.map(miniCard).join('')}</div>`}).join('');
+}
+function statsHTML(){
+ const s=HUB&&HUB.stats;if(!s)return '';
+ if(!s.plays&&!s.saves)return `<h2>Your stats</h2><div class="panel"><p class="sub2" style="margin:0">${esc(s.wrapped)}</p></div>`;
+ return `<h2>Your stats</h2><p class="sub2">Counted in Encore, on the server — only what you actually tap</p>
+ <div class="panel"><div class="big">🏆 Your Encore Wrapped</div>
+ <p class="sub2" style="margin:6px 0 0">${esc(s.wrapped)}</p>
+ <div class="statgrid">
+ <div class="stat"><b>${s.plays}</b><span>plays</span></div>
+ <div class="stat"><b>${s.saves}</b><span>saves &amp; watch-laters</span></div>
+ <div class="stat"><b>${s.top_genre?esc(s.top_genre.name):'—'}</b><span>most-played genre${s.top_genre?' · '+s.top_genre.count+' plays':''}</span></div>
+ <div class="stat"><b>${s.top_artist?esc(s.top_artist.name):'—'}</b><span>most-played artist${s.top_artist?' · '+s.top_artist.count+' plays':''}</span></div>
+ <div class="stat"><b>${s.current_streak} day${s.current_streak===1?'':'s'}</b><span>current streak</span></div>
+ <div class="stat"><b>${s.best_streak} day${s.best_streak===1?'':'s'}</b><span>best streak · ${s.active_days} active days</span></div>
+ </div></div>`;
+}
+function radioHTML(){
+ const radio=(HUB&&HUB.radio)||[];if(!radio.length)return '';
+ return `<h2>Radio</h2><p class="sub2">Live stations · opens the app if installed, else the web player</p>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${radio.map(r=>{
+  const host=r.web.replace('https://','');
+  const url=I(host,'https',r.package,r.web);
+  return `<a href="${url}" style="background:#141418;border:1px solid #26262e;border-radius:16px;text-decoration:none;display:flex;align-items:center;gap:10px;padding:12px;color:#fff">
+  <div style="flex-shrink:0;width:38px;height:38px;border-radius:11px;background:${r.color};color:#000;display:grid;place-items:center;font-weight:900;font-size:.95rem">${esc(r.icon)}</div>
+  <div style="min-width:0"><div style="font-weight:700;font-size:.92rem">${esc(r.name)}</div><div style="color:#a1a1aa;font-size:.75rem">${esc(r.sub)}</div></div></a>`}).join('')}</div>`;
+}
+function librivoxHTML(){
+ const books=(HUB&&HUB.librivox)||[];if(!books.length)return '';
+ return `<h2>Free audiobooks</h2><p class="sub2">LibriVox public-domain classics · listen or download free</p>
+ <div class="shelf">${books.map(b=>`<a class="textcard" href="${b.url}" target="_blank" rel="noopener">
+ <div class="tt">📖 ${esc(b.title)}</div><div class="ts">${esc(b.author)}<br>${esc(b.note)}</div></a>`).join('')}</div>`;
+}
+
 function bind(){ bindUni();
  document.querySelectorAll('[data-play]').forEach(a=>a.addEventListener('click',()=>recordPlay(a.dataset.play)));
  document.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>shareItem(lib.find(i=>i.id===b.dataset.share)));
+ document.querySelectorAll('[data-wl]').forEach(b=>b.onclick=async()=>{const it=lib.find(i=>i.id===b.dataset.wl);if(!it)return;it.watch_later=!it.watch_later;render();toast(it.watch_later?'On Watch Later ◷':'Removed from Watch Later');try{await fetch('/api/genretube/watch-later',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:it.id,watch_later:it.watch_later})})}catch(e){}});
+ document.querySelectorAll('[data-mood-play]').forEach(b=>b.onclick=()=>{const m=(HUB&&HUB.moods||[])[+b.dataset.moodPlay];if(!m)return;const items=moodItems(m);if(!items.length)return;recordPlay(items[0].id);location.href='https://www.youtube.com/watch?v='+items[0].id});
  document.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>{const q=b.dataset.history;saveSearch(q);
   const uni=$('uni');if(uni&&tab!=="Feed"){uni.value=q;uni.dispatchEvent(new Event('input'));uni.scrollIntoView({behavior:'smooth',block:'center'})}
   else{tab="Feed";genre=null;query=q.toLowerCase();render()}});
@@ -192,10 +293,17 @@ function homeHTML(){
  <div class="mix"><h2>🔀 Daily Mix</h2><p class="sub2" style="color:#e4e4e7;margin:4px 0 0">${mix.length} videos across your genres${favs.size?', favourites first':''} · fresh every day</p>
  <div class="row"><button id="mixPlay" class="primary">▶ Play mix</button><button id="mixQueue">Queue</button></div></div>
  ${shelfHTML('Continue','Last played on this phone',continueItems())}
+ ${shelfHTML('◷ Watch Later','Saved for later · playing one clears it',watchLaterItems())}
+ ${gigsHTML()}
+ ${newWeekHTML()}
+ ${moodsHTML()}
  ${(SUGGEST_LIVE||SUGGEST).map(sec=>`<h2>${sec.kind}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none">
   ${sec.items.map(([t,sub,url])=>`<a href="${url}" style="flex-shrink:0;width:150px;background:#141418;border:1px solid #26262e;border-radius:16px;padding:14px;color:#fff;text-decoration:none">
   <div style="font-weight:700;line-height:1.25;min-height:2.5em">${t}</div><div style="color:#a1a1aa;font-size:.78rem;margin-top:6px">${sub}</div></a>`).join('')}</div>`).join('')}
  ${shelfHTML('Recently added','Newest on your shelves',recentlyAdded(10))}
+ ${statsHTML()}
+ ${radioHTML()}
+ ${librivoxHTML()}
  <h2>Watch next</h2><p class="sub2">From your genre shelves · opens in Morphe</p>
  ${picks.map(card).join('')}
  ${servicesHTML()}`;
@@ -213,6 +321,7 @@ function render(){
   v.innerHTML=`<h1>Genres</h1><p class="sub">Your shelves, no slop</p>
   <h2>Made by you</h2><p class="sub2">Only you see these</p>
   <div class="tiles"><button class="tile" data-genre="★ Favourites"><img src="${thumb('Theatrical Metal')}" alt="" referrerpolicy="no-referrer"><div class="shade"></div><div class="meta"><div class="name">★ Favourites</div><div class="count">${favs.size} saved</div></div></button>
+  <button class="tile" data-genre="◷ Watch Later"><img src="${thumb('Live Gigs')}" alt="" referrerpolicy="no-referrer"><div class="shade"></div><div class="meta"><div class="name">◷ Watch Later</div><div class="count">${watchLaterItems().length} saved for later</div></div></button>
   <button class="tile new" id="newGenre"><div class="plus">+</div><div class="name" style="font-weight:700">New genre</div><div class="count" style="color:#a1a1aa;font-size:.78rem">Add a video, pick its genre</div></button></div>
   <h2>Your genres</h2><p class="sub2">${MUSIC.length} music · they fill your Home</p>
   <div class="tiles">${MUSIC.map(g=>tile(g)).join('')}</div>
@@ -223,7 +332,7 @@ function render(){
   let title=tab;
   if(tab==="Home"){title="Home";list=[...lib].sort(()=>0.5-Math.random())}
   if(tab==="Following"){title="Following";list=lib.filter(i=>favs.has(i.id))}
-  if(genre){title=genre;list=genre==="★ Favourites"?lib.filter(i=>favs.has(i.id)):lib.filter(i=>i.genre===genre)}
+  if(genre){title=genre;list=genre==="★ Favourites"?lib.filter(i=>favs.has(i.id)):genre==="◷ Watch Later"?watchLaterItems():lib.filter(i=>i.genre===genre)}
   if(query)list=list.filter(i=>(i.title+i.channel+i.genre).toLowerCase().includes(query));
   v.innerHTML=`<h1>${title}</h1><p class="sub">${list.length} videos</p>
   ${query!==null&&tab==="Feed"&&!genre?'<input class="search" id="q" placeholder="Search artist, title, channel…" value="'+esc(query)+'">'+historyChipsHTML():''}
@@ -238,8 +347,9 @@ function render(){
  bind();
 }
 let pending=null;
-function openAdd(){$('genre').innerHTML=ALL.map(g=>`<option>${g}</option>`).join('');$('url').value='';$('status').textContent='';$('save').disabled=true;pending=null;$('dlg').showModal()}
-$('addBtn').onclick=openAdd;
+function openAdd(prefill,watchLater){$('genre').innerHTML=ALL.map(g=>`<option>${g}</option>`).join('');$('url').value=prefill||'';$('watchLater').checked=!!watchLater;$('status').textContent='';$('save').disabled=true;pending=null;$('dlg').showModal();
+ if(prefill)$('url').dispatchEvent(new Event('input'))}
+$('addBtn').onclick=()=>openAdd();
 $('searchBtn').onclick=()=>{tab="Feed";genre=null;render()};
 $('cancel').onclick=()=>$('dlg').close();
 $('url').oninput=async e=>{
@@ -250,6 +360,19 @@ $('url').oninput=async e=>{
  const d=await r.json();pending={id:m[1],title:d.title,channel:d.author_name,type:'music'};
  $('status').textContent=d.title+' — '+d.author_name;$('save').disabled=false}
  catch(err){$('status').textContent='Could not fetch that link';$('save').disabled=true}};
-$('save').onclick=async()=>{if(!pending)return;const item={...pending,genre:$('genre').value};lib.unshift(item);$('dlg').close();genre=item.genre;tab='Feed';render();try{await fetch('/api/genretube',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:item.id,title:item.title,channel:item.channel,genre:item.genre,type:item.type||'music'})});loadLib()}catch(e){}};
+$('save').onclick=async()=>{if(!pending)return;const wl=$('watchLater').checked;
+ $('save').disabled=true;$('status').textContent='Filing…';
+ try{const r=await fetch('/api/genretube/add-url',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({url:'https://www.youtube.com/watch?v='+pending.id,genre:$('genre').value,watch_later:wl})});
+  const d=await r.json();
+  if(!d.success)throw new Error(d.error||'Could not file that link');
+  $('dlg').close();genre=wl?'◷ Watch Later':d.item.genre;tab='Feed';await loadLib();render();
+  toast(wl?'Filed to Watch Later ◷':'Added to '+d.item.genre);
+ }catch(e){$('status').textContent=e.message;$('save').disabled=false}};
 render();loadLib();
+// FP176 add-flow deep link: /media?add=<shared YouTube URL> (the
+// Android app shares here). Opens the dialog prefilled with
+// Watch Later ticked; pick a genre, Save files it server-side.
+(function(){const add=new URLSearchParams(location.search).get('add');
+ if(add){history.replaceState(null,'','/media');openAdd(add,true)}})();
 </script></body></html>

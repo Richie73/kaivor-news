@@ -39,7 +39,7 @@ from zoneinfo import ZoneInfo
 
 LONDON = ZoneInfo("Europe/London")
 
-ALERT_TYPES = ("price", "lfc", "parcel", "brief", "gig", "deals", "test")
+ALERT_TYPES = ("price", "lfc", "parcel", "brief", "gig", "deals", "encore", "test")
 # FP163: deal keyword alerts collect in the alert centre by
 # default but only buzz if Richie turns "deals" on.
 DEFAULT_PREFS = {name: name != "deals"

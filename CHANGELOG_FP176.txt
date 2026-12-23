@@ -1,0 +1,30 @@
+FP176 Encore hub shelves (23 Dec 2026)
+- Gig shelf: Ren OVO Arena Wembley 27 Mar 2027 pinned with
+  countdown + AXS link ("you've got tickets"); below it the
+  existing synced/Skiddle gig pipeline, prices only when actually
+  checked, else "Price not checked yet". No invented gigs/prices.
+- New this week: Friday New Music Friday shelf (seeded with the
+  real 18 Dec playlist until the next refresh).
+  POST /api/cron/genretube-new-week (cron token) stores playlist +
+  tracks and buzzes via existing Kaivor push, new "encore" type
+  (Settings toggle added), quiet hours 21:30-05:00 respected,
+  deduped per playlist; shelf updates even if push is off.
+- Radio shelf: Planet Rock, Kerrang! Radio, Radio X (Global
+  Player), BBC Radio 6 Music (BBC Sounds). Verified app packages,
+  https intents with web-player fallback, never Play Store.
+- Free audiobooks: 7 verified LibriVox catalogue pages (Dracula,
+  Frankenstein, Dorian Gray, Jekyll & Hyde, Sherlock Holmes,
+  War of the Worlds, Poe).
+- Your stats: server-tracked Encore plays/saves
+  (public.genretube_activity), most-played genre/artist, streaks,
+  Wrapped summary, honest empty state.
+- Mood shelves: Site drive / Sunday morning / Headphones on,
+  picked daily from his own genres, favourites weighted.
+- Watch Later shelf + ◷ toggle on cards + Genres tile; playing
+  one clears it. Add-flow: /media?add=<shared YouTube URL> opens
+  the dialog prefilled (Watch Later ticked, pick genre);
+  POST /api/genretube/add-url files server-side via oEmbed
+  verification, genre guessed from known shelf artists or
+  needs_genre returned. Nothing filed if YouTube can't verify.
+- Intent schemes, bottom-nav glyphs, PIN gate untouched.
+  SW fp176-v1.

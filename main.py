@@ -82,6 +82,11 @@ from fp170_packs import (
 from fp170_store import fp170_store_or_none
 from genretube_store import genretube_store_or_none
 from genretube_seed import GENRES as GENRETUBE_GENRES
+from encore_hub import (
+    DEFAULT_NEW_WEEK, LIBRIVOX as ENCORE_LIBRIVOX, MOODS as ENCORE_MOODS,
+    RADIO as ENCORE_RADIO, extract_youtube_id, gig_shelf,
+    guess_genre, summarise_stats, validate_new_week,
+)
 from push_store import (
     push_store_or_none,
     record_and_dispatch,
@@ -172,7 +177,10 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_hub_hands_control",
     "api_selling_add",
     "api_genretube_add",
+    "api_genretube_add_url",
+    "api_genretube_activity",
     "api_genretube_favourite",
+    "api_genretube_watch_later",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -5740,9 +5748,34 @@ def api_genretube():
     if error:
         return error
     try:
+        # FP176 hub shelves ride along in the same PIN-gated payload:
+        # gigs (pinned Ren + the existing synced/Skiddle pipeline),
+        # new-this-week, radio, LibriVox, moods and server-tracked
+        # stats. Each shelf degrades honestly on its own — a gig
+        # source outage still leaves the pinned Ren card.
+        try:
+            synced = []
+            gig_store = gig_prices_store_or_none()
+            if gig_store is not None:
+                synced = gig_store.list_gigs()
+            skiddle = get_gigs(os.environ.get(
+                "KAIVOR_SKIDDLE_API_KEY")).get("gigs") or []
+            gigs = gig_shelf(merge_gigs(skiddle, synced))
+        except Exception:
+            gigs = gig_shelf([])
+        try:
+            stats = summarise_stats(store.activity_rows())
+        except Exception:
+            stats = summarise_stats([])
         return jsonify({"success": True, "items": store.list_items(),
                         "suggestions": _genretube_fix_links(store.suggestions()),
-                        "genres": GENRETUBE_GENRES})
+                        "genres": GENRETUBE_GENRES,
+                        "gigs": gigs,
+                        "new_this_week": store.new_week(DEFAULT_NEW_WEEK),
+                        "radio": ENCORE_RADIO,
+                        "librivox": ENCORE_LIBRIVOX,
+                        "moods": ENCORE_MOODS,
+                        "stats": stats})
     except Exception:
         return jsonify({"success": False,
                         "error": "Encore is unavailable right now."}), 503
@@ -5765,7 +5798,9 @@ def api_genretube_add():
                               str(data.get("title") or "").strip()[:300],
                               str(data.get("channel") or "").strip()[:200],
                               genre,
-                              "video" if data.get("type") == "video" else "music")
+                              "video" if data.get("type") == "video" else "music",
+                              watch_later=bool(data.get("watch_later")))
+        store.record_activity(video_id, "save", item["genre"], item["channel"])
     except Exception:
         return jsonify({"success": False,
                         "error": "Encore is unavailable right now."}), 503
@@ -5783,12 +5818,161 @@ def api_genretube_favourite():
         return jsonify({"success": False, "error": "A valid YouTube video id is required."}), 400
     try:
         item = store.set_favourite(video_id, bool(data.get("favourite")))
+        if item is not None and data.get("favourite"):
+            store.record_activity(video_id, "save",
+                                  item["genre"], item["channel"])
     except Exception:
         return jsonify({"success": False,
                         "error": "Encore is unavailable right now."}), 503
     if item is None:
         return jsonify({"success": False, "error": "No video with that id."}), 404
     return jsonify({"success": True, "item": item})
+
+
+# FP176: Watch Later toggle, play/save activity (stats), the
+# share add-flow, and the Friday New Music sync + push. All PIN-
+# gated mutations except the cron sync (cron token, like the
+# suggestions sync below).
+@app.route("/api/genretube/watch-later", methods=["POST"])
+def api_genretube_watch_later():
+    store, error = _genretube_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    video_id = str(data.get("video_id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        return jsonify({"success": False, "error": "A valid YouTube video id is required."}), 400
+    try:
+        item = store.set_watch_later(video_id, bool(data.get("watch_later")))
+        if item is not None and data.get("watch_later"):
+            store.record_activity(video_id, "watch_later",
+                                  item["genre"], item["channel"])
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Encore is unavailable right now."}), 503
+    if item is None:
+        return jsonify({"success": False, "error": "No video with that id."}), 404
+    return jsonify({"success": True, "item": item})
+
+
+@app.route("/api/genretube/activity", methods=["POST"])
+def api_genretube_activity():
+    store, error = _genretube_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    video_id = str(data.get("video_id") or "").strip()
+    action = str(data.get("action") or "").strip()
+    if action not in ("play", "save"):
+        return jsonify({"success": False, "error": "action must be play or save."}), 400
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        return jsonify({"success": False, "error": "A valid YouTube video id is required."}), 400
+    try:
+        item = store.get_item(video_id)
+        genre = item["genre"] if item else str(data.get("genre") or "")[:80]
+        channel = item["channel"] if item else str(data.get("channel") or "")[:200]
+        store.record_activity(video_id, action, genre, channel)
+        # Playing a Watch Later video clears it from the shelf.
+        if action == "play" and item and item.get("watch_later"):
+            store.set_watch_later(video_id, False)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Encore is unavailable right now."}), 503
+    return jsonify({"success": True})
+
+
+@app.route("/api/genretube/add-url", methods=["POST"])
+def api_genretube_add_url():
+    """Share add-flow: file a shared YouTube URL into a genre and
+    onto Watch Later. The Android app deep-links to
+    /media?add=<url> for the pick-a-genre dialog; this endpoint is
+    the same filing without the dialog (genre optional — guessed
+    from known shelf artists, else Live Gigs is NOT assumed: the
+    caller gets a 400 asking for a genre only when nothing matches
+    and no genre was sent... in practice the dialog always sends
+    one). Title/channel come from YouTube oEmbed, never invented;
+    if oEmbed cannot verify the video, nothing is filed.
+    """
+    store, error = _genretube_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    video_id = extract_youtube_id(data.get("url") or data.get("video_id"))
+    if not video_id:
+        return jsonify({"success": False,
+                        "error": "That doesn't look like a YouTube link."}), 400
+    genre = str(data.get("genre") or "").strip()
+    if genre and genre not in GENRETUBE_GENRES:
+        return jsonify({"success": False, "error": "Choose one of your genres."}), 400
+    try:
+        response = requests.get(
+            "https://www.youtube.com/oembed",
+            params={"url": f"https://www.youtube.com/watch?v={video_id}",
+                    "format": "json"}, timeout=8)
+        response.raise_for_status()
+        meta = response.json() or {}
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "YouTube couldn't verify that link — nothing filed."}), 502
+    title = str(meta.get("title") or "").strip()[:300]
+    channel = str(meta.get("author_name") or "").strip()[:200]
+    if not genre:
+        genre = guess_genre(title, channel, GENRETUBE_GENRES)
+    if not genre:
+        return jsonify({"success": False, "needs_genre": True,
+                        "video_id": video_id, "title": title,
+                        "channel": channel,
+                        "error": "Pick a genre for this one."}), 400
+    try:
+        watch_later = data.get("watch_later", True)
+        item = store.add_item(video_id, title, channel, genre,
+                              "video" if data.get("type") == "video" else "music",
+                              watch_later=bool(watch_later))
+        store.record_activity(video_id,
+                              "watch_later" if watch_later else "save",
+                              genre, channel)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Encore is unavailable right now."}), 503
+    return jsonify({"success": True, "item": item})
+
+
+@app.route("/api/cron/genretube-new-week", methods=["POST"])
+def api_cron_genretube_new_week():
+    """Friday Spotify refresh lands here: store the New Music
+    shelf, then buzz Richie's phone via the existing Kaivor push
+    (type "encore", quiet hours 21:30–05:00 respected, deduped
+    per playlist). If push is not enabled on his phone the shelf
+    still updates and the response says so honestly.
+    """
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized."}), 401
+    store, error = _genretube_store_or_503()
+    if error:
+        return error
+    try:
+        payload = validate_new_week(request.json or {})
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    try:
+        store.set_new_week(payload)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Encore is unavailable right now."}), 503
+    count = len(payload["tracks"])
+    result = record_and_dispatch(
+        "encore", "🎧 New this week in Encore",
+        "{} — {} new track{} from your saved artists.".format(
+            payload["playlist_title"], count, "" if count == 1 else "s")
+        if count else payload["playlist_title"] + " is on your Encore shelf.",
+        "/media",
+        dedupe_key="encore-new-week-{}".format(payload["playlist_url"]),
+    )
+    return jsonify({"success": True, "tracks": count,
+                    "push": {"recorded": bool(result.get("recorded")),
+                             "sent": result.get("sent", 0),
+                             "skipped": result.get("skipped", 0),
+                             "error": result.get("error")}})
 
 
 @app.route("/api/cron/genretube-sync", methods=["POST"])

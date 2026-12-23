@@ -10706,7 +10706,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     /* ---------- Push client ---------- */
     function pushPrefs() {
         return lsGet('kaivor-push-prefs', {
-            prefs: {price: true, lfc: true, parcel: true, brief: true, gig: true, deals: false},
+            prefs: {price: true, lfc: true, parcel: true, brief: true, gig: true, deals: false, encore: true},
             quiet_start: '21:30', quiet_end: '05:00'
         });
     }
@@ -10875,6 +10875,7 @@ document.addEventListener('DOMContentLoaded',()=>{
             switchRow('brief', '🌅 Morning brief', 'When today’s brief lands, about 06:00.', settings.prefs.brief) +
             switchRow('gig', '🎸 Gigs', 'A saved artist announces a gig near you.', settings.prefs.gig) +
             switchRow('deals', '🏷️ Deal matches', 'A deal matches one of your keywords. Off unless you turn it on.', settings.prefs.deals) +
+            switchRow('encore', '🎧 Encore new music', 'Friday New Music Friday lands on your Encore shelf.', settings.prefs.encore !== false) +
             '<div class="settings-label" style="margin-top:14px;">Quiet hours</div>' +
             '<div class="fp149-quiet"><label>From <input type="time" id="fp149-quiet-start" value="' +
             esc(settings.quiet_start) + '"></label>' +
