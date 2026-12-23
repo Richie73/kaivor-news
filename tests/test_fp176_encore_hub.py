@@ -187,6 +187,10 @@ def test_watch_later_wiring():
     # deep link: /media?add=<url> opens dialog, Watch Later ticked
     assert "get('add')" in TPL and "openAdd(add,true)" in TPL
     assert 'id="watchLater"' in TPL
+    # locked add-flow: inline PIN form carries next=/media?add=…
+    assert 'next_target = "/media?add="' in MAIN
+    reading = (ROOT / "reading_web.py").read_text()
+    assert '"/media?"' in reading  # _safe_login_next allows Encore
 
 
 # Invariants: glyphs, intents, PIN, SW

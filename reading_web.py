@@ -113,14 +113,15 @@ def _safe_login_next(value):
 
     Only the home page, optionally with a query string, is allowed
     — never an absolute or protocol-relative URL, so the login can
-    never be turned into an open redirect.
+    never be turned into an open redirect. FP176 also allows
+    /media (Encore share add-flow: /media?add=<url>) the same way.
     """
     target = str(value or "").strip()
     if not target or len(target) > 4096:
         return None
-    if target == "/":
+    if target in ("/", "/media"):
         return target
-    if not target.startswith("/?") or "\\" in target:
+    if not target.startswith(("/?", "/media?")) or "\\" in target:
         return None
     if any(ord(char) <= 32 or ord(char) == 127 for char in target):
         return None

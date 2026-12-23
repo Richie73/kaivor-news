@@ -5727,6 +5727,34 @@ def genretube_page():
     denied = check_mutation_access()
     if denied is not None:
         from flask import redirect
+        add = request.args.get("add") or ""
+        if add:
+            # FP176 add-flow while locked: inline PIN form (FP172
+            # pattern) so the shared link survives unlock and lands
+            # back on /media?add=… with the dialog open.
+            from html import escape as _escape
+            next_target = "/media?add=" + quote(add, safe="")
+            return (
+                "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\">"
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "<title>Encore — unlock</title></head>"
+                "<body style=\"margin:0;background:#000;color:#fff;"
+                "font-family:system-ui,sans-serif;padding:32px 20px\">"
+                "<h1 style=\"font-size:1.4rem\">▶ Encore</h1>"
+                "<p style=\"color:#a1a1aa\">Unlock with your Reading PIN to "
+                "file that video.</p>"
+                "<form method=\"post\" action=\"/reading/login\">"
+                f"<input type=\"hidden\" name=\"next\" value=\"{_escape(next_target, quote=True)}\">"
+                "<input type=\"password\" name=\"pin\" inputmode=\"numeric\" "
+                "autocomplete=\"current-password\" placeholder=\"PIN\" "
+                "style=\"width:100%;height:50px;border-radius:12px;"
+                "border:1px solid #2c2c34;background:#141418;color:#fff;"
+                "padding:0 14px;font-size:1rem;box-sizing:border-box\">"
+                "<button type=\"submit\" style=\"width:100%;height:50px;"
+                "margin-top:12px;border-radius:999px;border:none;"
+                "background:#fff;color:#000;font-weight:700;font-size:1rem\">"
+                "Unlock</button></form></body></html>"
+            )
         return redirect("/reading")
     return render_template("genretube.html")
 
