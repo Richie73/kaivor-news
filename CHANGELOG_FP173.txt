@@ -1,0 +1,16 @@
+FP173 GenreTube Media hub (23 Dec 2026, Richie: "Start now")
+- /media page (PIN-gated, locked -> /reading): For you / Feed /
+  Genres / Following, genre image tiles, Made by you, Your genres,
+  More to explore, Watch next, Add URL (oEmbed title/channel).
+- Server library: public.genretube_items + genretube_suggestions,
+  create-on-first-use, RLS on, no policies. Seeded with 33 YouTube
+  IDs verified via oEmbed 23 Dec 2026 (Gemini's invented IDs rejected).
+- Favourites/adds save server-side via PIN-gated /api/genretube.
+- Services: Spotify, Morphe YouTube, Morphe YT Music, TIDAL,
+  Audible, Pocket Casts, Amazon Music, Kindle + search everywhere.
+  Tiles open apps only; no Morphe/Kindle/Pocket Casts/Audible
+  history is read or faked.
+- Weekly suggestions refresh: POST /api/cron/genretube-sync
+  (cron token) fed by Muse cron reading Spotify + Hardcover.
+- Media card links to /media; TIDAL + Pocket Casts icons added.
+- Bottom-nav glyphs untouched. SW fp173-v1.

@@ -1,0 +1,171 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>genretube — Richie's</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif;padding-bottom:78px}
+header{display:flex;align-items:center;gap:8px;padding:14px 16px 6px}
+.logo{font-weight:700;font-size:1.05rem}.logo i{color:#7dd3fc;font-style:normal}
+header .sp{flex:1}.icon{width:38px;height:38px;border-radius:50%;background:#1c1c22;border:none;color:#fff;font-size:1rem}
+main{padding:6px 16px}
+h1{font-size:1.55rem;margin:8px 0 2px}.sub{color:#a1a1aa;font-size:.85rem;margin:0 0 18px}
+h2{font-size:1.08rem;margin:24px 0 2px}.sub2{color:#a1a1aa;font-size:.82rem;margin:0 0 10px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:linear-gradient(145deg,#27272a,#101014);position:relative;border-radius:18px;overflow:hidden;height:148px;width:100%;border:none;padding:0;text-align:left;color:#fff;cursor:pointer}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tile .shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,rgba(0,0,0,.88))}
+.tile .meta{position:absolute;left:12px;right:12px;bottom:10px}
+.tile .name{font-weight:700;font-size:1rem}.tile .count{color:#d4d4d8;font-size:.78rem}
+.tile .tick{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:.8rem;font-weight:900}
+.tile.new{background:#141418;border:1.5px dashed #3f3f46;display:flex;flex-direction:column;justify-content:flex-end;padding:12px}
+.tile.new .plus{width:34px;height:34px;border-radius:50%;background:#27272a;display:grid;place-items:center;font-size:1.2rem;margin-bottom:auto}
+.card{background:#101014;border-radius:16px;overflow:hidden;margin-bottom:14px}
+.card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.body{padding:12px}.title{font-weight:700;margin:0 0 4px;line-height:1.3}.chan{color:#a1a1aa;font-size:.85rem;margin:0}
+.pill{display:inline-block;margin-top:8px;font-size:.72rem;color:#d4d4d8;background:#1f1f26;padding:3px 9px;border-radius:999px}
+.actions{display:flex;gap:8px;padding:0 12px 12px}
+.actions a,.actions button{flex:1;height:42px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:700;display:grid;place-items:center;text-decoration:none;font-size:.9rem}
+.actions a{background:#fff;color:#000}
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(10,10,12,.97);border-top:1px solid #26262e;display:grid;grid-template-columns:repeat(4,1fr);padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:10}
+nav button{background:none;border:none;color:#a1a1aa;font-size:.72rem;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button span{font-size:1.15rem}nav button.on{color:#fff}
+dialog{background:#141418;color:#fff;border:1px solid #2c2c34;border-radius:18px;width:92vw;max-width:480px}
+dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radius:12px;border:1px solid #2c2c34;background:#000;color:#fff;padding:0 12px}
+.row{display:flex;gap:8px}.row button{flex:1;height:46px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:700}
+.row button.primary{background:#fff;color:#000}.row button:disabled{opacity:.4}
+.search{width:100%;height:46px;border-radius:999px;border:1px solid #26262e;background:#141418;color:#fff;padding:0 16px;margin:8px 0 4px}
+</style></head><body>
+<header><a href="/" style="color:#a1a1aa;text-decoration:none;font-size:1.2rem" aria-label="Back to Kaivor">‹</a><div class="logo"><i>▶</i> genretube</div><div class="sp"></div>
+<button class="icon" id="searchBtn" aria-label="Search">⌕</button>
+<button class="icon" id="addBtn" aria-label="Add">+</button></header>
+<main id="view"></main>
+<nav id="nav"></nav>
+<dialog id="dlg"><h3>Add YouTube link</h3>
+<input id="url" type="url" placeholder="Paste YouTube link">
+<div id="status" style="color:#a1a1aa;font-size:.85rem;min-height:1.2em"></div>
+<select id="genre"></select>
+<div class="row"><button id="cancel">Cancel</button><button id="save" class="primary" disabled>Save</button></div></dialog>
+<script>
+const SEED=[{"id": "VqoyKzgkqR4", "title": "Ghost - Square Hammer (Official Music Video)", "channel": "Ghost", "type": "music", "genre": "Theatrical Metal"}, {"id": "C_ijc7A5oAc", "title": "Ghost - Rats (Official Music Video)", "channel": "Ghost", "type": "music", "genre": "Theatrical Metal"}, {"id": "X4bgXH3sJ2Q", "title": "Iron Maiden - The Trooper (Official Video)", "channel": "Iron Maiden", "type": "music", "genre": "Theatrical Metal"}, {"id": "WxnN05vOuSM", "title": "Iron Maiden - The Number Of The Beast (Official Video)", "channel": "Iron Maiden", "type": "music", "genre": "Theatrical Metal"}, {"id": "W3q8Od5qJio", "title": "Rammstein - Du Hast (Official 4K Video)", "channel": "Rammstein Official", "type": "music", "genre": "Theatrical Metal"}, {"id": "StZcUAPRRac", "title": "Rammstein - Sonne (Official Video)", "channel": "Rammstein Official", "type": "music", "genre": "Theatrical Metal"}, {"id": "NeQM1c-XCDc", "title": "Rammstein - Deutschland (Official Video)", "channel": "Rammstein Official", "type": "music", "genre": "Goth & Darkwave"}, {"id": "7Gr63DiEUxw", "title": "Ghost - Dance Macabre (Official Music Video)", "channel": "Ghost", "type": "music", "genre": "Goth & Darkwave"}, {"id": "k5mX3NkA7jM", "title": "Ghost - Mary On A Cross (Official Audio)", "channel": "Ghost", "type": "music", "genre": "Goth & Darkwave"}, {"id": "bSpqLqC7U6g", "title": "Opeth - Windowpane (Audio)", "channel": "Opeth", "type": "music", "genre": "Goth & Darkwave"}, {"id": "z0NfI2NeDHI", "title": "Rammstein - Radio (Official Video)", "channel": "Rammstein Official", "type": "music", "genre": "Goth & Darkwave"}, {"id": "s_nc1IVoMxc", "title": "Ren - Hi Ren (Official Music Video)", "channel": "Ren", "type": "music", "genre": "Storyteller Folk"}, {"id": "35yALr_opeg", "title": "Ren X Chinchilla - Chalk Outlines (Live)", "channel": "Ren", "type": "music", "genre": "Storyteller Folk"}, {"id": "4kKR0swpEhg", "title": "Amigo the Devil - Hell and You", "channel": "Amigo the Devil", "type": "music", "genre": "Storyteller Folk"}, {"id": "uHDzYr3hcx0", "title": "Amigo the Devil - Murder At The Bingo Hall", "channel": "Amigo the Devil", "type": "music", "genre": "Storyteller Folk"}, {"id": "u0S8RNkL5Wg", "title": "Levellers - One Way (Official Music Video)", "channel": "Levellers", "type": "music", "genre": "Storyteller Folk"}, {"id": "CD-E-LDc384", "title": "Metallica: Enter Sandman (Official Music Video)", "channel": "Metallica", "type": "music", "genre": "Classic Rock"}, {"id": "tAGnKpE4NCI", "title": "Metallica: Nothing Else Matters (Official Music Video)", "channel": "Metallica", "type": "music", "genre": "Classic Rock"}, {"id": "gxEPV4kolz0", "title": "Billy Joel - Piano Man (Official HD Video)", "channel": "Billy Joel", "type": "music", "genre": "Classic Rock"}, {"id": "eFTLKWw542g", "title": "Billy Joel - We Didn't Start the Fire (Official HD Video)", "channel": "Billy Joel", "type": "music", "genre": "Classic Rock"}, {"id": "fC_q9KPczAg", "title": "Barenaked Ladies - One Week (Official Music Video)", "channel": "Barenaked Ladies", "type": "music", "genre": "Classic Rock"}, {"id": "86URGgqONvA", "title": "Iron Maiden - Run To The Hills (Official Video)", "channel": "Iron Maiden", "type": "music", "genre": "Classic Rock"}, {"id": "BAlDEcQMLio", "title": "Opeth - Ghost of Perdition (Live at Red Rocks)", "channel": "Opeth", "type": "video", "genre": "Live Gigs"}, {"id": "pHWv6wp06Qo", "title": "Iron Maiden Flight 666 - Movie Trailer", "channel": "Iron Maiden", "type": "video", "genre": "Music Documentaries"}, {"id": "LFX6IA_4hH8", "title": "Metallica: Some Kind of Monster (DVD Trailer)", "channel": "Metallica", "type": "video", "genre": "Music Documentaries"}, {"id": "bBkqtlkNc4k", "title": "An Evening With Bruce Dickinson - 2019 Tour", "channel": "Iron Maiden", "type": "video", "genre": "Music Documentaries"}, {"id": "pTn6Ewhb27k", "title": "Why No One Has Measured The Speed Of Light", "channel": "Veritasium", "type": "video", "genre": "Tech & Science"}, {"id": "DxL2HoqLbyA", "title": "The Most Misunderstood Concept in Physics", "channel": "Veritasium", "type": "video", "genre": "Tech & Science"}, {"id": "h6fcK_fRYaI", "title": "The Egg - A Short Story", "channel": "Kurzgesagt", "type": "video", "genre": "Tech & Science"}, {"id": "sNhhvQGsMEc", "title": "The Fermi Paradox \u2014 Where Are All The Aliens? (1/2)", "channel": "Kurzgesagt", "type": "video", "genre": "Tech & Science"}, {"id": "_uk_6vfqwTA", "title": "WW2 - OverSimplified (Part 1)", "channel": "OverSimplified", "type": "video", "genre": "History"}, {"id": "B965f8AcNbw", "title": "The Bronze Age Collapse - Mediterranean Apocalypse", "channel": "Fall of Civilizations", "type": "video", "genre": "History"}, {"id": "jB47xpnJzE0", "title": "Hastings 1066 - Normans vs. Anglo-Saxons", "channel": "Kings and Generals", "type": "video", "genre": "History"}];
+const MUSIC=["Theatrical Metal","Goth & Darkwave","Storyteller Folk","Classic Rock"];
+const VIDEO=["Live Gigs","Music Documentaries","Tech & Science","History"];
+const ALL=[...MUSIC,...VIDEO];
+let lib=SEED;let favs=new Set();let SUGGEST_LIVE=null;
+async function loadLib(){try{const r=await fetch('/api/genretube');const d=await r.json();if(d.success&&d.items&&d.items.length){lib=d.items;favs=new Set(d.items.filter(i=>i.favourite).map(i=>i.id));if(d.suggestions)SUGGEST_LIVE=d.suggestions;render()}}catch(e){}}
+let tab="Home",genre=null,query="";
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function save(){}
+function thumb(g){const i=lib.find(x=>x.genre===g);return i?`https://i.ytimg.com/vi/${i.id}/hqdefault.jpg`:''}
+function tile(g,tick=true){const n=lib.filter(x=>x.genre===g).length;
+ return `<button class="tile" data-genre="${g}"><img src="${thumb(g)}" alt="" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=this.src.replace('hqdefault','mqdefault')"><div class="shade"></div>
+ ${tick?'<div class="tick">✓</div>':''}<div class="meta"><div class="name">${g}</div><div class="count">${n} videos</div></div></button>`}
+function card(i){return `<article class="card">
+ <a href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener"><img loading="lazy" referrerpolicy="no-referrer" src="https://i.ytimg.com/vi/${i.id}/hqdefault.jpg" alt="" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${i.id}/mqdefault.jpg'"></a>
+ <div class="body"><p class="title">${esc(i.title)}</p><p class="chan">${esc(i.channel)}</p><span class="pill">${i.genre}</span></div>
+ <div class="actions"><a href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener">▶ Play</a>
+ <button data-fav="${i.id}">${favs.has(i.id)?'★ Saved':'＋ Save'}</button></div></article>`}
+
+const SERVICES=[
+ {name:"Spotify",sub:"Music & podcasts",color:"#1db954",icon:"♫",url:"https://open.spotify.com/",search:q=>"https://open.spotify.com/search/"+encodeURIComponent(q)},
+ {name:"Morphe YouTube",sub:"No adverts",color:"#ef4444",icon:"▶",url:"intent://www.youtube.com/#Intent;package=app.morphe.android.youtube;scheme=https;end",search:q=>"intent://www.youtube.com/results?search_query="+encodeURIComponent(q)+"#Intent;package=app.morphe.android.youtube;scheme=https;end"},
+ {name:"Morphe YT Music",sub:"No adverts",color:"#f43f5e",icon:"♪",url:"intent://music.youtube.com/#Intent;package=app.morphe.android.apps.youtube.music;scheme=https;end",search:q=>"intent://music.youtube.com/search?q="+encodeURIComponent(q)+"#Intent;package=app.morphe.android.apps.youtube.music;scheme=https;end"},
+ {name:"TIDAL",sub:"Hi-fi music",color:"#e5e7eb",icon:"◆",url:"intent://tidal.com/#Intent;package=com.aspiro.tidal;scheme=https;end",search:q=>"intent://tidal.com/search?q="+encodeURIComponent(q)+"#Intent;package=com.aspiro.tidal;scheme=https;end"},
+ {name:"Audible",sub:"Audiobooks",color:"#f59e0b",icon:"🎧",url:"intent://www.audible.co.uk/library#Intent;package=com.audible.application;scheme=https;end",search:q=>"intent://www.audible.co.uk/search?keywords="+encodeURIComponent(q)+"#Intent;package=com.audible.application;scheme=https;end"},
+ {name:"Pocket Casts",sub:"Podcasts",color:"#f43f5e",icon:"◎",url:"intent://pocketcasts.com/#Intent;package=au.com.shiftyjelly.pocketcasts;scheme=https;end",search:q=>"intent://pocketcasts.com/search?q="+encodeURIComponent(q)+"#Intent;package=au.com.shiftyjelly.pocketcasts;scheme=https;end"},
+ {name:"Amazon Music",sub:"Music",color:"#38bdf8",icon:"a",url:"intent://music.amazon.co.uk/#Intent;package=com.amazon.mp3;scheme=https;end",search:q=>"intent://music.amazon.co.uk/search/"+encodeURIComponent(q)+"#Intent;package=com.amazon.mp3;scheme=https;end"},
+ {name:"Kindle",sub:"Books",color:"#a78bfa",icon:"📖",url:"intent://read.amazon.co.uk/#Intent;package=com.amazon.kindle;scheme=https;end",search:q=>"intent://read.amazon.co.uk/#Intent;package=com.amazon.kindle;scheme=https;end"},
+];
+function servicesHTML(){
+ return `<h2>Your services</h2><p class="sub2">One tap into each app, signed in as you</p>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${SERVICES.map(s=>`<a href="${s.url}" style="background:#141418;border:1px solid #26262e;border-radius:16px;text-decoration:none;display:flex;align-items:center;gap:10px;padding:12px;color:#fff">
+ <div style="flex-shrink:0;width:38px;height:38px;border-radius:11px;background:${s.color};color:#000;display:grid;place-items:center;font-weight:900;font-size:1.05rem">${s.icon}</div>
+ <div style="min-width:0"><div style="font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.name}</div><div style="color:#a1a1aa;font-size:.75rem">${s.sub}</div></div></a>`).join('')}</div>
+ <h2>Search everywhere</h2><p class="sub2">Type once, pick where it opens</p>
+ <input class="search" id="uni" placeholder="Artist, album, book, podcast…">
+ <div id="uniBtns" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>`;
+}
+function bindUni(){
+ const inp=$('uni'); if(!inp) return;
+ const draw=()=>{const q=inp.value.trim();
+  $('uniBtns').innerHTML=q?SERVICES.map((s,i)=>`<a href="${s.search(q)}" style="background:#1f1f26;color:#fff;text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:700;font-size:.85rem">${s.name}</a>`).join(''):''};
+ inp.oninput=draw;
+}
+
+function bind(){ bindUni();
+ document.querySelectorAll('[data-genre]').forEach(b=>b.onclick=()=>{genre=b.dataset.genre;tab="Feed";render()});
+ document.querySelectorAll('[data-fav]').forEach(b=>b.onclick=async()=>{const on=!favs.has(b.dataset.fav);on?favs.add(b.dataset.fav):favs.delete(b.dataset.fav);render();try{await fetch('/api/genretube/favourite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:b.dataset.fav,favourite:on})})}catch(e){}});
+ const nt=$('newGenre');if(nt)nt.onclick=()=>openAdd();
+ const sh=$('shuffle');if(sh)sh.onclick=()=>{const l=lib;location.href='https://www.youtube.com/watch?v='+l[Math.floor(Math.random()*l.length)].id};
+}
+
+const SUGGEST=[
+ {kind:"Because you saved them on Spotify",items:[
+  ["Behemoth","Spotify","https://open.spotify.com/artist/1MK0sGeyTNkbefYGj673e9"],
+  ["Wolfheart","Spotify","https://open.spotify.com/artist/11EAP8MX0cfrW9lzkK424H"],
+  ["PAIN","Spotify","https://open.spotify.com/artist/0hGpZy6ws8FofByMkt0CV1"],
+  ["Eluveitie","Spotify","https://open.spotify.com/artist/5X0N2k3qMnI8kSrGJT3kfT"],
+  ["The Pretty Reckless","Spotify","https://open.spotify.com/artist/2R57sY41L9XvGPiIgHOaYq"],
+  ["Seb Lowe","Spotify","https://open.spotify.com/artist/3ebD7fhAtxAuVaIxi1T2BJ"]]},
+ {kind:"Pick up where you left off",items:[
+  ["New Music Friday – 18 Dec","Spotify playlist","https://open.spotify.com/playlist/1IcdIabdknVlZr4WI8Lc8Q"],
+  ["Liked Songs","Spotify","https://open.spotify.com/collection/tracks"],
+  ["Pines — Blake Crouch","Currently reading · Kindle","intent://read.amazon.co.uk/#Intent;package=com.amazon.kindle;scheme=https;end"],
+  ["Your podcasts","Pocket Casts","intent://pocketcasts.com/#Intent;package=au.com.shiftyjelly.pocketcasts;scheme=https;end"],
+  ["Your audiobooks","Audible","intent://www.audible.co.uk/library#Intent;package=com.audible.application;scheme=https;end"]]},
+];
+function homeHTML(){
+ const picks=[...lib].sort(()=>0.5-Math.random()).slice(0,6);
+ return `<h1>For you</h1><p class="sub">Based on what you actually listen to, watch and read</p>
+ ${(SUGGEST_LIVE||SUGGEST).map(sec=>`<h2>${sec.kind}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none">
+  ${sec.items.map(([t,sub,url])=>`<a href="${url}" style="flex-shrink:0;width:150px;background:#141418;border:1px solid #26262e;border-radius:16px;padding:14px;color:#fff;text-decoration:none">
+  <div style="font-weight:700;line-height:1.25;min-height:2.5em">${t}</div><div style="color:#a1a1aa;font-size:.78rem;margin-top:6px">${sub}</div></a>`).join('')}</div>`).join('')}
+ <h2>Watch next</h2><p class="sub2">From your genre shelves · opens in Morphe</p>
+ ${picks.map(card).join('')}
+ ${servicesHTML()}`;
+}
+
+function render(){
+ const v=$('view');
+ if(tab==="Home"&&!genre){ v.innerHTML=homeHTML(); }
+ else if(tab==="Genres"&&!genre){
+  v.innerHTML=`<h1>Genres</h1><p class="sub">Your shelves, no slop</p>
+  <h2>Made by you</h2><p class="sub2">Only you see these</p>
+  <div class="tiles"><button class="tile" data-genre="★ Favourites"><img src="${thumb('Theatrical Metal')}" alt="" referrerpolicy="no-referrer"><div class="shade"></div><div class="meta"><div class="name">★ Favourites</div><div class="count">${favs.size} saved</div></div></button>
+  <button class="tile new" id="newGenre"><div class="plus">+</div><div class="name" style="font-weight:700">New genre</div><div class="count" style="color:#a1a1aa;font-size:.78rem">Add a video, pick its genre</div></button></div>
+  <h2>Your genres</h2><p class="sub2">${MUSIC.length} music · they fill your Home</p>
+  <div class="tiles">${MUSIC.map(g=>tile(g)).join('')}</div>
+  <h2>More to explore</h2><p class="sub2">Video shelves</p>
+  <div class="tiles">${VIDEO.map(g=>tile(g,false)).join('')}</div>${servicesHTML()}`;
+ }else{
+  let list=lib;
+  let title=tab;
+  if(tab==="Home"){title="Home";list=[...lib].sort(()=>0.5-Math.random())}
+  if(tab==="Following"){title="Following";list=lib.filter(i=>favs.has(i.id))}
+  if(genre){title=genre;list=genre==="★ Favourites"?lib.filter(i=>favs.has(i.id)):lib.filter(i=>i.genre===genre)}
+  if(query)list=list.filter(i=>(i.title+i.channel+i.genre).toLowerCase().includes(query));
+  v.innerHTML=`<h1>${title}</h1><p class="sub">${list.length} videos</p>
+  ${query!==null&&tab==="Feed"&&!genre?'<input class="search" id="q" placeholder="Search artist, title, channel…" value="'+esc(query)+'">':''}
+  <div class="row" style="margin-bottom:14px"><button id="shuffle" class="primary">🔀 Shuffle play</button></div>
+  ${list.length?list.map(card).join(''):'<p style="color:#a1a1aa;text-align:center;padding:30px 0">Nothing here yet. Tap + to add a video.</p>'}`;
+  const q=$('q');if(q){q.oninput=e=>{query=e.target.value.toLowerCase();render();const nq=$('q');nq.focus();nq.setSelectionRange(nq.value.length,nq.value.length)}}
+ }
+ $('nav').innerHTML=[["Home","⌂"],["Feed","▦"],["Genres","⊞"],["Following","▶"]].map(([t,ic])=>
+  `<button class="${tab===t?'on':''}" data-tab="${t}"><span>${ic}</span>${t}</button>`).join('');
+ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;genre=null;if(tab!=="Feed")query="";render();window.scrollTo(0,0)});
+ bind();
+}
+let pending=null;
+function openAdd(){$('genre').innerHTML=ALL.map(g=>`<option>${g}</option>`).join('');$('url').value='';$('status').textContent='';$('save').disabled=true;pending=null;$('dlg').showModal()}
+$('addBtn').onclick=openAdd;
+$('searchBtn').onclick=()=>{tab="Feed";genre=null;render()};
+$('cancel').onclick=()=>$('dlg').close();
+$('url').oninput=async e=>{
+ const m=e.target.value.match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+ if(!m){$('status').textContent='Paste a valid YouTube link';$('save').disabled=true;return}
+ $('status').textContent='Fetching title…';
+ try{const r=await fetch('https://www.youtube.com/oembed?url='+encodeURIComponent('https://www.youtube.com/watch?v='+m[1])+'&format=json');
+ const d=await r.json();pending={id:m[1],title:d.title,channel:d.author_name,type:'music'};
+ $('status').textContent=d.title+' — '+d.author_name;$('save').disabled=false}
+ catch(err){$('status').textContent='Could not fetch that link';$('save').disabled=true}};
+$('save').onclick=async()=>{if(!pending)return;const item={...pending,genre:$('genre').value};lib.unshift(item);$('dlg').close();genre=item.genre;tab='Feed';render();try{await fetch('/api/genretube',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:item.id,title:item.title,channel:item.channel,genre:item.genre,type:item.type||'music'})});loadLib()}catch(e){}};
+render();loadLib();
+</script></body></html>

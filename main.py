@@ -80,6 +80,8 @@ from fp170_packs import (
     parse_ts as _health_parse_ts, selling_summary,
 )
 from fp170_store import fp170_store_or_none
+from genretube_store import genretube_store_or_none
+from genretube_seed import GENRES as GENRETUBE_GENRES
 from push_store import (
     push_store_or_none,
     record_and_dispatch,
@@ -169,6 +171,8 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_finance_refresh",
     "api_hub_hands_control",
     "api_selling_add",
+    "api_genretube_add",
+    "api_genretube_favourite",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -5679,6 +5683,121 @@ def api_selling_remove(item_id):
         return jsonify({"success": False,
                         "error": "No selling item with that id."}), 404
     return jsonify({"success": True})
+
+
+# FP173: GenreTube Media hub. PIN-gated page + API (mutations in
+# _GUARDED_MUTATION_ENDPOINTS, GET checks session like selling).
+# Storage: public.genretube_items / genretube_suggestions via
+# genretube_store (create-on-first-use, RLS on, no policies),
+# seeded with 33 oEmbed-verified videos. Service tiles only open
+# Richie's apps — no Morphe/Kindle/Pocket Casts/Audible history
+# is read or faked. Weekly suggestions refresh arrives via the
+# cron-token sync below (Muse reads Spotify/Hardcover).
+@app.route("/media")
+def genretube_page():
+    denied = check_mutation_access()
+    if denied is not None:
+        from flask import redirect
+        return redirect("/reading")
+    return render_template("genretube.html")
+
+
+def _genretube_store_or_503():
+    store = genretube_store_or_none()
+    if store is None:
+        return None, (jsonify({"success": False,
+                                "error": "GenreTube is not configured on this server."}), 503)
+    return store, None
+
+
+@app.route("/api/genretube", methods=["GET"])
+def api_genretube():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _genretube_store_or_503()
+    if error:
+        return error
+    try:
+        return jsonify({"success": True, "items": store.list_items(),
+                        "suggestions": store.suggestions(),
+                        "genres": GENRETUBE_GENRES})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "GenreTube is unavailable right now."}), 503
+
+
+@app.route("/api/genretube", methods=["POST"])
+def api_genretube_add():
+    store, error = _genretube_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    video_id = str(data.get("video_id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        return jsonify({"success": False, "error": "A valid YouTube video id is required."}), 400
+    genre = str(data.get("genre") or "").strip()
+    if genre not in GENRETUBE_GENRES:
+        return jsonify({"success": False, "error": "Choose one of your genres."}), 400
+    try:
+        item = store.add_item(video_id,
+                              str(data.get("title") or "").strip()[:300],
+                              str(data.get("channel") or "").strip()[:200],
+                              genre,
+                              "video" if data.get("type") == "video" else "music")
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "GenreTube is unavailable right now."}), 503
+    return jsonify({"success": True, "item": item})
+
+
+@app.route("/api/genretube/favourite", methods=["POST"])
+def api_genretube_favourite():
+    store, error = _genretube_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    video_id = str(data.get("video_id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        return jsonify({"success": False, "error": "A valid YouTube video id is required."}), 400
+    try:
+        item = store.set_favourite(video_id, bool(data.get("favourite")))
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "GenreTube is unavailable right now."}), 503
+    if item is None:
+        return jsonify({"success": False, "error": "No video with that id."}), 404
+    return jsonify({"success": True, "item": item})
+
+
+@app.route("/api/cron/genretube-sync", methods=["POST"])
+def api_cron_genretube_sync():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized."}), 401
+    store, error = _genretube_store_or_503()
+    if error:
+        return error
+    payload = (request.json or {}).get("suggestions")
+    if not isinstance(payload, list) or not payload:
+        return jsonify({"success": False, "error": "suggestions list required."}), 400
+    clean = []
+    for section in payload[:6]:
+        if not isinstance(section, dict):
+            continue
+        items = []
+        for entry in (section.get("items") or [])[:12]:
+            if isinstance(entry, (list, tuple)) and len(entry) == 3:
+                items.append([str(entry[0])[:160], str(entry[1])[:80], str(entry[2])[:600]])
+        if items:
+            clean.append({"kind": str(section.get("kind") or "For you")[:120], "items": items})
+    if not clean:
+        return jsonify({"success": False, "error": "No valid suggestion sections."}), 400
+    try:
+        store.set_suggestions(clean)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "GenreTube is unavailable right now."}), 503
+    return jsonify({"success": True, "sections": len(clean)})
 
 
 _startup()
