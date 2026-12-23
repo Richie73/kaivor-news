@@ -5727,7 +5727,7 @@ def _genretube_store_or_503():
     store = genretube_store_or_none()
     if store is None:
         return None, (jsonify({"success": False,
-                                "error": "GenreTube is not configured on this server."}), 503)
+                                "error": "Encore is not configured on this server."}), 503)
     return store, None
 
 
@@ -5745,7 +5745,7 @@ def api_genretube():
                         "genres": GENRETUBE_GENRES})
     except Exception:
         return jsonify({"success": False,
-                        "error": "GenreTube is unavailable right now."}), 503
+                        "error": "Encore is unavailable right now."}), 503
 
 
 @app.route("/api/genretube", methods=["POST"])
@@ -5768,7 +5768,7 @@ def api_genretube_add():
                               "video" if data.get("type") == "video" else "music")
     except Exception:
         return jsonify({"success": False,
-                        "error": "GenreTube is unavailable right now."}), 503
+                        "error": "Encore is unavailable right now."}), 503
     return jsonify({"success": True, "item": item})
 
 
@@ -5785,7 +5785,7 @@ def api_genretube_favourite():
         item = store.set_favourite(video_id, bool(data.get("favourite")))
     except Exception:
         return jsonify({"success": False,
-                        "error": "GenreTube is unavailable right now."}), 503
+                        "error": "Encore is unavailable right now."}), 503
     if item is None:
         return jsonify({"success": False, "error": "No video with that id."}), 404
     return jsonify({"success": True, "item": item})
@@ -5817,7 +5817,7 @@ def api_cron_genretube_sync():
         store.set_suggestions(clean)
     except Exception:
         return jsonify({"success": False,
-                        "error": "GenreTube is unavailable right now."}), 503
+                        "error": "Encore is unavailable right now."}), 503
     return jsonify({"success": True, "sections": len(clean)})
 
 

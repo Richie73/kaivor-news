@@ -1,0 +1,6 @@
+FP175 Encore rename (23 Dec 2026)
+- User-visible GenreTube branding renamed to Encore (Richie's choice):
+  Media/Hub buttons, /media title + logo, API error wording.
+- Internal names unchanged: /media route, /api/genretube paths,
+  genretube_* tables, cron names, template filename.
+- Intent schemes, bottom-nav glyphs, PIN gate untouched. SW fp175-v1.
