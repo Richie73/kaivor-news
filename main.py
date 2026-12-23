@@ -5693,6 +5693,27 @@ def api_selling_remove(item_id):
 # Richie's apps — no Morphe/Kindle/Pocket Casts/Audible history
 # is read or faked. Weekly suggestions refresh arrives via the
 # cron-token sync below (Muse reads Spotify/Hardcover).
+
+# FP173c: stored suggestion links predate the fallback fix; rewrite
+# known service intents on serve so none can fall back to Play Store.
+_GENRETUBE_LINK_FIXES = {
+    "intent://pocketcasts.com/#Intent;package=au.com.shiftyjelly.pocketcasts;scheme=https;end":
+        "intent://open#Intent;scheme=pktc;package=au.com.shiftyjelly.pocketcasts;S.browser_fallback_url=https%3A%2F%2Fpocketcasts.com%2F;end",
+    "intent://read.amazon.co.uk/#Intent;package=com.amazon.kindle;scheme=https;end":
+        "intent://#Intent;scheme=kindle;package=com.amazon.kindle;S.browser_fallback_url=https%3A%2F%2Fread.amazon.co.uk%2F;end",
+    "intent://www.audible.co.uk/library#Intent;package=com.audible.application;scheme=https;end":
+        "intent://#Intent;scheme=audible;package=com.audible.application;S.browser_fallback_url=https%3A%2F%2Fwww.audible.co.uk%2Flibrary;end",
+}
+
+def _genretube_fix_links(node):
+    if isinstance(node, str):
+        return _GENRETUBE_LINK_FIXES.get(node, node)
+    if isinstance(node, list):
+        return [_genretube_fix_links(x) for x in node]
+    if isinstance(node, dict):
+        return {k: _genretube_fix_links(v) for k, v in node.items()}
+    return node
+
 @app.route("/media")
 def genretube_page():
     denied = check_mutation_access()
@@ -5720,7 +5741,7 @@ def api_genretube():
         return error
     try:
         return jsonify({"success": True, "items": store.list_items(),
-                        "suggestions": store.suggestions(),
+                        "suggestions": _genretube_fix_links(store.suggestions()),
                         "genres": GENRETUBE_GENRES})
     except Exception:
         return jsonify({"success": False,

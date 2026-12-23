@@ -64,15 +64,24 @@ function card(i){return `<article class="card">
  <div class="actions"><a href="https://www.youtube.com/watch?v=${i.id}" target="_blank" rel="noopener">▶ Play</a>
  <button data-fav="${i.id}">${favs.has(i.id)?'★ Saved':'＋ Save'}</button></div></article>`}
 
+// FP173c: Chrome intent links MUST carry S.browser_fallback_url or an
+// unhandled intent falls back to the Play Store listing (Richie hit this
+// with Pocket Casts, 23 Dec). MAIN/LAUNCHER intents cannot work from a
+// web page (Chrome adds BROWSABLE; launcher activity lacks it, FP126.2),
+// so each link targets a BROWSABLE scheme/host the app actually claims:
+// Pocket Casts pktc:// (its manifest), Spotify/Audible/Kindle custom
+// schemes, https hosts for Morphe/TIDAL/Amazon Music. Fallback is always
+// the service's web page, never Play Store.
+const I=(target,scheme,pkg,fb)=>"intent://"+target+"#Intent;scheme="+scheme+";package="+pkg+";S.browser_fallback_url="+encodeURIComponent(fb)+";end";
 const SERVICES=[
- {name:"Spotify",sub:"Music & podcasts",color:"#1db954",icon:"♫",url:"https://open.spotify.com/",search:q=>"https://open.spotify.com/search/"+encodeURIComponent(q)},
- {name:"Morphe YouTube",sub:"No adverts",color:"#ef4444",icon:"▶",url:"intent://www.youtube.com/#Intent;package=app.morphe.android.youtube;scheme=https;end",search:q=>"intent://www.youtube.com/results?search_query="+encodeURIComponent(q)+"#Intent;package=app.morphe.android.youtube;scheme=https;end"},
- {name:"Morphe YT Music",sub:"No adverts",color:"#f43f5e",icon:"♪",url:"intent://music.youtube.com/#Intent;package=app.morphe.android.apps.youtube.music;scheme=https;end",search:q=>"intent://music.youtube.com/search?q="+encodeURIComponent(q)+"#Intent;package=app.morphe.android.apps.youtube.music;scheme=https;end"},
- {name:"TIDAL",sub:"Hi-fi music",color:"#e5e7eb",icon:"◆",url:"intent://tidal.com/#Intent;package=com.aspiro.tidal;scheme=https;end",search:q=>"intent://tidal.com/search?q="+encodeURIComponent(q)+"#Intent;package=com.aspiro.tidal;scheme=https;end"},
- {name:"Audible",sub:"Audiobooks",color:"#f59e0b",icon:"🎧",url:"intent://www.audible.co.uk/library#Intent;package=com.audible.application;scheme=https;end",search:q=>"intent://www.audible.co.uk/search?keywords="+encodeURIComponent(q)+"#Intent;package=com.audible.application;scheme=https;end"},
- {name:"Pocket Casts",sub:"Podcasts",color:"#f43f5e",icon:"◎",url:"intent://pocketcasts.com/#Intent;package=au.com.shiftyjelly.pocketcasts;scheme=https;end",search:q=>"intent://pocketcasts.com/search?q="+encodeURIComponent(q)+"#Intent;package=au.com.shiftyjelly.pocketcasts;scheme=https;end"},
- {name:"Amazon Music",sub:"Music",color:"#38bdf8",icon:"a",url:"intent://music.amazon.co.uk/#Intent;package=com.amazon.mp3;scheme=https;end",search:q=>"intent://music.amazon.co.uk/search/"+encodeURIComponent(q)+"#Intent;package=com.amazon.mp3;scheme=https;end"},
- {name:"Kindle",sub:"Books",color:"#a78bfa",icon:"📖",url:"intent://read.amazon.co.uk/#Intent;package=com.amazon.kindle;scheme=https;end",search:q=>"intent://read.amazon.co.uk/#Intent;package=com.amazon.kindle;scheme=https;end"},
+ {name:"Spotify",sub:"Music & podcasts",color:"#1db954",icon:"♫",url:I("","spotify","com.spotify.music","https://open.spotify.com/"),search:q=>I("search/"+encodeURIComponent(q),"spotify","com.spotify.music","https://open.spotify.com/search/"+encodeURIComponent(q))},
+ {name:"Morphe YouTube",sub:"No adverts",color:"#ef4444",icon:"▶",url:I("www.youtube.com/","https","app.morphe.android.youtube","https://www.youtube.com/"),search:q=>I("www.youtube.com/results?search_query="+encodeURIComponent(q),"https","app.morphe.android.youtube","https://www.youtube.com/results?search_query="+encodeURIComponent(q))},
+ {name:"Morphe YT Music",sub:"No adverts",color:"#f43f5e",icon:"♪",url:I("music.youtube.com/","https","app.morphe.android.apps.youtube.music","https://music.youtube.com/"),search:q=>I("music.youtube.com/search?q="+encodeURIComponent(q),"https","app.morphe.android.apps.youtube.music","https://music.youtube.com/search?q="+encodeURIComponent(q))},
+ {name:"TIDAL",sub:"Hi-fi music",color:"#e5e7eb",icon:"◆",url:I("tidal.com/","https","com.aspiro.tidal","https://tidal.com/"),search:q=>I("tidal.com/search?q="+encodeURIComponent(q),"https","com.aspiro.tidal","https://tidal.com/search?q="+encodeURIComponent(q))},
+ {name:"Audible",sub:"Audiobooks",color:"#f59e0b",icon:"🎧",url:I("","audible","com.audible.application","https://www.audible.co.uk/library"),search:q=>I("www.audible.co.uk/search?keywords="+encodeURIComponent(q),"https","com.audible.application","https://www.audible.co.uk/search?keywords="+encodeURIComponent(q))},
+ {name:"Pocket Casts",sub:"Podcasts",color:"#f43f5e",icon:"◎",url:I("open","pktc","au.com.shiftyjelly.pocketcasts","https://pocketcasts.com/"),search:q=>I("open","pktc","au.com.shiftyjelly.pocketcasts","https://pocketcasts.com/search?q="+encodeURIComponent(q))},
+ {name:"Amazon Music",sub:"Music",color:"#38bdf8",icon:"a",url:I("music.amazon.co.uk/","https","com.amazon.mp3","https://music.amazon.co.uk/"),search:q=>I("music.amazon.co.uk/search/"+encodeURIComponent(q),"https","com.amazon.mp3","https://music.amazon.co.uk/search/"+encodeURIComponent(q))},
+ {name:"Kindle",sub:"Books",color:"#a78bfa",icon:"📖",url:I("","kindle","com.amazon.kindle","https://read.amazon.co.uk/"),search:q=>I("","kindle","com.amazon.kindle","https://read.amazon.co.uk/")},
 ];
 function servicesHTML(){
  return `<h2>Your services</h2><p class="sub2">One tap into each app, signed in as you</p>
@@ -108,9 +117,9 @@ const SUGGEST=[
  {kind:"Pick up where you left off",items:[
   ["New Music Friday – 18 Dec","Spotify playlist","https://open.spotify.com/playlist/1IcdIabdknVlZr4WI8Lc8Q"],
   ["Liked Songs","Spotify","https://open.spotify.com/collection/tracks"],
-  ["Pines — Blake Crouch","Currently reading · Kindle","intent://read.amazon.co.uk/#Intent;package=com.amazon.kindle;scheme=https;end"],
-  ["Your podcasts","Pocket Casts","intent://pocketcasts.com/#Intent;package=au.com.shiftyjelly.pocketcasts;scheme=https;end"],
-  ["Your audiobooks","Audible","intent://www.audible.co.uk/library#Intent;package=com.audible.application;scheme=https;end"]]},
+  ["Pines — Blake Crouch","Currently reading · Kindle",I("","kindle","com.amazon.kindle","https://read.amazon.co.uk/")],
+  ["Your podcasts","Pocket Casts",I("open","pktc","au.com.shiftyjelly.pocketcasts","https://pocketcasts.com/")],
+  ["Your audiobooks","Audible",I("","audible","com.audible.application","https://www.audible.co.uk/library")]]},
 ];
 function homeHTML(){
  const picks=[...lib].sort(()=>0.5-Math.random()).slice(0,6);
