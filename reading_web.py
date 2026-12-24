@@ -115,13 +115,14 @@ def _safe_login_next(value):
     — never an absolute or protocol-relative URL, so the login can
     never be turned into an open redirect. FP176 also allows
     /media (Encore share add-flow: /media?add=<url>) the same way.
+    FP179 also allows /investing (standalone Investing app unlock).
     """
     target = str(value or "").strip()
     if not target or len(target) > 4096:
         return None
-    if target in ("/", "/media"):
+    if target in ("/", "/media", "/investing"):
         return target
-    if not target.startswith(("/?", "/media?")) or "\\" in target:
+    if not target.startswith(("/?", "/media?", "/investing?")) or "\\" in target:
         return None
     if any(ord(char) <= 32 or ord(char) == 127 for char in target):
         return None

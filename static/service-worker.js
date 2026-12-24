@@ -12,7 +12,8 @@
  * - Everything else under /api/ (PIN-gated/personal: sleep, RAMS,
  *   receipts, memories, alerts, shopping, parcels, prompts, gigs,
  *   Todoist, saved, relevance profile, daily brief, widget feed,
- *   tools, quotes, deal keywords, system health, selling tracker):
+ *   tools, quotes, deal keywords, system health, selling tracker,
+ *   investing watchlist/scorecards/holdings):
  *   network only, never stored.
  * - FP163 offline reading is the one deliberate exception, and it
  *   is NOT this worker: articles Richie explicitly taps "Save
@@ -25,7 +26,7 @@
  * cookie and show it; if that fails (locked session), a generic
  * "open Kaivor" notification is shown instead.
  */
-const VERSION = 'fp178-v1';
+const VERSION = 'fp179-v1';
 const SHELL_CACHE = 'kaivor-shell-' + VERSION;
 const PAGE_CACHE = 'kaivor-pages-' + VERSION;
 const API_CACHE = 'kaivor-api-' + VERSION;
@@ -82,7 +83,8 @@ self.addEventListener('fetch', event => {
     // FP172: shared clean links (/share, /read, /?read=…) are
     // Richie's browsing — never store them in the page cache.
     const isSharedLink = url.pathname === '/share' ||
-      url.pathname === '/read' || url.searchParams.has('read');
+      url.pathname === '/read' || url.searchParams.has('read') ||
+      url.pathname === '/investing'; // FP179: personal section
     event.respondWith(
       fetch(request).then(response => {
         if (response.ok && !isSharedLink) {

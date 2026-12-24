@@ -1,0 +1,339 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Investing — Richie's</title>
+<style>
+:root{--bg:#f4f6f3;--card:#ffffff;--card2:#eef2ec;--text:#17211a;--muted:#5b6a5f;--line:#d8e0d7;--accent:#1d6b45;--accent-text:#ffffff;--warn-bg:#fff4e0;--warn-text:#6b4a00;--bad:#b3261e;--good:#1d6b45}
+@media (prefers-color-scheme:dark){:root{--bg:#0c100d;--card:#151a16;--card2:#1c231d;--text:#eef4ee;--muted:#a7b5a9;--line:#2a332b;--accent:#7fd6a8;--accent-text:#0c100d;--warn-bg:#2a2110;--warn-text:#ffd88a;--bad:#ff9a92;--good:#7fd6a8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;padding-bottom:40px}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px 8px;position:sticky;top:0;background:var(--bg);z-index:9}
+header a{color:var(--muted);text-decoration:none;font-size:1.3rem;line-height:1}
+.logo{font-weight:800;font-size:1.1rem}.logo span{color:var(--accent)}
+.ver{margin-left:auto;color:var(--muted);font-size:.72rem}
+main{padding:4px 16px;max-width:720px;margin:0 auto}
+h1{font-size:1.45rem;margin:8px 0 2px}
+.sub{color:var(--muted);font-size:.88rem;margin:0 0 14px;line-height:1.45}
+.risk{background:var(--warn-bg);color:var(--warn-text);border-radius:14px;padding:12px 14px;font-size:.86rem;line-height:1.45;margin:0 0 16px}
+.tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 12px}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex-shrink:0;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:10px 16px;font-weight:700;font-size:.9rem;cursor:pointer;min-height:44px}
+.tab.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.card h2{margin:0 0 4px;font-size:1.05rem}
+.meta{color:var(--muted);font-size:.84rem;line-height:1.45}
+.pill{display:inline-block;background:var(--card2);color:var(--text);border-radius:999px;padding:3px 10px;font-size:.74rem;font-weight:700;margin:6px 6px 0 0}
+.progress{height:8px;background:var(--card2);border-radius:999px;overflow:hidden;margin:12px 0 6px}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{font:inherit}
+.btn{flex:1;min-height:46px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-weight:700;cursor:pointer;padding:10px 14px}
+.btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.btn.danger{color:var(--bad)}
+.btn.small{flex:0 1 auto;min-height:42px}
+.addbtn{width:100%;min-height:50px;border-radius:16px;border:1.5px dashed var(--line);background:transparent;color:var(--text);font-weight:800;cursor:pointer;margin-bottom:14px}
+label{display:block;font-size:.84rem;font-weight:700;margin:14px 0 6px}
+input,select,textarea{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:10px 12px;font:inherit}
+textarea{min-height:84px;resize:vertical}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:20px;width:94vw;max-width:520px;padding:20px;max-height:92vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h3{margin:0 0 4px}
+.check{border-top:1px solid var(--line);padding:16px 0}
+.check:first-of-type{border-top:none}
+.check h3{margin:0 0 2px;font-size:1rem}
+.ratings{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.rate{border:1px solid var(--line);background:var(--card2);color:var(--muted);border-radius:999px;padding:9px 13px;font-weight:700;font-size:.84rem;cursor:pointer;min-height:42px}
+.rate.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{background:var(--card2);border-radius:14px;padding:14px}
+.stat b{display:block;font-size:1.25rem;margin-bottom:2px}
+.stat span{color:var(--muted);font-size:.78rem}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.tablewrap{overflow-x:auto}
+.alloc{height:10px;background:var(--card2);border-radius:999px;overflow:hidden;margin:10px 0 4px}
+.alloc i{display:block;height:100%;background:var(--accent)}
+.pos{color:var(--good);font-weight:800}.neg{color:var(--bad);font-weight:800}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;background:var(--text);color:var(--bg);font-weight:700;font-size:.88rem;padding:11px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:30;max-width:92vw;text-align:center}
+#toast.show{opacity:1}
+.empty{text-align:center;padding:28px 16px;color:var(--muted);line-height:1.5}
+.archived{opacity:.55}
+footer{color:var(--muted);font-size:.78rem;line-height:1.5;padding:18px 4px}
+@media (max-width:420px){.grid{grid-template-columns:1fr 1fr}h1{font-size:1.32rem}}
+</style></head><body>
+<header><a href="/" aria-label="Back to Kaivor">‹</a>
+<div class="logo"><span>◆</span> Investing</div>
+<div class="ver">FP179 · v1.0</div></header>
+<main>
+<h1>Research, not tips</h1>
+<p class="sub">Your watchlist, seven-check scorecards, £25-a-week simulator and manual portfolio tracker. Decisions stay yours.</p>
+<p class="risk"><strong>Risk notice:</strong> investment values can fall as well as rise, and you could get back less than you put in. Nothing here is personal investment advice or a recommendation to buy, sell or hold anything.</p>
+<div class="tabs" role="tablist">
+<button class="tab on" data-tab="watchlist">Watchlist</button>
+<button class="tab" data-tab="simulator">Simulator</button>
+<button class="tab" data-tab="portfolio">Portfolio</button>
+</div>
+<section id="view"></section>
+<footer>Research candidates only. No live prices, no Trading 212 login and no trading in this tool — holdings and values are what you type in. Scorecard ratings record your research; they never add up to a recommendation.</footer>
+</main>
+<div id="toast" role="status"></div>
+
+<dialog id="companyDlg"><h3 id="companyDlgTitle">Add candidate</h3>
+<p class="meta">A name for research. Adding it here is not a recommendation.</p>
+<input type="hidden" id="cId">
+<label for="cName">Company</label><input id="cName" maxlength="120" autocomplete="off">
+<label for="cTicker">Ticker</label><input id="cTicker" maxlength="20" autocomplete="off">
+<label for="cStage">Stage</label>
+<select id="cStage"><option value="idea">Idea</option><option value="researching">Researching</option><option value="watching">Watching</option><option value="parked">Parked</option></select>
+<label for="cSource">Where you found it</label><input id="cSource" maxlength="120">
+<label for="cNext">Next question</label><textarea id="cNext" maxlength="500"></textarea>
+<label for="cNotes">Notes</label><textarea id="cNotes" maxlength="2000"></textarea>
+<div class="row"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cSave">Save</button></div>
+</dialog>
+
+<dialog id="holdingDlg"><h3 id="holdingDlgTitle">Add holding</h3>
+<p class="meta">Type in your own figures. Nothing is fetched from Trading 212.</p>
+<input type="hidden" id="hId">
+<label for="hName">Company</label><input id="hName" maxlength="120" autocomplete="off">
+<label for="hTicker">Ticker</label><input id="hTicker" maxlength="20" autocomplete="off">
+<label for="hPaid">Paid in (£)</label><input id="hPaid" type="number" min="0" step="0.01" inputmode="decimal">
+<label for="hCurrent">Current value (£, as you last saw it)</label><input id="hCurrent" type="number" min="0" step="0.01" inputmode="decimal">
+<label for="hWeekly">Weekly amount (£)</label><input id="hWeekly" type="number" min="0" step="0.01" inputmode="decimal">
+<label for="hNotes">Notes</label><textarea id="hNotes" maxlength="2000"></textarea>
+<div class="row"><button class="btn" id="hCancel">Cancel</button><button class="btn primary" id="hSave">Save</button></div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=v=>'£'+Number(v||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money0=v=>'£'+Math.round(Number(v||0)).toLocaleString('en-GB');
+let STATE=null, TAB='watchlist', OPEN_ID=null, SHOW_ARCHIVED=false;
+const CHECK_ORDER=['sells','growth','cash','debt','priced_in','kill_risk','sell_reason'];
+const CHECK_HINTS={
+ sells:'Two sentences. If you cannot explain it, you do not understand it yet.',
+ growth:'Revenue and profit over several years, not one good quarter.',
+ cash:'Profit on paper and cash in the bank are different animals.',
+ debt:'Debt is what turns a bad year into a dead company.',
+ priced_in:'A great company can still disappoint if perfection is already expected.',
+ kill_risk:'Competition, regulation, one big customer, fashion moving on.',
+ sell_reason:'Decide now, while calm — not mid-panic.'};
+const RATING_LABELS=[['strong','Looks strong'],['mixed','Mixed'],['concern','Concern'],['','Not checked']];
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2400)}
+async function api(path,method,body){
+ const r=await fetch(path,{method:method||'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok||d.success===false)throw new Error(d.error||('Request failed ('+r.status+')'));
+ return d;
+}
+async function load(){
+ try{STATE=await api('/api/investing');render()}
+ catch(e){$('view').innerHTML='<div class="card empty">Investing is unavailable right now.<br>'+esc(e.message)+'</div>'}
+}
+function setTab(tab){TAB=tab;OPEN_ID=null;
+ document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));render()}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+function render(){
+ if(!STATE)return;
+ if(OPEN_ID!==null)return renderScorecard();
+ if(TAB==='simulator')return renderSimulator();
+ if(TAB==='portfolio')return renderPortfolio();
+ return renderWatchlist();
+}
+function stageLabel(s){return {idea:'Idea',researching:'Researching',watching:'Watching',parked:'Parked'}[s]||s}
+function renderWatchlist(){
+ const all=STATE.companies||[];
+ const shown=all.filter(c=>SHOW_ARCHIVED?c.archived:!c.archived);
+ const archivedCount=all.filter(c=>c.archived).length;
+ let h='<button class="addbtn" id="addCompany">＋ Add a candidate to research</button>';
+ if(!shown.length)h+='<div class="card empty">'+(SHOW_ARCHIVED?'Nothing archived.':'No candidates yet. Add a company you want to research — that is a starting point, not a recommendation.')+'</div>';
+ h+=shown.map(c=>'<article class="card'+(c.archived?' archived':'')+'">'
+  +'<h2>'+esc(c.name)+(c.ticker?' <span class="meta">'+esc(c.ticker)+'</span>':'')+'</h2>'
+  +(c.source?'<span class="pill">'+esc(c.source)+'</span>':'')
+  +'<span class="pill">'+esc(stageLabel(c.stage))+'</span>'
+  +(c.notes?'<p class="meta" style="margin-top:10px">'+esc(c.notes)+'</p>':'')
+  +(c.next_question?'<p class="meta"><strong>Next:</strong> '+esc(c.next_question)+'</p>':'')
+  +'<div class="progress"><i style="width:'+Math.round(c.checks_done/c.checks_total*100)+'%"></i></div>'
+  +'<div class="meta">Scorecard '+c.checks_done+' of '+c.checks_total+' checks rated</div>'
+  +'<div class="row"><button class="btn primary" data-open="'+c.id+'">Open scorecard</button>'
+  +'<button class="btn small" data-edit="'+c.id+'">Edit</button>'
+  +'<button class="btn small" data-archive="'+c.id+'">'+(c.archived?'Restore':'Archive')+'</button>'
+  +'<button class="btn small danger" data-delete="'+c.id+'">Delete</button></div></article>').join('');
+ if(archivedCount||SHOW_ARCHIVED)h+='<div class="row"><button class="btn" id="toggleArchived">'+(SHOW_ARCHIVED?'Show active candidates':'Show archived ('+archivedCount+')')+'</button></div>';
+ $('view').innerHTML=h;
+ $('addCompany').onclick=()=>openCompanyDlg(null);
+ const t=$('toggleArchived');if(t)t.onclick=()=>{SHOW_ARCHIVED=!SHOW_ARCHIVED;render()};
+ document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{OPEN_ID=Number(b.dataset.open);render();window.scrollTo(0,0)});
+ document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openCompanyDlg(findCompany(b.dataset.edit)));
+ document.querySelectorAll('[data-archive]').forEach(b=>b.onclick=async()=>{
+  const c=findCompany(b.dataset.archive);
+  try{await api('/api/investing/companies/'+c.id,'PUT',{archived:!c.archived});toast(c.archived?'Restored.':'Archived.');await load()}catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{
+  const c=findCompany(b.dataset.delete);
+  if(!confirm('Delete '+c.name+' and its scorecard?'))return;
+  try{await api('/api/investing/companies/'+c.id,'DELETE');toast('Deleted.');await load()}catch(e){toast(e.message)}});
+}
+function findCompany(id){return (STATE.companies||[]).find(c=>c.id===Number(id))}
+function openCompanyDlg(c){
+ $('companyDlgTitle').textContent=c?'Edit candidate':'Add candidate';
+ $('cId').value=c?c.id:'';$('cName').value=c?c.name:'';$('cTicker').value=c?c.ticker:'';
+ $('cStage').value=c?c.stage:'idea';$('cSource').value=c?c.source:'';
+ $('cNext').value=c?c.next_question:'';$('cNotes').value=c?c.notes:'';
+ $('companyDlg').showModal();
+}
+$('cCancel').onclick=()=>$('companyDlg').close();
+$('cSave').onclick=async()=>{
+ const body={name:$('cName').value,ticker:$('cTicker').value,stage:$('cStage').value,
+  source:$('cSource').value,next_question:$('cNext').value,notes:$('cNotes').value};
+ if(!body.name.trim()){toast('Name the company.');return}
+ try{
+  if($('cId').value)await api('/api/investing/companies/'+$('cId').value,'PUT',body);
+  else await api('/api/investing/companies','POST',body);
+  $('companyDlg').close();toast('Saved.');await load();
+ }catch(e){toast(e.message)}
+};
+function renderScorecard(){
+ const c=findCompany(OPEN_ID);
+ if(!c){OPEN_ID=null;return renderWatchlist()}
+ const labels=STATE.check_labels||{};
+ let h='<div class="row" style="margin:0 0 12px"><button class="btn small" id="backBtn">‹ Watchlist</button></div>'
+  +'<article class="card"><h2>'+esc(c.name)+(c.ticker?' <span class="meta">'+esc(c.ticker)+'</span>':'')+'</h2>'
+  +(c.source?'<span class="pill">'+esc(c.source)+'</span>':'')+'<span class="pill">'+esc(stageLabel(c.stage))+'</span>'
+  +(c.notes?'<p class="meta" style="margin-top:10px">'+esc(c.notes)+'</p>':'')
+  +(c.next_question?'<p class="meta"><strong>Next:</strong> '+esc(c.next_question)+'</p>':'')
+  +'<div class="progress"><i style="width:'+Math.round(c.checks_done/c.checks_total*100)+'%"></i></div>'
+  +'<div class="meta">'+c.checks_done+' of '+c.checks_total+' checks rated. Ratings record your research only — they never add up to a recommendation.</div></article>'
+  +'<article class="card">';
+ h+=CHECK_ORDER.map((key,i)=>{
+  const check=(c.checks||{})[key]||{rating:'',notes:''};
+  return '<div class="check"><h3>'+(i+1)+'. '+esc(labels[key]||key)+'</h3>'
+   +'<p class="meta">'+esc(CHECK_HINTS[key]||'')+'</p>'
+   +'<div class="ratings">'+RATING_LABELS.map(([v,l])=>'<button class="rate'+(check.rating===v?' on':'')+'" data-rate="'+key+'" data-value="'+v+'">'+l+'</button>').join('')+'</div>'
+   +'<textarea id="notes-'+key+'" maxlength="4000" placeholder="What did you find? Sources, numbers, doubts…">'+esc(check.notes)+'</textarea>'
+   +'<div class="row"><button class="btn primary" data-save-check="'+key+'">Save check</button></div></div>';
+ }).join('');
+ h+='</article>';
+ $('view').innerHTML=h;
+ $('backBtn').onclick=()=>{OPEN_ID=null;render()};
+ document.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-rate="'+b.dataset.rate+'"]').forEach(x=>x.classList.toggle('on',x===b));
+  b.dataset.selected='1';
+ });
+ document.querySelectorAll('[data-save-check]').forEach(b=>b.onclick=async()=>{
+  const key=b.dataset.saveCheck;
+  const on=document.querySelector('[data-rate="'+key+'"].on');
+  try{
+   await api('/api/investing/companies/'+c.id+'/checks/'+key,'PUT',
+    {rating:on?on.dataset.value:'',notes:$('notes-'+key).value});
+   toast('Saved.');await load();
+  }catch(e){toast(e.message)}
+ });
+}
+function simulate(weekly,years,pct){
+ const weeks=years*52,paid=weekly*weeks,rate=pct/100;
+ if(rate===0)return{paid_in:paid,value:paid};
+ const wr=Math.pow(1+rate,1/52)-1;
+ return{paid_in:paid,value:weekly*((Math.pow(1+wr,weeks)-1)/wr)};
+}
+function renderSimulator(){
+ const s=STATE.settings||{weekly:25,years:20,holdings_count:5,custom_return_pct:6};
+ let h='<article class="card"><h2>Weekly investing simulator</h2>'
+  +'<p class="meta">Illustrations only, before fees and inflation. Real returns do not arrive smoothly, and values can fall — the negative rows are there on purpose.</p>'
+  +'<div class="grid">'
+  +'<div><label for="sWeekly">Weekly amount (£)</label><input id="sWeekly" type="number" min="1" step="1" inputmode="decimal" value="'+esc(s.weekly)+'"></div>'
+  +'<div><label for="sYears">Horizon (years)</label><input id="sYears" type="number" min="1" max="50" step="1" inputmode="numeric" value="'+esc(s.years)+'"></div>'
+  +'<div><label for="sHoldings">Split across holdings</label><input id="sHoldings" type="number" min="1" max="50" step="1" inputmode="numeric" value="'+esc(s.holdings_count)+'"></div>'
+  +'<div><label for="sCustom">Your scenario (% a year)</label><input id="sCustom" type="number" min="-50" max="50" step="0.5" inputmode="decimal" value="'+esc(s.custom_return_pct)+'"></div>'
+  +'</div><div id="simOut"></div>'
+  +'<div class="row"><button class="btn primary" id="sSave">Save these settings</button></div></article>';
+ $('view').innerHTML=h;
+ const draw=()=>{
+  const weekly=Math.max(0,Number($('sWeekly').value)||0);
+  const years=Math.max(1,Math.min(50,Number($('sYears').value)||20));
+  const holdings=Math.max(1,Number($('sHoldings').value)||1);
+  const custom=Number($('sCustom').value)||0;
+  const scenarios=[-5,0,3,5,8];
+  if(!scenarios.includes(custom))scenarios.push(custom);
+  scenarios.sort((a,b)=>a-b);
+  const horizon=simulate(weekly,years,custom);
+  let out='<div class="grid" style="margin-top:16px">'
+   +'<div class="stat"><b>'+money0(weekly*52)+'</b><span>paid in per year</span></div>'
+   +'<div class="stat"><b>'+money(weekly/holdings)+'</b><span>per holding, per week</span></div>'
+   +'<div class="stat"><b>'+money0(horizon.paid_in)+'</b><span>paid in over '+years+' years</span></div>'
+   +'<div class="stat"><b>'+money0(horizon.value)+'</b><span>illustrated value at '+custom+'% a year</span></div></div>'
+   +'<div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Return a year</th><th>5 years</th><th>10 years</th><th>20 years</th></tr></thead><tbody>'
+   +'<tr><td>Paid in</td>'+[5,10,20].map(y=>'<td>'+money0(weekly*52*y)+'</td>').join('')+'</tr>'
+   +scenarios.map(p=>'<tr><td>'+(p>0?'+':'')+p+'%</td>'+[5,10,20].map(y=>'<td>'+money0(simulate(weekly,y,p).value)+'</td>').join('')+'</tr>').join('')
+   +'</tbody></table></div>'
+   +'<p class="meta" style="margin-top:10px">Steady-return maths for illustration, not a forecast. Fees, tax rules and inflation would change the real outcome.</p>';
+  $('simOut').innerHTML=out;
+ };
+ ['sWeekly','sYears','sHoldings','sCustom'].forEach(id=>$(id).addEventListener('input',draw));
+ draw();
+ $('sSave').onclick=async()=>{
+  try{
+   const d=await api('/api/investing/settings','PUT',{
+    weekly:Number($('sWeekly').value),years:Number($('sYears').value),
+    holdings_count:Number($('sHoldings').value),
+    custom_return_pct:Number($('sCustom').value)});
+   STATE.settings=d.settings;toast('Settings saved.');
+  }catch(e){toast(e.message)}
+ };
+}
+function renderPortfolio(){
+ const holdings=STATE.holdings||[],sum=STATE.summary||{};
+ let h='<button class="addbtn" id="addHolding">＋ Add a holding you own</button>';
+ if(!holdings.length){
+  h+='<div class="card empty">No holdings entered yet.<br>When you buy something, type it in here — paid in, current value as you last saw it, and your weekly amount. Nothing is fetched for you.</div>';
+ }else{
+  const gl=sum.gain_loss||0;
+  h+='<article class="card"><div class="grid">'
+   +'<div class="stat"><b>'+money(sum.paid_in)+'</b><span>paid in</span></div>'
+   +'<div class="stat"><b>'+money(sum.current_value)+'</b><span>current value (your figures)</span></div>'
+   +'<div class="stat"><b class="'+(gl>=0?'pos':'neg')+'">'+(gl>=0?'+':'−')+money(Math.abs(gl)).slice(0)+'</b><span>gain / loss on entered values</span></div>'
+   +'<div class="stat"><b>'+money(sum.weekly)+'</b><span>going in per week</span></div></div>'
+   +(sum.largest?'<p class="meta" style="margin-top:14px">Largest holding: <strong>'+esc(sum.largest.name)+'</strong> at '+sum.largest.pct+'% of current value. That is the share of the pot riding on one company.</p>':'')
+   +'</article>';
+  h+=holdings.map(x=>{
+   const g=x.gain_loss||0;
+   return '<article class="card"><h2>'+esc(x.name)+(x.ticker?' <span class="meta">'+esc(x.ticker)+'</span>':'')+'</h2>'
+    +'<div class="alloc"><i style="width:'+Math.min(100,x.allocation_pct||0)+'%"></i></div>'
+    +'<div class="meta">'+(x.allocation_pct||0)+'% of current value</div>'
+    +'<p class="meta" style="margin-top:10px">Paid in '+money(x.paid_in)+' · Now '+money(x.current_value)
+    +' · <span class="'+(g>=0?'pos':'neg')+'">'+(g>=0?'+':'−')+money(Math.abs(g))+'</span>'
+    +(x.weekly?' · '+money(x.weekly)+' a week':'')+'</p>'
+    +(x.notes?'<p class="meta">'+esc(x.notes)+'</p>':'')
+    +'<div class="row"><button class="btn" data-hedit="'+x.id+'">Edit</button>'
+    +'<button class="btn small danger" data-hdelete="'+x.id+'">Delete</button></div></article>';
+  }).join('');
+ }
+ $('view').innerHTML=h;
+ $('addHolding').onclick=()=>openHoldingDlg(null);
+ document.querySelectorAll('[data-hedit]').forEach(b=>b.onclick=()=>{
+  openHoldingDlg(holdings.find(x=>x.id===Number(b.dataset.hedit)))});
+ document.querySelectorAll('[data-hdelete]').forEach(b=>b.onclick=async()=>{
+  const x=holdings.find(y=>y.id===Number(b.dataset.hdelete));
+  if(!confirm('Delete the '+x.name+' holding record?'))return;
+  try{await api('/api/investing/holdings/'+x.id,'DELETE');toast('Deleted.');await load()}catch(e){toast(e.message)}});
+}
+function openHoldingDlg(x){
+ $('holdingDlgTitle').textContent=x?'Edit holding':'Add holding';
+ $('hId').value=x?x.id:'';$('hName').value=x?x.name:'';$('hTicker').value=x?x.ticker:'';
+ $('hPaid').value=x?x.paid_in:'';$('hCurrent').value=x?x.current_value:'';
+ $('hWeekly').value=x?x.weekly:'';$('hNotes').value=x?x.notes:'';
+ $('holdingDlg').showModal();
+}
+$('hCancel').onclick=()=>$('holdingDlg').close();
+$('hSave').onclick=async()=>{
+ const body={name:$('hName').value,ticker:$('hTicker').value,
+  paid_in:$('hPaid').value,current_value:$('hCurrent').value,
+  weekly:$('hWeekly').value,notes:$('hNotes').value};
+ if(!body.name.trim()){toast('Name the company.');return}
+ try{
+  if($('hId').value)await api('/api/investing/holdings/'+$('hId').value,'PUT',body);
+  else await api('/api/investing/holdings','POST',body);
+  $('holdingDlg').close();toast('Saved.');await load();
+ }catch(e){toast(e.message)}
+};
+load();
+</script></body></html>

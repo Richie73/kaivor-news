@@ -1,0 +1,31 @@
+FP179 Investing tool in Kaivor (24 Dec 2026)
+- Richie chose both: Investing section in Kaivor plus a standalone
+  Android app icon like Encore (one data copy; app wraps /investing).
+- PIN-gated /investing page + /api/investing endpoints (mutations
+  guarded, GET session-checked, inline PIN unlock landing back on
+  /investing; login next allowlist extended, no open redirect).
+- Watchlist (stage/source/next question, add/edit/archive/delete),
+  seven-check research scorecard per company (ratings + notes +
+  progress, never combined into a recommendation), £25/week
+  simulator (editable amount/horizon/split/custom return, 5/10/20y
+  illustrations incl. negative returns, labelled not forecasts),
+  manual portfolio tracker (entered figures only, allocation and
+  largest-holding concentration in neutral language).
+- Seeded with exactly 15 research candidates: 9 tech/AI
+  (Nvidia, Broadcom, TSMC, ASML, Samsung Electronics, Microsoft,
+  Alphabet, Amazon, Micron) and 6 precious metals (Newmont,
+  Agnico Eagle, Wheaton, Franco-Nevada, Barrick, Pan American
+  Silver), stage idea, empty scorecards, notes say research
+  candidate only. No holdings seeded.
+- Storage public.investing_* via investing_store.py
+  (create-on-first-use, RLS on, no policies).
+- Hub entry point: one Investing card after Markets with a filled
+  Open Investing button. No home-screen chrome added, bottom-nav
+  glyphs/order untouched.
+- No live prices, no Trading 212 login, no trading, no buy/sell
+  advice. Plain risk notice on the page.
+- SW fp179-v1; /investing navigations excluded from page cache,
+  /api/investing network-only like other personal APIs.
+- Tests: tests/test_fp179_investing.py (seed, maths, gating,
+  entry point, no-advice copy); older SW-version assertions
+  bumped to fp179-v1.

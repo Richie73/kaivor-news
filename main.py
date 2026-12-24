@@ -81,6 +81,7 @@ from fp170_packs import (
 )
 from fp170_store import fp170_store_or_none
 from genretube_store import genretube_store_or_none
+from investing_store import investing_store_or_none
 from genretube_seed import GENRES as GENRETUBE_GENRES
 from encore_hub import (
     DEFAULT_NEW_WEEK, LIBRIVOX as ENCORE_LIBRIVOX, MOODS as ENCORE_MOODS,
@@ -181,6 +182,14 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_genretube_activity",
     "api_genretube_favourite",
     "api_genretube_watch_later",
+    "api_investing_company_add",
+    "api_investing_company_update",
+    "api_investing_company_remove",
+    "api_investing_check_save",
+    "api_investing_holding_add",
+    "api_investing_holding_update",
+    "api_investing_holding_remove",
+    "api_investing_settings_save",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -6031,6 +6040,198 @@ def api_cron_genretube_sync():
         return jsonify({"success": False,
                         "error": "Encore is unavailable right now."}), 503
     return jsonify({"success": True, "sections": len(clean)})
+
+
+
+# FP179: Investing tool. PIN-gated page + API (mutations in
+# _GUARDED_MUTATION_ENDPOINTS, GET checks session like selling).
+# Storage: public.investing_* via investing_store (create-on-first-
+# use, RLS on, no policies), seeded with Richie's 15 tech/AI and
+# precious-metals research candidates. Research and manual
+# tracking only: no live prices, no Trading 212 login, no trading,
+# and scorecard ratings never combine into a recommendation.
+@app.route("/investing")
+def investing_page():
+    denied = check_mutation_access()
+    if denied is not None:
+        from flask import redirect
+        from html import escape as _escape
+        # Inline PIN form (FP172/FP176 pattern) so the standalone
+        # Investing app lands back here after unlock instead of
+        # losing the route. _safe_login_next allows /investing.
+        return (
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            "<title>Investing — unlock</title>"
+            "<style>body{margin:0;background:#0c100d;color:#eef4ee;"
+            "font-family:system-ui,sans-serif;padding:32px 20px}"
+            "@media (prefers-color-scheme:light){body{background:#f4f6f3;color:#17211a}}"
+            "</style></head><body>"
+            "<h1 style=\"font-size:1.4rem\">◆ Investing</h1>"
+            "<p style=\"opacity:.75\">Unlock with your Reading PIN to "
+            "open your watchlist and scorecards.</p>"
+            "<form method=\"post\" action=\"/reading/login\">"
+            "<input type=\"hidden\" name=\"next\" value=\"/investing\">"
+            "<input type=\"password\" name=\"pin\" inputmode=\"numeric\" "
+            "autocomplete=\"current-password\" placeholder=\"PIN\" "
+            "style=\"width:100%;height:50px;border-radius:12px;"
+            "border:1px solid #888;background:transparent;color:inherit;"
+            "padding:0 14px;font-size:1rem;box-sizing:border-box\">"
+            "<button type=\"submit\" style=\"width:100%;height:50px;"
+            "margin-top:12px;border-radius:999px;border:none;"
+            "background:#1d6b45;color:#fff;font-weight:700;font-size:1rem\">"
+            "Unlock</button></form></body></html>"
+        )
+    return render_template("investing.html")
+
+
+def _investing_store_or_503():
+    store = investing_store_or_none()
+    if store is None:
+        return None, (jsonify({"success": False,
+                                "error": "Investing is not configured on this server."}), 503)
+    return store, None
+
+
+@app.route("/api/investing", methods=["GET"])
+def api_investing():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        return jsonify({"success": True, **store.state()})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+
+
+@app.route("/api/investing/companies", methods=["POST"])
+def api_investing_company_add():
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    if not str((request.json or {}).get("name") or "").strip():
+        return jsonify({"success": False, "error": "Name the company."}), 400
+    try:
+        company_id = store.add_company(request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    return jsonify({"success": True, "id": company_id})
+
+
+@app.route("/api/investing/companies/<int:company_id>", methods=["PUT"])
+def api_investing_company_update(company_id):
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        updated = store.update_company(company_id, request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    if not updated:
+        return jsonify({"success": False,
+                        "error": "No candidate with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/investing/companies/<int:company_id>", methods=["DELETE"])
+def api_investing_company_remove(company_id):
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        removed = store.delete_company(company_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False,
+                        "error": "No candidate with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/investing/companies/<int:company_id>/checks/<check_key>",
+           methods=["PUT"])
+def api_investing_check_save(company_id, check_key):
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    try:
+        saved = store.save_check(company_id, check_key,
+                                 data.get("rating"), data.get("notes"))
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    if not saved:
+        return jsonify({"success": False,
+                        "error": "No candidate or check with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/investing/holdings", methods=["POST"])
+def api_investing_holding_add():
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    if not str((request.json or {}).get("name") or "").strip():
+        return jsonify({"success": False, "error": "Name the company."}), 400
+    try:
+        holding_id = store.add_holding(request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    return jsonify({"success": True, "id": holding_id})
+
+
+@app.route("/api/investing/holdings/<int:holding_id>", methods=["PUT"])
+def api_investing_holding_update(holding_id):
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        updated = store.update_holding(holding_id, request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    if not updated:
+        return jsonify({"success": False,
+                        "error": "No holding with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/investing/holdings/<int:holding_id>", methods=["DELETE"])
+def api_investing_holding_remove(holding_id):
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        removed = store.delete_holding(holding_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False,
+                        "error": "No holding with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/investing/settings", methods=["PUT"])
+def api_investing_settings_save():
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        settings = store.save_settings(request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    return jsonify({"success": True, "settings": settings})
 
 
 _startup()
