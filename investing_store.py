@@ -7,6 +7,8 @@ are never combined into a recommendation.
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once
+
 import json
 import os
 from contextlib import contextmanager
@@ -223,7 +225,14 @@ class InvestingStore:
             conn.close()
 
     def ensure_tables(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("investing_store-ensure_tables", getattr(self, "database_url", "")),
+            self._ensure_tables_once)
+
+    def _ensure_tables_once(self):
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("investing_store"))  # FP180
             conn.execute("""CREATE TABLE IF NOT EXISTS
                 public.investing_companies (
                 id BIGSERIAL PRIMARY KEY,

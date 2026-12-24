@@ -13,6 +13,8 @@ configured (503) instead of inventing a store.
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once
+
 import os
 from contextlib import contextmanager
 from datetime import datetime
@@ -63,8 +65,15 @@ class PostgresTodoistStore:
             conn.close()
 
     def ensure_table(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("todoist_sync_store-ensure_table", getattr(self, "database_url", "")),
+            self._ensure_table_once)
+
+    def _ensure_table_once(self):
         """Create public.todoist_tasks if it does not exist yet."""
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("todoist_sync_store"))  # FP180
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS public.todoist_tasks (

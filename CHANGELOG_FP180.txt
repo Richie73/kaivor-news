@@ -1,0 +1,21 @@
+FP180 Price-tracker deadlock fix (24 Dec 2026)
+- Cause: every store ran CREATE TABLE IF NOT EXISTS / ALTER TABLE
+  DDL on every call. ALTER TABLE takes AccessExclusiveLock, so the
+  Hub's concurrent per-item price-history fetches deadlocked each
+  other and raw Postgres errors reached the UI.
+- New db_ensure.py: ensure_once() runs schema DDL once per process
+  per store under a thread lock (failures not cached), plus a
+  Postgres advisory transaction lock inside the DDL so concurrent
+  first use across instances serialises instead of deadlocking.
+- Applied to all 14 create-on-first-use stores: price history,
+  parcels, prompts, Todoist sync, Hardcover, health/sleep, push,
+  CIS, gig prices, Hub tools, FP163, selling (FP170), investing,
+  Encore/GenreTube.
+- Price-history record/latest/history retry deadlock (40P01) and
+  serialization (40001) failures with backoff.
+- Friendly errors: "X unavailable just now." across main.py and
+  reading_web.py; raw DB detail goes to the server log only.
+- No schema or data changes; tracked items/prices/history intact.
+- SW fp180-v1. Tests: tests/test_fp180_deadlock_fix.py (concurrent
+  ensure-once, failure retry, deadlock retry, no raw-error leak);
+  older SW-version assertions bumped.

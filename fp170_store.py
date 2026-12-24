@@ -12,6 +12,8 @@ copy are personal: PIN-gated routes only, never logged here.
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once
+
 import os
 from contextlib import contextmanager
 from typing import Iterator
@@ -53,7 +55,14 @@ class Fp170Store:
             conn.close()
 
     def ensure_tables(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("fp170_store-ensure_tables", getattr(self, "database_url", "")),
+            self._ensure_tables_once)
+
+    def _ensure_tables_once(self):
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("fp170_store"))  # FP180
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS public.selling_items (
                     id BIGSERIAL PRIMARY KEY,

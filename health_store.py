@@ -16,6 +16,8 @@ inventing a store.
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once
+
 import os
 import re
 from contextlib import contextmanager
@@ -150,8 +152,15 @@ class PostgresSleepStore:
             conn.close()
 
     def ensure_tables(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("health_store-ensure_tables", getattr(self, "database_url", "")),
+            self._ensure_tables_once)
+
+    def _ensure_tables_once(self):
         """Create the FP145 sleep table if it does not exist yet."""
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("health_store"))  # FP180
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS public.sleep_summaries (
@@ -230,7 +239,14 @@ class PostgresSleepStore:
 
     # FP160 pack 5: daily aggregates table, same store/DB.
     def ensure_health_table(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("health_store-ensure_health_table", getattr(self, "database_url", "")),
+            self._ensure_health_table_once)
+
+    def _ensure_health_table_once(self):
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("health_store"))  # FP180
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS public.health_days (

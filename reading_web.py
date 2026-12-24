@@ -407,7 +407,7 @@ def reading_hardcover_shelves():
     try:
         return jsonify({"success": True, **store.list_shelves()})
     except Exception as exc:
-        return _json_error(f"Hardcover shelves unavailable: {exc}", 503)
+        return _json_error("Hardcover shelves unavailable just now.", 503)
 
 
 @reading_bp.get("/api/reading/book-search")
@@ -459,7 +459,7 @@ def reading_want_to_borrow():
         try:
             return jsonify({"success": True, "items": store.list_want_to_borrow()})
         except Exception as exc:
-            return _json_error(f"Want-to-borrow list unavailable: {exc}", 503)
+            return _json_error("Want-to-borrow list unavailable just now.", 503)
     data = request.get_json(silent=True) or {}
     if not isinstance(data, dict):
         return _json_error("A JSON object is required.")

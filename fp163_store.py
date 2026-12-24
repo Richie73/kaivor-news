@@ -20,6 +20,8 @@ I/O so they can be unit-tested without a database.
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once
+
 import hashlib
 import hmac
 import json
@@ -318,7 +320,14 @@ class Fp163Store:
             conn.close()
 
     def ensure_tables(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("fp163_store-ensure_tables", getattr(self, "database_url", "")),
+            self._ensure_tables_once)
+
+    def _ensure_tables_once(self):
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("fp163_store"))  # FP180
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS public.widget_feed_key (
                     id INTEGER PRIMARY KEY,

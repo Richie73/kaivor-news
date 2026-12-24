@@ -1,5 +1,7 @@
 """FP173 GenreTube store. Create-on-first-use Supabase tables, RLS on, no policies (cis/selling pattern)."""
 from __future__ import annotations
+
+from db_ensure import advisory_lock_sql, ensure_once
 import json, os
 from contextlib import contextmanager
 from typing import Iterator
@@ -20,7 +22,14 @@ class GenreTubeStore:
             with conn.transaction(): yield conn
         finally: conn.close()
     def ensure_tables(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("genretube_store-ensure_tables", getattr(self, "database_url", "")),
+            self._ensure_tables_once)
+
+    def _ensure_tables_once(self):
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("genretube_store"))  # FP180
             conn.execute("""CREATE TABLE IF NOT EXISTS public.genretube_items (
                 id BIGSERIAL PRIMARY KEY, video_id TEXT NOT NULL UNIQUE,
                 title TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '',

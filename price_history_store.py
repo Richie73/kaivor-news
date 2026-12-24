@@ -16,6 +16,8 @@ store.
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once, with_deadlock_retry
+
 import os
 from contextlib import contextmanager
 from datetime import datetime
@@ -61,8 +63,15 @@ class PostgresPriceHistoryStore:
             conn.close()
 
     def ensure_table(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("price_history_store-ensure_table", getattr(self, "database_url", "")),
+            self._ensure_table_once)
+
+    def _ensure_table_once(self):
         """Create public.price_history if it does not exist yet."""
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("price_history_store"))  # FP180
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS public.price_history (
@@ -122,6 +131,11 @@ class PostgresPriceHistoryStore:
         if price <= 0:
             return False
         self.ensure_table()
+        return with_deadlock_retry(
+            lambda: self._record_once(item_id, price, checked_at, source,
+                                      currency))
+
+    def _record_once(self, item_id, price, checked_at, source, currency):
         with self._connection() as conn:
             if checked_at is not None:
                 existing = conn.execute(
@@ -152,6 +166,9 @@ class PostgresPriceHistoryStore:
         """{item_id: latest point} — one query for the shopping list
         so the UI can show auto-checked time/source (FP169)."""
         self.ensure_table()
+        return with_deadlock_retry(self._latest_sources_once)
+
+    def _latest_sources_once(self):
         with self._connection() as conn:
             rows = conn.execute(
                 """
@@ -167,6 +184,10 @@ class PostgresPriceHistoryStore:
         """Oldest-first history points for one item (max `limit`)."""
         self.ensure_table()
         limit = max(1, min(int(limit or 90), 500))
+        return with_deadlock_retry(
+            lambda: self._history_once(item_id, limit))
+
+    def _history_once(self, item_id, limit):
         with self._connection() as conn:
             rows = conn.execute(
                 """

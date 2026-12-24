@@ -2926,7 +2926,9 @@ def api_shopping_history(item_id):
     try:
         points = history_store.history(item_id, limit=90)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Price history unavailable: {exc}"}), 503
+        # FP180: detail to the server log only, never the UI.
+        print(f"[shopping] price history failed: {exc}", flush=True)
+        return jsonify({"success": False, "error": "Price history unavailable just now."}), 503
     return jsonify({"success": True, "item_id": item_id, "history": points})
 
 
@@ -3275,7 +3277,7 @@ def api_parcels():
     try:
         return jsonify({"success": True, "parcels": store.list_parcels()})
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Parcels unavailable just now."}), 503
 
 
 # Live parcel status: the parcels list enriched with 17TRACK scans.
@@ -3290,7 +3292,7 @@ def api_parcels_live():
     try:
         parcels = store.list_parcels()
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Parcels unavailable just now."}), 503
     api_key = os.environ.get("KAIVOR_17TRACK_API_KEY") or ""
     for parcel in parcels:
         live = get_live_status(api_key, parcel.get("tracking_number") or "")
@@ -3332,7 +3334,7 @@ def api_parcels_add():
             status=str(data.get("status") or "").strip()[:200],
         )
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Parcels unavailable just now."}), 503
     return jsonify({"success": True, "id": parcel_id})
 
 
@@ -3359,7 +3361,7 @@ def api_parcels_update(parcel_id):
     try:
         updated = store.update_parcel(parcel_id, **fields)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Parcels unavailable just now."}), 503
     if updated is None:
         return jsonify({"success": False, "error": "No parcel with that id."}), 404
     return jsonify({"success": True, "parcel": updated})
@@ -3373,7 +3375,7 @@ def api_parcels_remove(parcel_id):
     try:
         removed = store.delete_parcel(parcel_id)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Parcels unavailable just now."}), 503
     if not removed:
         return jsonify({"success": False, "error": "No parcel with that id."}), 404
     return jsonify({"success": True})
@@ -3400,7 +3402,7 @@ def api_cron_parcels_sync():
     try:
         parcels = store.list_parcels()
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Parcels unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Parcels unavailable just now."}), 503
     by_number = {
         "".join(str(p.get("tracking_number") or "").split()): p
         for p in parcels
@@ -3461,7 +3463,7 @@ def api_cron_todoist_sync():
     try:
         count = store.replace_all(tasks)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Todoist sync unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Todoist sync unavailable just now."}), 503
     return jsonify({"success": True, "count": count})
 
 
@@ -3473,7 +3475,7 @@ def api_todoist_tasks():
     try:
         tasks = store.list_tasks()
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Todoist tasks unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Todoist tasks unavailable just now."}), 503
     return jsonify({"success": True, "tasks": tasks})
 
 
@@ -3501,7 +3503,7 @@ def api_cron_hardcover_sync():
         count = store.replace_shelves(books)
         pending = store.list_pending_queue()
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Hardcover sync unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Hardcover sync unavailable just now."}), 503
     return jsonify({"success": True, "count": count, "pending_adds": pending})
 
 
@@ -3515,7 +3517,7 @@ def api_cron_hardcover_queue():
     try:
         pending = store.list_pending_queue()
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Hardcover queue unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Hardcover queue unavailable just now."}), 503
     return jsonify({"success": True, "pending_adds": pending})
 
 
@@ -3537,7 +3539,7 @@ def api_cron_hardcover_queue_complete(item_id):
     except ValueError as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Hardcover queue unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Hardcover queue unavailable just now."}), 503
     if not updated:
         return jsonify({"success": False, "error": "No pending queue item with that id."}), 404
     return jsonify({"success": True})
@@ -3564,7 +3566,7 @@ def api_cron_sleep_sync():
     try:
         stored = store.upsert_sleep(summary)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Sleep sync unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Sleep sync unavailable just now."}), 503
     return jsonify({"success": True, "sleep": stored})
 
 
@@ -3582,7 +3584,7 @@ def api_hub_sleep():
         # like the ring; never cached by the service worker).
         nights = store.recent_sleep(14)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Sleep data unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Sleep data unavailable just now."}), 503
     return jsonify({"success": True, "sleep": latest, "nights": nights,
                     "trends": sleep_trends(nights)})
 
@@ -3605,7 +3607,7 @@ def api_cron_health_sync():
     try:
         stored = store.upsert_health_days(days)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Health sync unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Health sync unavailable just now."}), 503
     return jsonify({"success": True, "days_stored": stored})
 
 
@@ -3620,7 +3622,7 @@ def api_hub_health():
     try:
         days = store.recent_health_days(14)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Health data unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Health data unavailable just now."}), 503
     return jsonify({"success": True, "days": days,
                     "trends": health_trends(days)})
 
@@ -3656,7 +3658,7 @@ def api_push_subscribe():
     try:
         store.upsert_subscription(sub)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Push subscribe unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Push subscribe unavailable just now."}), 503
     return jsonify({"success": True, "configured": vapid_config()["configured"]})
 
 
@@ -3671,7 +3673,7 @@ def api_push_unsubscribe():
     try:
         removed = store.remove_subscription(endpoint)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Push unsubscribe unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Push unsubscribe unavailable just now."}), 503
     return jsonify({"success": True, "removed": removed})
 
 
@@ -3702,7 +3704,7 @@ def api_alerts():
     try:
         alerts = store.list_alerts(limit=30)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Alerts unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Alerts unavailable just now."}), 503
     return jsonify({"success": True, "alerts": alerts})
 
 
@@ -4417,7 +4419,7 @@ def api_prompts():
             "categories": store.list_categories(),
         })
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Prompt library unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Prompt library unavailable just now."}), 503
 
 
 @app.route("/api/prompts", methods=["POST"])
@@ -4465,7 +4467,7 @@ def api_cron_prompts_seed():
     try:
         count = store.upsert_many(prompts)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Prompt seed unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Prompt seed unavailable just now."}), 503
     return jsonify({"success": True, "count": count})
 
 
@@ -4548,7 +4550,7 @@ def api_cron_gigs_sync():
     try:
         stored = store.replace_gigs(gigs)
     except Exception as exc:
-        return jsonify({"success": False, "error": f"Gig prices sync unavailable: {exc}"}), 503
+        return jsonify({"success": False, "error": "Gig prices sync unavailable just now."}), 503
     for change in changes:
         arrow = "📉" if change["direction"] == "drop" else "📈"
         record_and_dispatch(

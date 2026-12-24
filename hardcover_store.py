@@ -18,6 +18,8 @@ only: without a database URL the routes report not configured
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once
+
 import os
 import re
 from contextlib import contextmanager
@@ -84,8 +86,15 @@ class PostgresHardcoverStore:
             conn.close()
 
     def ensure_tables(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("hardcover_store-ensure_tables", getattr(self, "database_url", "")),
+            self._ensure_tables_once)
+
+    def _ensure_tables_once(self):
         """Create the FP142 tables if they do not exist yet."""
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("hardcover_store"))  # FP180
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS public.hardcover_books (

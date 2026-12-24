@@ -16,6 +16,8 @@ configured (503) instead of inventing a store.
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once
+
 import os
 import re
 from contextlib import contextmanager
@@ -80,8 +82,15 @@ class PostgresPromptsStore:
             conn.close()
 
     def ensure_table(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("prompts_store-ensure_table", getattr(self, "database_url", "")),
+            self._ensure_table_once)
+
+    def _ensure_table_once(self):
         """Create public.prompts if it does not exist yet."""
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("prompts_store"))  # FP180
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS public.prompts (

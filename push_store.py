@@ -23,6 +23,8 @@ matching every other KaivorDatabase table.
 """
 from __future__ import annotations
 
+from db_ensure import advisory_lock_sql, ensure_once
+
 import base64
 import hashlib
 import hmac
@@ -298,7 +300,14 @@ class PostgresPushStore:
             conn.close()
 
     def ensure_tables(self):
+        # FP180: DDL once per process, not per request (deadlock fix).
+        return ensure_once(
+            ("push_store-ensure_tables", getattr(self, "database_url", "")),
+            self._ensure_tables_once)
+
+    def _ensure_tables_once(self):
         with self._connection() as conn:
+            conn.execute(advisory_lock_sql("push_store"))  # FP180
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS public.push_subscriptions (
