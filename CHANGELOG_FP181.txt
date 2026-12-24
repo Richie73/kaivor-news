@@ -1,0 +1,22 @@
+FP181 Investing data sync (24 Dec 2026)
+- Syncs the research recorded in Richie's Muse Space Investment
+  Tool into Kaivor Investing (/investing + standalone app, one
+  data copy): hypothetical pie shape stages/notes/next questions
+  for NVDA, AVGO, ASML, MSFT, GOOGL, AEM, WPM, MU (researching)
+  and NEM (watching); six first-pass scorecard checks each for
+  NVDA, AVGO, MU, AEM, WPM, NEM; simulator holdings_count 5 -> 7.
+- One-time and idempotent: applied-flag table
+  (public.investing_sync_flags), runs inside the FP180
+  ensure-once transaction on first authenticated investing
+  access after deploy, after seeding, so fresh tables and
+  already-created tables take the same path.
+- Never overwrites Richie's own edits: company fields update
+  only from FP179 seeded defaults, checks insert only where
+  absent or completely empty, simulator holdings move only if
+  still at the old default 5. No sell_reason check synced.
+- Holdings untouched (still empty), other candidates unchanged,
+  PIN gating unchanged, no UI change, bottom-nav glyphs intact.
+- SW fp181-v1. Tests: tests/test_fp181_investing_sync.py
+  (sync shape, no-overwrite plans, fresh-seed path,
+  existing-tables path, idempotency); older SW-version and
+  simulator-default assertions bumped.

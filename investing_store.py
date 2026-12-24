@@ -86,9 +86,252 @@ SEED_COMPANIES = [
 DEFAULT_SETTINGS = {
     "weekly": 25.0,
     "years": 20,
-    "holdings_count": 5,
+    "holdings_count": 7,
     "custom_return_pct": 6.0,
 }
+
+# FP181: one-time sync of the research recorded in Richie's Muse
+# Space Investment Tool on 24 Dec 2026 (hypothetical pie shape he
+# accepted as a working shape, first-pass scorecards). Applied once
+# on first authenticated investing access after deploy, guarded by
+# an applied-flag, and never overwriting anything Richie edited
+# himself: company fields update only from seeded defaults, checks
+# insert only where absent/empty, simulator holdings_count moves
+# 5 -> 7 only if still at the old default. No sell_reason check is
+# synced for anyone: that stays Richie's decision. Ratings map
+# from the Space scale 3/2/1 to strong/mixed/concern.
+FP181_SYNC_KEY = "fp181-space-sync-2026-12-24"
+FP181_COMPANIES = {
+    "NVDA": {
+        "stage": "researching",
+        "next_question": "Confirm Trading 212 ISA listing/currency. "
+        "Pie shape accepted 24 Dec: hypothetical 20% slice, "
+        "pending final decision.",
+        "notes": "Research candidate only, not a recommendation. "
+        "AI chips/GPUs and rack systems. First-pass scorecard "
+        "saved 24 Dec 2026 from latest reported quarter.",
+        "checks": {
+            "sells": ("strong", "AI processors, rack systems and "
+                      "CUDA software; data centre $107.6bn of "
+                      "$115.8bn revenue in latest quarter "
+                      "(Q3 FY27, reported Nov 2026)."),
+            "growth": ("strong", "Revenue +103% YoY latest quarter; "
+                       "Q4 guide $130bn, FY28 growth outlook ~75%."),
+            "cash": ("strong", "Free cash flow $43.8bn in quarter, "
+                     "$113.7bn nine months."),
+            "debt": ("strong", "Cash/securities far exceed debt "
+                     "(~$163bn vs ~$32bn reported Dec 2026)."),
+            "priced_in": ("mixed", "Forward P/E ~9x and shares well "
+                          "off high, but earnings assume AI capex "
+                          "keeps surging; margin guided down to "
+                          "71-72%."),
+            "kill_risk": ("mixed", "Customer concentration (top 3 = "
+                          "36% revenue), hyperscaler capex pause, "
+                          "custom chips, China export rules."),
+        },
+    },
+    "AVGO": {
+        "stage": "researching",
+        "next_question": "Confirm Trading 212 ISA listing/currency. "
+        "Pie shape accepted 24 Dec: hypothetical 15% slice, "
+        "pending final decision.",
+        "notes": "Research candidate only, not a recommendation. "
+        "Custom AI chips, networking and infrastructure software. "
+        "First-pass scorecard saved 24 Dec 2026.",
+        "checks": {
+            "sells": ("strong", "Custom AI chips (XPUs), networking, "
+                      "plus infrastructure software ballast."),
+            "growth": ("strong", "Q4 FY26 revenue $35.4bn +97% YoY, "
+                       "AI chips $22.3bn +245%; FY27 AI guide "
+                       "raised to $125bn."),
+            "cash": ("strong", "Free cash flow $13.3bn in quarter, "
+                     "$45.3bn FY26."),
+            "debt": ("mixed", "Debt ~$57bn vs cash $28.6bn; being "
+                     "paid down but real. Residual-value guarantees "
+                     "to two customers heading to ~$50bn contingent "
+                     "exposure."),
+            "priced_in": ("mixed", "Forward P/E ~13x; guide requires "
+                          "AI revenue to more than double again from "
+                          "few large customers."),
+            "kill_risk": ("mixed", "Customer concentration, "
+                          "vendor-financing/guarantee exposure, "
+                          "hyperscaler digestion."),
+        },
+    },
+    "ASML": {
+        "stage": "researching",
+        "next_question": "Scorecard pass still to do. Pie shape "
+        "accepted 24 Dec: hypothetical 15% slice if it passes.",
+        "notes": "Research candidate only, not a recommendation. "
+        "Chipmaking equipment / EUV lithography. Netherlands. "
+        "Scorecard not yet done.",
+        "checks": {},
+    },
+    "MSFT": {
+        "stage": "researching",
+        "next_question": "Compare with Alphabet for one hypothetical "
+        "15% pie slice; scorecard pass still to do.",
+        "notes": "Research candidate only, not a recommendation. "
+        "Cloud and AI software. US. Scorecard not yet done.",
+        "checks": {},
+    },
+    "GOOGL": {
+        "stage": "researching",
+        "next_question": "Compare with Microsoft for one "
+        "hypothetical 15% pie slice; scorecard pass still to do.",
+        "notes": "Research candidate only, not a recommendation. "
+        "Cloud, AI models/chips and advertising. US. Scorecard "
+        "not yet done.",
+        "checks": {},
+    },
+    "AEM": {
+        "stage": "researching",
+        "next_question": "Confirm which listing Trading 212 ISA "
+        "shows (Toronto/CAD or New York/USD). Pie shape accepted "
+        "24 Dec: hypothetical 15% slice.",
+        "notes": "Research candidate only, not a recommendation. "
+        "Gold miner, Canada. First-pass scorecard saved "
+        "24 Dec 2026.",
+        "checks": {
+            "sells": ("strong", "Gold miner, "
+                      "Canada/Australia/Finland/Mexico; price-taker "
+                      "on gold."),
+            "growth": ("mixed", "Production roughly flat (~3.4m oz), "
+                       "revenue growth mostly gold price; 20-30% "
+                       "production growth targeted over decade."),
+            "cash": ("strong", "Q3 2026 free cash flow $852m; "
+                     "realised gold $4,264/oz vs AISC $1,648/oz."),
+            "debt": ("strong", "Net cash $3.4bn at Sep 2026 "
+                     "(cash $3.6bn, debt $0.2bn)."),
+            "priced_in": ("mixed", "P/E ~14x, premium to Newmont for "
+                          "steadier jurisdictions."),
+            "kill_risk": ("mixed", "Gold price reversal, cost "
+                          "inflation, mine disruption (Barnat rock "
+                          "movement hit Q3 output)."),
+        },
+    },
+    "WPM": {
+        "stage": "researching",
+        "next_question": "Confirm Trading 212 ISA listing/currency. "
+        "Pie shape accepted 24 Dec: hypothetical 10% slice, "
+        "pending final decision.",
+        "notes": "Research candidate only, not a recommendation. "
+        "Streaming company, not a miner. Canada. First-pass "
+        "scorecard saved 24 Dec 2026.",
+        "checks": {
+            "sells": ("strong", "Streaming: pays miners upfront, "
+                      "buys gold/silver at fixed low prices; no "
+                      "mines operated. 57 assets."),
+            "growth": ("strong", "Q3 2026 revenue +62% YoY, "
+                       "production +13%, helped by bought Antamina "
+                       "silver stream and metal prices."),
+            "cash": ("strong", "Operating cash flow $645m Q3, "
+                     "$2.1bn nine months; 60% net margin."),
+            "debt": ("mixed", "Net debt $1.5bn after $4.3bn Antamina "
+                     "deal; being repaid fast but only one of "
+                     "AEM/NEM/WPM carrying real debt."),
+            "priced_in": ("concern", "P/E ~29x, roughly double the "
+                          "miners; premium for streaming model."),
+            "kill_risk": ("mixed", "Gold and silver price falls "
+                          "(silver 46% of Q3 revenue), partner mine "
+                          "failure, overpaying for next stream."),
+        },
+    },
+    "MU": {
+        "stage": "researching",
+        "next_question": "Confirm Trading 212 ISA listing/currency. "
+        "Pie shape accepted 24 Dec: hypothetical 10% slice, "
+        "pending final decision.",
+        "notes": "Research candidate only, not a recommendation. "
+        "AI memory/HBM. US. First-pass scorecard saved "
+        "24 Dec 2026; memory cycle is the key risk.",
+        "checks": {
+            "sells": ("strong", "HBM memory for AI accelerators plus "
+                      "DRAM/NAND; HBM sold out for calendar 2027."),
+            "growth": ("mixed", "Revenue $63.6bn +366% YoY latest "
+                       "quarter, but memory is deeply cyclical; "
+                       "growth is shortage pricing."),
+            "cash": ("strong", "Adjusted free cash flow $36.5bn in "
+                     "quarter; cash/investments ~$119bn."),
+            "debt": ("strong", "Low debt relative to cash "
+                     "(debt/equity ~0.03 reported Dec 2026)."),
+            "priced_in": ("strong", "Forward P/E ~4-5x IF current "
+                          "earnings hold; market clearly doubts "
+                          "they do."),
+            "kill_risk": ("concern", "Memory cycle turn: 87% gross "
+                          "margin is a shortage price, new capacity "
+                          "can halve margins fast."),
+        },
+    },
+    "NEM": {
+        "stage": "watching",
+        "next_question": "Compared with AEM/Wheaton 24 Dec; not in "
+        "accepted pie shape unless Richie changes it.",
+        "notes": "Research candidate only, not a recommendation. "
+        "Gold miner, US. First-pass scorecard saved 24 Dec 2026.",
+        "checks": {
+            "sells": ("strong", "World's biggest gold miner, "
+                      "~5.3m oz guided 2026 plus silver/copper."),
+            "growth": ("mixed", "2026 production trough, growth "
+                       "expected from 2027 projects."),
+            "cash": ("strong", "Q3 2026 free cash flow $1.9bn, "
+                     "adjusted net income $2.3bn."),
+            "debt": ("strong", "Cash $8.8bn, net cash $3.2bn at "
+                     "Sep 2026 (before $1.95bn Nevada payment)."),
+            "priced_in": ("strong", "P/E ~12x, cheapest of "
+                          "AEM/NEM/WPM comparison Dec 2026."),
+            "kill_risk": ("mixed", "Gold price, costs (AISC guided "
+                          "$1,520/oz FY26), mine/project execution, "
+                          "wider country spread."),
+        },
+    },
+}
+
+
+def seeded_defaults(ticker):
+    """FP179 seeded field values for a ticker, or None."""
+    for name, tick, source, detail in SEED_COMPANIES:
+        if tick == ticker:
+            return {
+                "stage": "idea",
+                "next_question": _NEXT,
+                "notes": "Research candidate only, not a "
+                         "recommendation. " + detail,
+            }
+    return None
+
+
+def plan_company_sync(current, ticker):
+    """Fields FP181 may set: only where still at seeded default.
+
+    current: dict with stage/next_question/notes. A field Richie
+    changed himself is left out of the plan, so his edit wins.
+    """
+    defaults = seeded_defaults(ticker)
+    sync = FP181_COMPANIES.get(ticker)
+    if defaults is None or sync is None:
+        return {}
+    plan = {}
+    for field in ("stage", "next_question", "notes"):
+        if current.get(field) == defaults[field]:
+            plan[field] = sync[field]
+    return plan
+
+
+def plan_settings_sync(payload):
+    """Simulator payload FP181 should store, or None for no change.
+
+    No saved row yet: store the synced defaults (holdings 7).
+    Saved row: move holdings_count 5 -> 7 only if still at the old
+    default, preserving every other value Richie chose.
+    """
+    if not payload:
+        return dict(DEFAULT_SETTINGS)
+    settings = clean_settings(payload)
+    if settings["holdings_count"] == 5:
+        settings["holdings_count"] = 7
+        return settings
+    return None
 
 
 def clean_text(value, limit):
@@ -283,6 +526,13 @@ class InvestingStore:
             conn.execute(
                 "ALTER TABLE public.investing_settings "
                 "ENABLE ROW LEVEL SECURITY")
+            conn.execute("""CREATE TABLE IF NOT EXISTS
+                public.investing_sync_flags (
+                sync_key TEXT PRIMARY KEY,
+                applied_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+            conn.execute(
+                "ALTER TABLE public.investing_sync_flags "
+                "ENABLE ROW LEVEL SECURITY")
             for name, ticker, source, detail in SEED_COMPANIES:
                 conn.execute(
                     "INSERT INTO public.investing_companies "
@@ -292,6 +542,69 @@ class InvestingStore:
                     (name, ticker, source, _NEXT,
                      "Research candidate only, not a recommendation. "
                      + detail))
+            # FP181: after seeding, so fresh tables and tables
+            # Richie already created take the same path. Runs in
+            # this transaction under the advisory lock; the flag
+            # makes it one-time across instances and restarts.
+            self._apply_fp181_sync(conn)
+
+    @staticmethod
+    def _apply_fp181_sync(conn):
+        applied = conn.execute(
+            "SELECT sync_key FROM public.investing_sync_flags "
+            "WHERE sync_key=%s", (FP181_SYNC_KEY,)).fetchone()
+        if applied:
+            return False
+        rows = conn.execute(
+            "SELECT id,ticker,stage,next_question,notes "
+            "FROM public.investing_companies").fetchall()
+        for company_id, ticker, stage, next_q, notes in rows:
+            sync = FP181_COMPANIES.get(ticker)
+            if sync is None:
+                continue
+            plan = plan_company_sync(
+                {"stage": stage, "next_question": next_q,
+                 "notes": notes}, ticker)
+            if plan:
+                assignments = ", ".join(f"{k}=%s" for k in plan)
+                conn.execute(
+                    f"UPDATE public.investing_companies "
+                    f"SET {assignments}, updated_at=now() "
+                    f"WHERE id=%s",
+                    (*plan.values(), company_id))
+            for check_key, (rating, check_notes) in \
+                    sync["checks"].items():
+                # Insert only where absent, or fill a row Richie
+                # left completely empty; never overwrite his edit.
+                conn.execute(
+                    "INSERT INTO public.investing_checks "
+                    "(company_id,check_key,rating,notes) "
+                    "VALUES (%s,%s,%s,%s) "
+                    "ON CONFLICT (company_id,check_key) DO UPDATE "
+                    "SET rating=EXCLUDED.rating, "
+                    "notes=EXCLUDED.notes, updated_at=now() "
+                    "WHERE public.investing_checks.rating='' "
+                    "AND public.investing_checks.notes=''",
+                    (company_id, check_key, rating, check_notes))
+        row = conn.execute(
+            "SELECT payload FROM public.investing_settings "
+            "WHERE id=1").fetchone()
+        payload = None
+        if row and row[0]:
+            payload = row[0] if isinstance(row[0], dict) \
+                else json.loads(row[0])
+        planned = plan_settings_sync(payload)
+        if planned is not None:
+            conn.execute(
+                "INSERT INTO public.investing_settings (id,payload) "
+                "VALUES (1,%s::jsonb) ON CONFLICT (id) DO UPDATE SET "
+                "payload=EXCLUDED.payload, updated_at=now()",
+                (json.dumps(planned),))
+        conn.execute(
+            "INSERT INTO public.investing_sync_flags (sync_key) "
+            "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
+            (FP181_SYNC_KEY,))
+        return True
 
     @staticmethod
     def _company(row, checks):
