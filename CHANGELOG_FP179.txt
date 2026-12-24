@@ -29,3 +29,17 @@ FP179 Investing tool in Kaivor (24 Dec 2026)
 - Tests: tests/test_fp179_investing.py (seed, maths, gating,
   entry point, no-advice copy); older SW-version assertions
   bumped to fp179-v1.
+
+FP179b PIN keyboard fix (24 Dec 2026)
+- Richie reported the PIN field showed a numerical keyboard but
+  his Reading PIN is all letters, so unlock was impossible.
+- Removed inputmode="numeric" from both inline PIN unlock forms
+  in main.py (Encore /media?add= and Investing /investing);
+  added autocapitalize="none" autocorrect="off"
+  spellcheck="false" so the letter PIN is typed exactly.
+- Same exact-typing attributes added to the FP172 reader PIN
+  form in templates/index.html (it had no inputmode). Swept the
+  codebase: no other PIN/password input carries a numeric
+  inputmode or digit pattern.
+- Test asserts PIN/password inputs never carry inputmode/pattern.
+- SW fp179-v2 so phones pick the fix up on reopen.

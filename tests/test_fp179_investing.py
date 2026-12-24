@@ -113,7 +113,7 @@ def test_entry_point_hub_only_glyphs_untouched():
     assert 'href="/investing"' in INDEX
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in INDEX
-    assert "fp179-v1" in SW
+    assert "fp179-v2" in SW
     assert "url.pathname === '/investing'" in SW
 
 
@@ -127,3 +127,25 @@ def test_no_advice_or_trading_copy():
     assert "No live prices, no Trading 212 login and no trading" in TPL
     assert "FP179 · v1.0" in TPL
     assert "prefers-color-scheme:dark" in TPL
+
+
+def test_pin_inputs_never_numeric_keyboard():
+    # FP179b: Richie's Reading PIN is all letters; a numeric
+    # inputmode made unlock impossible. No PIN/password field may
+    # force a numeric keyboard or digit pattern, and letter PINs
+    # must be typed exactly (no autocapitalise/autocorrect).
+    import re
+    for src in (MAIN, INDEX, TPL):
+        for tag in re.findall(r"<input[^>]*>", src):
+            if 'name=\\"pin\\"' in tag or 'name="pin"' in tag \
+                    or 'type=\\"password\\"' in tag \
+                    or 'type="password"' in tag:
+                assert "inputmode" not in tag, tag
+                assert "pattern" not in tag, tag
+    # Both inline unlock forms (Encore /media?add=, Investing)
+    # plus the FP172 reader unlock keep exact-typing attributes.
+    assert MAIN.count('name=\\"pin\\" autocapitalize=\\"none\\" '
+                      'autocorrect=\\"off\\" spellcheck=\\"false\\"') == 2
+    assert 'id="fp172-pin"' in INDEX
+    assert 'autocapitalize="none" autocorrect="off" ' \
+           'spellcheck="false"' in INDEX

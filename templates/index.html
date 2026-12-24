@@ -4564,7 +4564,7 @@ function fp172UnlockHtml(article){
     return '<p class="reader-note">'+note+'</p>'+
         '<form class="fp172-unlock" method="post" action="/reading/login">'+
         '<label for="fp172-pin">Reading PIN</label>'+
-        '<input id="fp172-pin" name="pin" type="password" autocomplete="current-password" required>'+
+        '<input id="fp172-pin" name="pin" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>'+
         '<input type="hidden" name="next" value="'+escapeAttr(next)+'">'+
         '<button class="btn-primary" type="submit">Unlock and read clean</button></form>';
 }
