@@ -1,0 +1,26 @@
+FP182c — Paste-your-free-key field for Encore Podcasts ad
+skipping (Richie created the free Gemini key 25 Dec 2026 in his
+existing free-tier Kaivor project; never paste in chat, Secure
+Vault values cannot be read back into Kaivor).
+
+- Encore → Listen → Open Podcasts → Ad skipping panel gains a
+  masked "Free Gemini key" paste field with Save key / Test key /
+  Remove key. Status shows only saved/not-saved + last 4.
+- PUT/DELETE /api/podcasts/free-key and POST
+  /api/podcasts/free-key/test are PIN-session guarded mutations
+  (401 unauthenticated live); key value is never returned,
+  logged or echoed. Test key makes one tiny models-list read
+  and reports plain success/failure.
+- Storage: public.podcast_secrets (RLS on, no policies,
+  create-on-first-use under FP180 once-per-process advisory
+  lock), value encrypted at rest (HMAC keystream +
+  encrypt-then-MAC, key derived from KAIVOR_SESSION_SECRET).
+  Secret Manager write assessed and not used: the Cloud Run
+  service account would need secret-admin rights for a
+  user-pasted value; encrypted DB row behind the PIN gate is
+  the smaller blast radius.
+- Pipeline: DB-pasted key takes precedence, env
+  KAIVOR_PODCAST_GEMINI_FREE_KEY slot second. Free tier only —
+  never the paid Tier 1 project key, so no silent bills.
+- Service worker fp182c-v1. Bottom-nav glyphs, Encore tabs and
+  home chrome unchanged.

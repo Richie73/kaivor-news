@@ -8,6 +8,9 @@ that touches them is PIN-gated in main.py.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 from contextlib import contextmanager
@@ -52,6 +55,61 @@ def _json(value, fallback):
         return json.loads(value)
     except (TypeError, ValueError):
         return fallback
+
+
+# ---- free-key secret (FP182c) -------------------------------------
+# Richie pastes his free-tier Gemini key in Encore Podcasts; it is
+# stored encrypted (HMAC keystream + encrypt-then-MAC, key derived
+# from KAIVOR_SESSION_SECRET) in an RLS-on no-policy table, never
+# returned to the client (only set/not-set + last 4), never logged.
+def _secret_cipher_key():
+    seed = (os.environ.get("KAIVOR_SESSION_SECRET") or "").strip()
+    if not seed:
+        return None
+    return hashlib.sha256(
+        ("kaivor-podcast-free-key|" + seed).encode()).digest()
+
+
+def encrypt_secret(plain):
+    key = _secret_cipher_key()
+    if key is None:
+        raise RuntimeError("Secret storage is not configured.")
+    nonce = os.urandom(16)
+    data = plain.encode()
+    stream = b""
+    counter = 0
+    while len(stream) < len(data):
+        stream += hmac.new(key, nonce + counter.to_bytes(4, "big"),
+                           hashlib.sha256).digest()
+        counter += 1
+    cipher = bytes(a ^ b for a, b in zip(data, stream))
+    tag = hmac.new(key, b"tag|" + nonce + cipher,
+                   hashlib.sha256).digest()
+    return base64.b64encode(nonce + tag + cipher).decode()
+
+
+def decrypt_secret(blob):
+    key = _secret_cipher_key()
+    if key is None or not blob:
+        return ""
+    try:
+        raw = base64.b64decode(blob)
+        nonce, tag, cipher = raw[:16], raw[16:48], raw[48:]
+        expect = hmac.new(key, b"tag|" + nonce + cipher,
+                          hashlib.sha256).digest()
+        if not hmac.compare_digest(tag, expect):
+            return ""
+        stream = b""
+        counter = 0
+        while len(stream) < len(cipher):
+            stream += hmac.new(
+                key, nonce + counter.to_bytes(4, "big"),
+                hashlib.sha256).digest()
+            counter += 1
+        return bytes(a ^ b for a, b in zip(cipher, stream)).decode()
+    except Exception:
+        return ""
+
 
 
 class PodcastStore:
@@ -129,6 +187,12 @@ class PodcastStore:
                    error TEXT NOT NULL DEFAULT '',
                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
                 """CREATE TABLE IF NOT EXISTS
+                   public.podcast_secrets (
+                   id INT PRIMARY KEY,
+                   gemini_free_key_enc TEXT NOT NULL DEFAULT '',
+                   gemini_free_key_last4 TEXT NOT NULL DEFAULT '',
+                   updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+                """CREATE TABLE IF NOT EXISTS
                    public.podcast_settings (
                    id INT PRIMARY KEY,
                    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -138,7 +202,7 @@ class PodcastStore:
             for table in ("podcast_subscriptions",
                           "podcast_episode_state", "podcast_queue",
                           "podcast_bookmarks", "podcast_processing",
-                          "podcast_settings"):
+                          "podcast_settings", "podcast_secrets"):
                 conn.execute(
                     f"ALTER TABLE public.{table} "
                     "ENABLE ROW LEVEL SECURITY")
@@ -420,6 +484,56 @@ class PodcastStore:
             if len(out) >= limit:
                 break
         return out
+
+
+    # free Gemini key secret (FP182c) ------------------------------
+    def free_key_status(self):
+        """Set/not-set + last 4 only; never the key itself."""
+        self.ensure_tables()
+        def read():
+            with self._connection() as conn:
+                return conn.execute(
+                    "SELECT gemini_free_key_enc,gemini_free_key_last4 "
+                    "FROM public.podcast_secrets WHERE id=1"
+                ).fetchone()
+        row = with_deadlock_retry(read)
+        if not row or not row[0]:
+            return {"set": False, "last4": "", "readable": False}
+        return {"set": True, "last4": row[1] or "",
+                "readable": bool(decrypt_secret(row[0]))}
+
+    def free_key(self):
+        """Decrypted key for server-side pipeline use only."""
+        self.ensure_tables()
+        def read():
+            with self._connection() as conn:
+                return conn.execute(
+                    "SELECT gemini_free_key_enc "
+                    "FROM public.podcast_secrets WHERE id=1"
+                ).fetchone()
+        row = with_deadlock_retry(read)
+        return decrypt_secret(row[0]) if row else ""
+
+    def save_free_key(self, key):
+        self.ensure_tables()
+        enc = encrypt_secret(key)
+        with self._connection() as conn:
+            conn.execute(
+                "INSERT INTO public.podcast_secrets "
+                "(id,gemini_free_key_enc,gemini_free_key_last4) "
+                "VALUES (1,%s,%s) ON CONFLICT (id) DO UPDATE SET "
+                "gemini_free_key_enc=EXCLUDED.gemini_free_key_enc, "
+                "gemini_free_key_last4="
+                "EXCLUDED.gemini_free_key_last4, updated_at=now()",
+                (enc, key[-4:]))
+        return {"set": True, "last4": key[-4:], "readable": True}
+
+    def clear_free_key(self):
+        self.ensure_tables()
+        with self._connection() as conn:
+            conn.execute(
+                "DELETE FROM public.podcast_secrets WHERE id=1")
+        return {"set": False, "last4": "", "readable": False}
 
     # settings --------------------------------------------------------
     def settings(self):

@@ -8,7 +8,7 @@ def test_swipe_between_tabs():
     assert "Math.abs(dx)<70" in TPL and "Math.abs(dy)*1.8" in TPL
     assert "closest('.shelf,.tabbar,input,select,textarea,dialog,.approw')" in TPL
     assert "function setHomeTab" in TPL and "gt_home_tab" in TPL
-    assert "fp182-v1" in SW
+    assert "fp182c-v1" in SW
 
 def test_app_buttons_top_of_categories_and_home():
     assert "${appRowHTML()}" in TPL  # all 8 on For you

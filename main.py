@@ -203,6 +203,9 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_podcasts_process",
     "api_podcasts_span_verdict",
     "api_podcasts_settings",
+    "api_podcasts_free_key_save",
+    "api_podcasts_free_key_clear",
+    "api_podcasts_free_key_test",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -6277,6 +6280,21 @@ def _podcast_store_or_503():
     return store, None
 
 
+def _podcast_free_key(store=None):
+    """DB-pasted key first, env slot second. Free tier only —
+    never a paid project key, so no silent bills. Server-side
+    only; the value is never returned to the client or logged."""
+    try:
+        store = store or podcast_store_or_none()
+        if store is not None:
+            key = store.free_key()
+            if key:
+                return key
+    except Exception:
+        pass
+    return podcast_lib.gemini_free_key()
+
+
 def _podcast_unavailable():
     return jsonify({"success": False,
                     "error": "Podcasts are unavailable right now."}), 503
@@ -6300,18 +6318,19 @@ def _run_podcast_pipeline(episode):
             segments, source = podcast_lib.fetch_feed_transcript(
                 episode.get("transcripts") or [])
             if not segments:
-                if not podcast_lib.gemini_free_key():
+                free_key = _podcast_free_key(store)
+                if not free_key:
                     store.processing_set(
                         key, episode=episode, status="needs_free_key",
                         error="This show publishes no transcript, and "
                               "free transcription is not set up yet. "
-                              "Add a free Gemini API key (see the "
-                              "note in Podcasts settings) and tap "
-                              "Skip ads again.")
+                              "Paste your free Gemini key in "
+                              "Podcasts → Ad skipping, then tap "
+                              "✂ Ads again.")
                     return
                 try:
                     segments = podcast_lib.transcribe_with_gemini_free(
-                        episode.get("audio_url") or "")
+                        episode.get("audio_url") or "", key=free_key)
                     source = "gemini-free"
                 except RuntimeError as exc:
                     store.processing_set(
@@ -6382,8 +6401,19 @@ def api_podcasts_state():
         state = store.state()
     except Exception:
         return _podcast_unavailable()
+    try:
+        key_status = store.free_key_status()
+    except Exception:
+        key_status = {"set": False, "last4": "", "readable": False}
+    env_key = podcast_lib.gemini_free_key()
+    state["free_key_set"] = bool(key_status.get("set") or env_key)
+    state["free_key_last4"] = (
+        key_status.get("last4") or (env_key[-4:] if env_key else ""))
+    state["free_key_source"] = (
+        "saved" if key_status.get("set")
+        else "server" if env_key else "")
     state["free_transcription_ready"] = bool(
-        podcast_lib.gemini_free_key())
+        key_status.get("readable") or env_key)
     return jsonify({"success": True, **state})
 
 
@@ -6695,6 +6725,59 @@ def api_podcasts_settings():
     except Exception:
         return _podcast_unavailable()
     return jsonify({"success": True, "settings": settings})
+
+
+
+@app.route("/api/podcasts/free-key", methods=["PUT"])
+def api_podcasts_free_key_save():
+    """Richie pastes his free-tier Gemini key over HTTPS (PIN
+    session). Stored encrypted; only set/last4 ever returned."""
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    key = str((request.json or {}).get("key") or "").strip()
+    if not key:
+        return jsonify({"success": False,
+                        "error": "Paste the key first."}), 400
+    if len(key) < 20 or len(key) > 300 or any(
+            c.isspace() for c in key):
+        return jsonify({"success": False,
+                        "error": "That does not look like a whole "
+                                 "API key — copy it again from "
+                                 "AI Studio and paste it here."}), 400
+    try:
+        status = store.save_free_key(key)
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True, "free_key_set": True,
+                    "free_key_last4": status["last4"],
+                    "free_transcription_ready": True})
+
+
+@app.route("/api/podcasts/free-key", methods=["DELETE"])
+def api_podcasts_free_key_clear():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        store.clear_free_key()
+    except Exception:
+        return _podcast_unavailable()
+    env_key = podcast_lib.gemini_free_key()
+    return jsonify({"success": True,
+                    "free_key_set": bool(env_key),
+                    "free_key_last4": env_key[-4:] if env_key else "",
+                    "free_transcription_ready": bool(env_key)})
+
+
+@app.route("/api/podcasts/free-key/test", methods=["POST"])
+def api_podcasts_free_key_test():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    ok, message = podcast_lib.test_gemini_free_key(
+        _podcast_free_key(store))
+    return jsonify({"success": True, "ok": ok, "message": message})
 
 
 _startup()

@@ -539,6 +539,40 @@ def gemini_free_key():
             or "").strip()
 
 
+def test_gemini_free_key(key, getter=None):
+    """One tiny free-tier call. Returns (ok, plain_message).
+
+    Never logs or echoes the key. A models-list read costs no
+    transcription quota.
+    """
+    key = str(key or "").strip()
+    if not key:
+        return False, "No key saved yet — paste your free key first."
+    get = getter or (lambda url, headers: requests.get(
+        url, headers=headers, timeout=20))
+    try:
+        resp = get(
+            "https://generativelanguage.googleapis.com/v1beta/"
+            "models/gemini-transcribe-1",
+            {"x-goog-api-key": key})
+    except Exception:
+        return False, ("Could not reach Google to test the key. "
+                       "Check the connection and try again.")
+    if resp.status_code == 200:
+        return True, ("Key works ✓ Free transcription is ready — "
+                      "tap ✂ Ads on an episode.")
+    if resp.status_code in (400, 401, 403):
+        return False, ("Google rejected that key. Check you copied "
+                       "the whole key from the free-tier project "
+                       "and paste it again.")
+    if resp.status_code == 429:
+        return False, ("Key is valid but the free limit is hit "
+                       "for now — try again later.")
+    return False, ("Google answered unexpectedly "
+                   f"({resp.status_code}). Try Test key again "
+                   "in a minute.")
+
+
 def _gemini_upload_audio(key, audio_bytes, mime="audio/mpeg"):
     """Files API resumable upload; returns file URI."""
     start = requests.post(

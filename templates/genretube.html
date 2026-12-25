@@ -514,7 +514,12 @@ function podHTML(){
  <label class="check"><input type="checkbox" id="podSetPromo" ${s.skip_self_promo?'checked':''}> Skip self-promotion (Patreon, rate-and-review…)</label>
  <label class="check"><input type="checkbox" id="podSetIntro" ${s.skip_intro_outro?'checked':''}> Skip intros and outros</label>
  <label class="check"><input type="checkbox" id="podSetAuto" ${s.auto_process?'checked':''}> Find ads automatically when I play or queue</label>
- <p class="sub2" style="margin:8px 0 0">Tap ✂ Ads on an episode to process it. Shows that publish a transcript are free; others use free-tier transcription${podState&&podState.free_transcription_ready?' (set up ✓)':' — not set up yet: create a free key at aistudio.google.com/apikey in a project with no billing, then Eddie adds it to Kaivor as KAIVOR_PODCAST_GEMINI_FREE_KEY'}. Results are cached, so replays cost nothing. Dynamically inserted ads can differ between copies — every skip offers Undo.</p></div>
+ <p class="sub2" style="margin:8px 0 0">Tap ✂ Ads on an episode to process it. Shows that publish a transcript are free; others use free-tier transcription${podState&&podState.free_transcription_ready?' (set up ✓)':''}. Results are cached, so replays cost nothing. Dynamically inserted ads can differ between copies — every skip offers Undo.</p>
+ <p class="sub2" style="margin:12px 0 6px"><b>Free Gemini key</b> — ${podState&&podState.free_key_set?('saved ✓ ending …'+esc(podState.free_key_last4||'')):'not saved yet'}. Paste it here (never in chat); it is stored encrypted in Kaivor and only ever used for free-tier transcription.</p>
+ <div class="row"><input type="password" id="podFreeKey" placeholder="Paste free Gemini API key…" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="flex:1;margin:0" class="search">
+ <button id="podFreeKeySave" class="primary" style="flex:0 0 96px">Save key</button></div>
+ <div class="row" style="margin-top:8px"><button id="podFreeKeyTest">Test key</button>${podState&&podState.free_key_set?'<button id="podFreeKeyClear">Remove key</button>':''}</div>
+ <p class="sub2" id="podFreeKeyMsg" style="margin:8px 0 0"></p></div>
  <h2>Import from Pocket Casts</h2>
  <p class="sub2">Pocket Casts → Settings → export OPML, then paste it here.</p>
  <textarea id="podOpml" rows="4" placeholder="Paste OPML…" style="width:100%;border-radius:12px;border:1px solid #26262e;background:#141418;color:#fff;padding:12px"></textarea>
@@ -777,6 +782,22 @@ function podBind(){
    if(podState)podState.settings=d.settings;toast('Saved ✓')}catch(e){toast(e.message)}};
  ['podSetAds','podSetPromo','podSetIntro','podSetAuto'].forEach(id=>{
   const el=$(id);if(el)el.onchange=saveSettings});
+
+ const fkSave=$('podFreeKeySave');if(fkSave)fkSave.onclick=async()=>{
+  const input=$('podFreeKey'),key=input.value.trim();
+  if(!key){toast('Paste the key first');return}
+  try{const d=await podApi('/api/podcasts/free-key',{method:'PUT',body:JSON.stringify({key:key})});
+   input.value='';toast('Key saved ✓ ending …'+d.free_key_last4);podLoad()}
+  catch(e){toast(e.message)}};
+ const fkTest=$('podFreeKeyTest');if(fkTest)fkTest.onclick=async()=>{
+  const msg=$('podFreeKeyMsg');if(msg)msg.textContent='Testing…';
+  try{const d=await podApi('/api/podcasts/free-key/test',{method:'POST',body:'{}'});
+   if(msg)msg.textContent=d.message;toast(d.ok?'Key works ✓':'Key test failed')}
+  catch(e){if(msg)msg.textContent=e.message;toast(e.message)}};
+ const fkClear=$('podFreeKeyClear');if(fkClear)fkClear.onclick=async()=>{
+  if(!confirm('Remove the saved free Gemini key?'))return;
+  try{await podApi('/api/podcasts/free-key',{method:'DELETE'});
+   toast('Key removed');podLoad()}catch(e){toast(e.message)}};
  const opmlBtn=$('podOpmlBtn');if(opmlBtn)opmlBtn.onclick=async()=>{
   const text=$('podOpml').value.trim();if(!text){toast('Paste the OPML first');return}
   try{const d=await podApi('/api/podcasts/opml',{method:'POST',body:JSON.stringify({text:text})});
