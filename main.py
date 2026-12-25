@@ -5752,12 +5752,15 @@ def genretube_page():
     if denied is not None:
         from flask import redirect
         add = request.args.get("add") or ""
+        if request.args.get("podcasts") == "1" and not add:
+            add = "__podcasts__"
         if add:
             # FP176 add-flow while locked: inline PIN form (FP172
             # pattern) so the shared link survives unlock and lands
             # back on /media?add=… with the dialog open.
             from html import escape as _escape
-            next_target = "/media?add=" + quote(add, safe="")
+            next_target = ("/media?podcasts=1" if add == "__podcasts__"
+                           else "/media?add=" + quote(add, safe=""))
             return (
                 "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\">"
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -5766,7 +5769,7 @@ def genretube_page():
                 "font-family:system-ui,sans-serif;padding:32px 20px\">"
                 "<h1 style=\"font-size:1.4rem\">▶ Encore</h1>"
                 "<p style=\"color:#a1a1aa\">Unlock with your Reading PIN to "
-                "file that video.</p>"
+                "open Encore.</p>"
                 "<form method=\"post\" action=\"/reading/login\">"
                 f"<input type=\"hidden\" name=\"next\" value=\"{_escape(next_target, quote=True)}\">"
                 "<input type=\"password\" name=\"pin\" autocapitalize=\"none\" autocorrect=\"off\" spellcheck=\"false\" "
