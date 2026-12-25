@@ -32,8 +32,9 @@ import requests
 from source_manager import FeedCheckError, fetch_feed_safely
 
 ITUNES_SEARCH = "https://itunes.apple.com/search"
-_UA = ("Mozilla/5.0 (compatible; KaivorPodcasts/1.0; "
-       "+personal podcast player) AppleCoreMedia/1.0")
+_UA = ("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+       "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 "
+       "AppleCoreMedia/1.0")  # FP182f: some hosts 403/415 bot UAs
 NS = {
     "itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd",
     "podcast": "https://podcastindex.org/namespace/1.0",
@@ -286,7 +287,7 @@ def fetch_feed(feed_url, limit=60):
     for attempt in range(2):
         try:
             result = fetch_feed_safely(
-                feed_url, timeout=20, max_bytes=12_000_000,
+                feed_url, timeout=20, max_bytes=48_000_000,  # FP182f huge back catalogues
                 max_redirects=8, user_agent=_UA, allow_userinfo=True,
                 accept=("application/rss+xml, application/atom+xml, "
                         "application/xml, text/xml, */*"))
