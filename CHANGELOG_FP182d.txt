@@ -1,0 +1,11 @@
+FP182d — Cron-token OPML import for Encore Podcasts (Richie
+authorised importing his Pocket Casts export, 40 feeds, 25 Dec
+2026; PIN never asked for).
+
+- POST /api/podcasts/opml also accepts KAIVOR_CRON_TOKEN bearer
+  (FP171 pattern) so Eddie can import server-side; browsers
+  still need the PIN session. Unauthenticated still 401.
+- GET /api/podcasts/state likewise accepts the cron token for
+  import read-back verification.
+- No other podcast mutation gains a bypass; free-key endpoints
+  stay PIN-only. Service worker fp182d-v1.

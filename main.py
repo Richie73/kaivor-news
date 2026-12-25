@@ -283,6 +283,12 @@ def _require_news_mutation_access():
         return None
     if request.endpoint not in _GUARDED_MUTATION_ENDPOINTS:
         return None
+    # FP182d: OPML import also accepts the cron token so Eddie can
+    # import Richie's Pocket Casts export server-side without his
+    # PIN; browsers still need the PIN session. Same pattern as
+    # FP171 personal GETs.
+    if request.endpoint == "api_podcasts_opml" and _cron_authorized():
+        return None
     return check_mutation_access()
 
 
@@ -6391,7 +6397,8 @@ def _run_podcast_pipeline(episode):
 
 @app.route("/api/podcasts/state", methods=["GET"])
 def api_podcasts_state():
-    denied = check_mutation_access()
+    # FP182d: cron token may read state back to verify an import.
+    denied = None if _cron_authorized() else check_mutation_access()
     if denied is not None:
         return denied
     store, error = _podcast_store_or_503()
