@@ -1,0 +1,54 @@
+FP182 — Encore Podcasts: ad-skipping podcast player in Encore's
+Listen tab (Richie 25 Dec 2026: "build the very best product at
+free or very, very cheap cost that skips as many of the ads as
+possible" + "Can this be added to encore").
+
+- Listen tab gets a visible Podcasts panel at the top (app buttons
+  stay below it); full player/library/search/queue is a sub-view
+  inside Encore. Five tabs, swipe, bottom nav and Hub glyphs
+  unchanged. Hub Encore card gains a Podcasts entry link
+  (/media?podcasts=1).
+- Search via iTunes Search API (free, keyless, verified live);
+  subscribe by search result or pasted RSS; OPML import for
+  Pocket Casts exports; folders/tags on subscriptions.
+- Episodes from RSS: artwork, duration, published date, feed
+  transcript/chapters tags parsed. Empty library ships honest —
+  no invented subscriptions.
+- Player: play/pause, seek bar, ±30s, speed cycle (saved),
+  sleep timer, queue with reorder + auto-next, resume positions
+  synced server-side, history, bookmarks with notes, mark played
+  on finish, offline download to phone Cache Storage, Media
+  Session metadata/handlers for car Bluetooth controls.
+  No Android Auto (Richie: not bothered, Bluetooth playback is
+  the requirement).
+- Ad skipping pipeline, per episode he plays/queues/taps ✂ Ads:
+  1. show's published transcript from the feed (free);
+  2. Gemini Transcribe 1 word timestamps on a FREE-tier key
+     (KAIVOR_PODCAST_GEMINI_FREE_KEY) — never a paid key, so no
+     silent transcription bills; without it the job reports
+     needs_free_key with a plain instruction;
+  3. ad detection: one cached cheap text-model call over the
+     timestamped transcript (quoted first/last words mapped to
+     times; unfound quotes dropped, never guessed) merged with a
+     free explicit-sponsor-language heuristic.
+  Spans: ad / self_promo / intro / outro with separate toggles,
+  confidence, confirm/deny per segment (denied never skips),
+  auto-skip with toast + Undo button, honest processing status
+  (queued/transcribing/detecting/ready/failed/needs_free_key).
+  Results cached per episode copy; replays cost nothing.
+  Dynamically inserted ads can differ between the processed copy
+  and the phone's stream — Undo + confirm/deny cover that.
+- Transcript view with tap-to-seek lines, cached episode summary
+  + key points, search across processed transcripts.
+- Storage: public.podcast_* create-on-first-use, RLS on, no
+  policies; FP180 ensure-once + advisory lock; all endpoints
+  PIN-gated (401 unauthenticated); friendly errors only, no raw
+  DB errors to UI. Service worker fp182-v1.
+- Cost: search/RSS/feed transcripts free; free-tier transcription
+  £0 within Google's free limits; ad detection + summary are
+  fractions of a penny per episode via the existing OpenRouter
+  route, cached forever. Local faster-whisper/SponsorSieve
+  fallback assessed and deferred (Cloud Run CPU + model size;
+  free-tier route covers it) — next pack if Google tightens.
+- Tests: tests/test_fp182_podcasts.py (12) + Encore/gating/
+  investing/deadlock suites; SW version pins updated to fp182.

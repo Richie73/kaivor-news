@@ -206,6 +206,6 @@ def test_invariants():
                  "S.browser_fallback_url="]:
         assert frag in TPL, frag
     assert "play.google.com" not in TPL
-    assert "fp181-v1" in SW
+    assert "fp182-v1" in SW
     for endpoint in ("api_genretube_add_url", "api_genretube_watch_later"):
         assert '"%s"' % endpoint in MAIN

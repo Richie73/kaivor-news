@@ -237,6 +237,6 @@ def test_locked_share_client_logic_present():
 
 def test_service_worker_bumped_and_shared_links_not_cached():
     sw = (ROOT / "static" / "service-worker.js").read_text()
-    assert "fp172-v1" in sw
+    assert "fp182-v1" in sw
     assert "'/share'" in sw and "'/read'" in sw
     assert "isSharedLink" in sw

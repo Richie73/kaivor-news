@@ -190,6 +190,19 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_investing_holding_update",
     "api_investing_holding_remove",
     "api_investing_settings_save",
+    "api_podcasts_subscribe",
+    "api_podcasts_unsubscribe",
+    "api_podcasts_folder",
+    "api_podcasts_opml",
+    "api_podcasts_queue_add",
+    "api_podcasts_queue_remove",
+    "api_podcasts_queue_reorder",
+    "api_podcasts_episode_state",
+    "api_podcasts_bookmark_add",
+    "api_podcasts_bookmark_remove",
+    "api_podcasts_process",
+    "api_podcasts_span_verdict",
+    "api_podcasts_settings",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -6233,6 +6246,451 @@ def api_investing_settings_save():
     except Exception:
         return jsonify({"success": False,
                         "error": "Investing is unavailable right now."}), 503
+    return jsonify({"success": True, "settings": settings})
+
+
+
+# FP182: Encore Podcasts — Richie's ad-skipping podcast player,
+# living in Encore's Listen tab (/media), not a standalone section.
+# PIN-gated like Investing/Encore (mutations in
+# _GUARDED_MUTATION_ENDPOINTS, GETs check the session). Search is
+# iTunes (free/keyless), episodes from RSS, transcripts from the
+# feed first then Gemini Transcribe on a FREE-tier key only
+# (KAIVOR_PODCAST_GEMINI_FREE_KEY — never a paid key, so no silent
+# bills), ad detection one cached cheap text call + free heuristic.
+from podcast_store import podcast_store_or_none
+import podcasts as podcast_lib
+
+_podcast_process_lock = threading.Semaphore(1)
+_podcast_processing_keys = set()
+_podcast_processing_guard = threading.Lock()
+
+
+def _podcast_store_or_503():
+    store = podcast_store_or_none()
+    if store is None:
+        return None, (jsonify({"success": False,
+                                "error": "Podcasts are not configured on this server."}), 503)
+    return store, None
+
+
+def _podcast_unavailable():
+    return jsonify({"success": False,
+                    "error": "Podcasts are unavailable right now."}), 503
+
+
+def _run_podcast_pipeline(episode):
+    """Transcribe + detect ads for one episode copy. Background
+    thread, one at a time; status lives in the store so the
+    client can poll it honestly. Never invents skip ranges."""
+    key = episode.get("key") or ""
+    store = podcast_store_or_none()
+    if store is None or not key:
+        return
+    with _podcast_process_lock:
+        try:
+            current = store.processing_get(key) or {}
+            if current.get("status") == "ready":
+                return
+            store.processing_set(key, episode=episode,
+                                 status="transcribing", error="")
+            segments, source = podcast_lib.fetch_feed_transcript(
+                episode.get("transcripts") or [])
+            if not segments:
+                if not podcast_lib.gemini_free_key():
+                    store.processing_set(
+                        key, episode=episode, status="needs_free_key",
+                        error="This show publishes no transcript, and "
+                              "free transcription is not set up yet. "
+                              "Add a free Gemini API key (see the "
+                              "note in Podcasts settings) and tap "
+                              "Skip ads again.")
+                    return
+                try:
+                    segments = podcast_lib.transcribe_with_gemini_free(
+                        episode.get("audio_url") or "")
+                    source = "gemini-free"
+                except RuntimeError as exc:
+                    store.processing_set(
+                        key, episode=episode, status="failed",
+                        error=str(exc)[:300])
+                    return
+                except Exception:
+                    store.processing_set(
+                        key, episode=episode, status="failed",
+                        error="Transcription could not finish. "
+                              "Tap Skip ads to try again.")
+                    return
+            segments = podcast_lib.group_segments(segments)
+            if not segments or segments[0].get("start") is None:
+                store.processing_set(
+                    key, episode=episode, status="no_transcript",
+                    transcript=segments, source=source or "",
+                    error="A transcript exists but has no timings, "
+                          "so ad skips cannot be mapped safely.")
+                return
+            store.processing_set(key, episode=episode,
+                                 status="detecting", source=source,
+                                 transcript=segments)
+            spans = podcast_lib.heuristic_spans(segments)
+            model_error = ""
+            try:
+                spans = podcast_lib.merge_spans(
+                    spans + podcast_lib.detect_ads_with_model(
+                        segments, episode.get("show_title") or "",
+                        episode.get("title") or ""))
+            except Exception:
+                model_error = ("Ad detection model unavailable; "
+                               "keyword detection only this time.")
+            summary = current.get("summary") or ""
+            if not summary:
+                try:
+                    summary = podcast_lib.summarise_episode(
+                        segments, episode.get("show_title") or "",
+                        episode.get("title") or "")
+                except Exception:
+                    summary = ""
+            store.processing_set(key, episode=episode, status="ready",
+                                 source=source, transcript=segments,
+                                 spans=spans, summary=summary,
+                                 error=model_error)
+        except Exception:
+            try:
+                store.processing_set(
+                    key, episode=episode, status="failed",
+                    error="Ad skipping could not finish. "
+                          "Tap Skip ads to try again.")
+            except Exception:
+                pass
+        finally:
+            with _podcast_processing_guard:
+                _podcast_processing_keys.discard(key)
+
+
+@app.route("/api/podcasts/state", methods=["GET"])
+def api_podcasts_state():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        state = store.state()
+    except Exception:
+        return _podcast_unavailable()
+    state["free_transcription_ready"] = bool(
+        podcast_lib.gemini_free_key())
+    return jsonify({"success": True, **state})
+
+
+@app.route("/api/podcasts/search", methods=["GET"])
+def api_podcasts_search():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    try:
+        results = podcast_lib.search_podcasts(
+            request.args.get("q") or "")
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Podcast search is unavailable right now."}), 503
+    return jsonify({"success": True, "results": results})
+
+
+@app.route("/api/podcasts/feed", methods=["GET"])
+def api_podcasts_feed():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    feed_url = str(request.args.get("url") or "").strip()
+    if not feed_url:
+        return jsonify({"success": False,
+                        "error": "No feed address given."}), 400
+    try:
+        show, episodes = podcast_lib.fetch_feed(feed_url)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "That feed could not be read. Check the address and try again."}), 502
+    try:
+        states = store.episode_states([e["key"] for e in episodes])
+    except Exception:
+        states = {}
+    for ep in episodes:
+        st = states.get(ep["key"]) or {}
+        ep["position"] = st.get("position") or 0
+        ep["played"] = bool(st.get("played"))
+    return jsonify({"success": True, "show": show,
+                    "episodes": episodes})
+
+
+@app.route("/api/podcasts/subscribe", methods=["POST"])
+def api_podcasts_subscribe():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    feed_url = str(data.get("feed_url") or "").strip()
+    if not feed_url:
+        return jsonify({"success": False,
+                        "error": "Paste a podcast feed address or pick a search result."}), 400
+    if not data.get("title"):
+        try:
+            show, _eps = podcast_lib.fetch_feed(feed_url, limit=1)
+            data = {**data, **show}
+        except Exception:
+            return jsonify({"success": False,
+                            "error": "That feed could not be read. Check the address and try again."}), 502
+    try:
+        sub_id = store.add_subscription(data)
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True, "id": sub_id})
+
+
+@app.route("/api/podcasts/subscriptions/<int:sub_id>",
+           methods=["DELETE"])
+def api_podcasts_unsubscribe(sub_id):
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        removed = store.remove_subscription(sub_id)
+    except Exception:
+        return _podcast_unavailable()
+    if not removed:
+        return jsonify({"success": False,
+                        "error": "No subscription with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/subscriptions/<int:sub_id>/folder",
+           methods=["PUT"])
+def api_podcasts_folder(sub_id):
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        saved = store.set_folder(
+            sub_id, (request.json or {}).get("folder"))
+    except Exception:
+        return _podcast_unavailable()
+    if not saved:
+        return jsonify({"success": False,
+                        "error": "No subscription with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/opml", methods=["POST"])
+def api_podcasts_opml():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    text = str((request.json or {}).get("text") or "")
+    if not text.strip():
+        return jsonify({"success": False,
+                        "error": "Paste your OPML export first."}), 400
+    try:
+        entries = podcast_lib.parse_opml(text.encode())
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "That OPML could not be read."}), 400
+    added = 0
+    for entry in entries[:200]:
+        try:
+            if store.add_subscription(entry):
+                added += 1
+        except Exception:
+            continue
+    return jsonify({"success": True, "added": added,
+                    "found": len(entries)})
+
+
+@app.route("/api/podcasts/queue", methods=["POST"])
+def api_podcasts_queue_add():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    episode = (request.json or {}).get("episode") or {}
+    try:
+        saved = store.queue_add(episode)
+    except Exception:
+        return _podcast_unavailable()
+    if not saved:
+        return jsonify({"success": False,
+                        "error": "That episode could not be queued."}), 400
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/queue/remove", methods=["POST"])
+def api_podcasts_queue_remove():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        store.queue_remove(str((request.json or {}).get("key") or ""))
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/queue/reorder", methods=["POST"])
+def api_podcasts_queue_reorder():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        store.queue_reorder((request.json or {}).get("keys") or [])
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/episode-state", methods=["POST"])
+def api_podcasts_episode_state():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    try:
+        store.save_episode_state(
+            data.get("episode") or {}, data.get("position"),
+            data.get("played"))
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/bookmarks", methods=["POST"])
+def api_podcasts_bookmark_add():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    try:
+        bookmark_id = store.bookmark_add(
+            data.get("episode") or {}, data.get("at_seconds"),
+            data.get("note"))
+    except Exception:
+        return _podcast_unavailable()
+    if not bookmark_id:
+        return jsonify({"success": False,
+                        "error": "That bookmark could not be saved."}), 400
+    return jsonify({"success": True, "id": bookmark_id})
+
+
+@app.route("/api/podcasts/bookmarks/<int:bookmark_id>",
+           methods=["DELETE"])
+def api_podcasts_bookmark_remove(bookmark_id):
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        store.bookmark_remove(bookmark_id)
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/process", methods=["POST"])
+def api_podcasts_process():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    episode = (request.json or {}).get("episode") or {}
+    key = str(episode.get("key") or "")
+    if not key or not episode.get("audio_url"):
+        return jsonify({"success": False,
+                        "error": "That episode cannot be processed."}), 400
+    try:
+        current = store.processing_get(key)
+    except Exception:
+        return _podcast_unavailable()
+    if current and current.get("status") == "ready":
+        return jsonify({"success": True, **current})
+    with _podcast_processing_guard:
+        already = key in _podcast_processing_keys
+        if not already:
+            _podcast_processing_keys.add(key)
+    if not already:
+        try:
+            store.processing_set(key, episode=episode,
+                                 status="queued", error="")
+        except Exception:
+            return _podcast_unavailable()
+        threading.Thread(
+            target=_run_podcast_pipeline, args=(episode,),
+            daemon=True, name="kaivor-podcast-process").start()
+    return jsonify({"success": True, "status": "queued",
+                    "spans": [], "transcript": [], "summary": "",
+                    "error": ""})
+
+
+@app.route("/api/podcasts/processing", methods=["GET"])
+def api_podcasts_processing():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    key = str(request.args.get("key") or "")
+    try:
+        current = store.processing_get(key)
+    except Exception:
+        return _podcast_unavailable()
+    if not current:
+        return jsonify({"success": True, "status": "none",
+                        "spans": [], "transcript": [],
+                        "summary": "", "error": ""})
+    return jsonify({"success": True, **current})
+
+
+@app.route("/api/podcasts/span-verdict", methods=["POST"])
+def api_podcasts_span_verdict():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    try:
+        updated = store.span_verdict(
+            str(data.get("key") or ""), int(data.get("index") or 0),
+            str(data.get("verdict") or ""))
+    except Exception:
+        return _podcast_unavailable()
+    if not updated:
+        return jsonify({"success": False,
+                        "error": "That ad segment was not found."}), 404
+    return jsonify({"success": True, "spans": updated["spans"]})
+
+
+@app.route("/api/podcasts/transcript-search", methods=["GET"])
+def api_podcasts_transcript_search():
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        results = store.search_transcripts(request.args.get("q") or "")
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True, "results": results})
+
+
+@app.route("/api/podcasts/settings", methods=["PUT"])
+def api_podcasts_settings():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        settings = store.save_settings(request.json or {})
+    except Exception:
+        return _podcast_unavailable()
     return jsonify({"success": True, "settings": settings})
 
 

@@ -286,12 +286,12 @@ function setHomeTab(t){if(!HOME_TABS.includes(t))return;homeTab=t;lsSet('gt_home
 // vertical scrolling and shelf scrolling are untouched.
 let _sw=null;
 document.addEventListener('touchstart',e=>{
- if(tab!=="Home"||genre||mixOpen||e.touches.length!==1){_sw=null;return}
+ if(tab!=="Home"||genre||mixOpen||podOpen||e.touches.length!==1){_sw=null;return}
  if(e.target.closest('.shelf,.tabbar,input,select,textarea,dialog,.approw')){_sw=null;return}
  const t=e.touches[0];_sw={x:t.clientX,y:t.clientY,ts:Date.now()};
 },{passive:true});
 document.addEventListener('touchend',e=>{
- if(!_sw||tab!=="Home"||genre||mixOpen){_sw=null;return}
+ if(!_sw||tab!=="Home"||genre||mixOpen||podOpen){_sw=null;return}
  const t=e.changedTouches[0],dx=t.clientX-_sw.x,dy=t.clientY-_sw.y,dt=Date.now()-_sw.ts;_sw=null;
  if(dt>600||Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.8)return;
  const i=HOME_TABS.indexOf(homeTab);
@@ -314,6 +314,7 @@ function bind(){ bindUni();
  document.querySelectorAll('[data-genre]').forEach(b=>b.onclick=()=>{genre=b.dataset.genre;tab="Feed";render()});
  document.querySelectorAll('[data-fav]').forEach(b=>b.onclick=async()=>{const on=!favs.has(b.dataset.fav);on?favs.add(b.dataset.fav):favs.delete(b.dataset.fav);render();try{await fetch('/api/genretube/favourite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({video_id:b.dataset.fav,favourite:on})})}catch(e){}});
  const nt=$('newGenre');if(nt)nt.onclick=()=>openAdd();
+ podBind();
  const sh=$('shuffle');if(sh)sh.onclick=()=>{const l=lib;const pick=l[Math.floor(Math.random()*l.length)];recordPlay(pick.id);location.href='https://www.youtube.com/watch?v='+pick.id};
 }
 
@@ -381,7 +382,8 @@ function homeHTML(){
   <h2>Watch next</h2><p class="sub2">From your genre shelves · opens in Morphe</p>
   ${picks.map(card).join('')}`;
  }else if(homeTab==="Listen"){
-  body=`${appRowHTML(["Pocket Casts","Audible","Kindle","Amazon Music"])}
+  body=`${podPanelHTML()}
+  ${appRowHTML(["Pocket Casts","Audible","Kindle","Amazon Music"])}
   ${pickUp.listen}
   ${librivoxHTML()}`;
  }else if(homeTab==="Gigs"){
@@ -394,6 +396,416 @@ function homeHTML(){
  ${body}`;
 }
 
+
+// FP182 Encore Podcasts: ad-skipping podcast player in Listen.
+// Library/queue/positions/bookmarks/ad spans live server-side
+// (PIN-gated /api/podcasts/*); playback streams from the show's
+// own enclosure URL. Ad ranges come from the processed copy —
+// dynamically inserted ads can differ between copies, so every
+// skip shows an Undo and spans can be confirmed/denied.
+let podOpen=false,podState=null,podShow=null,podEpisodes=[],podResults=null;
+let podDetail=null,podProcessing=null,podFolder='',podSearchResults=null;
+const podAudio=document.createElement('audio');
+podAudio.preload='metadata';podAudio.style.display='none';
+document.body.appendChild(podAudio);
+let podNow=null,podSkipped=new Set(),podUndo=null,podSleepTimer=null;
+let podLastSave=0,podPoll=null;
+async function podApi(path,opts){
+ const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
+ const d=await r.json().catch(()=>({}));
+ if(!d.success)throw new Error(d.error||'Podcasts unavailable right now.');
+ return d;
+}
+async function podLoad(){
+ try{podState=await podApi('/api/podcasts/state')}catch(e){podState={error:e.message,subscriptions:[],queue:[],history:[],bookmarks:[],settings:{}}}
+ if(podOpen||homeTab==='Listen')render();
+}
+function podFmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+ return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
+function podDate(iso){if(!iso)return '';const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
+function podSettings(){return (podState&&podState.settings)||{skip_ads:true,skip_self_promo:true,skip_intro_outro:false,speed:1,auto_process:true}}
+function podPanelHTML(){
+ const cont=podState&&podState.history&&podState.history.find(h=>!h.played&&h.position>30);
+ const subs=podState&&podState.subscriptions?podState.subscriptions.length:0;
+ return `<h2>🎧 Podcasts</h2><p class="sub2">Your ad-skipping player, inside Encore</p>
+ <div class="panel"><div class="big">Skip the ads. Keep the show.</div>
+ <p class="sub2" style="margin:6px 0 0">${subs?subs+' subscription'+(subs===1?'':'s')+' · queue, bookmarks and positions sync in Kaivor':'Search, subscribe, or import your Pocket Casts OPML export'}</p>
+ ${cont?`<p class="sub2" style="margin:6px 0 0">Continue: ${esc(cont.episode.title||'')} · ${podFmt(cont.position)} in</p>`:''}
+ <div class="row"><button id="podOpenBtn" class="primary">▶ Open Podcasts</button></div></div>`;
+}
+function podEpisodeRow(ep){
+ const st=podProcessing&&podNow&&podNow.key===ep.key?podProcessing.status:'';
+ return `<div class="gig" style="align-items:flex-start">
+ <img src="${esc(ep.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
+ <div style="flex:1;min-width:0"><div class="gt">${esc(ep.title)}</div>
+ <div class="gs">${esc(ep.show_title||'')} · ${podDate(ep.published)}${ep.duration?' · '+podFmt(ep.duration):''}${ep.played?' · Played':''}${ep.position>30&&!ep.played?' · '+podFmt(ep.position)+' in':''}</div>
+ <div class="row" style="margin-top:8px">
+ <button class="primary" data-pod-play="${esc(ep.key)}">▶ Play</button>
+ <button data-pod-queue="${esc(ep.key)}">＋ Queue</button>
+ <button data-pod-ads="${esc(ep.key)}">✂ Ads</button>
+ </div></div></div>`;
+}
+function podFindEpisode(key){
+ const pools=[podEpisodes,(podState&&podState.queue)||[],
+  ((podState&&podState.history)||[]).map(h=>h.episode),
+  ((podState&&podState.bookmarks)||[]).map(b=>b.episode)];
+ for(const pool of pools){const hit=(pool||[]).find(e=>e&&e.key===key);if(hit)return hit}
+ if(podNow&&podNow.key===key)return podNow;
+ return null;
+}
+function podHTML(){
+ const s=podSettings();
+ const subs=(podState&&podState.subscriptions)||[];
+ const folders=[...new Set(subs.map(x=>x.folder).filter(Boolean))];
+ const shownSubs=podFolder?subs.filter(x=>x.folder===podFolder):subs;
+ let body=`<div class="row" style="margin:6px 0 10px"><button id="podBack">‹ Listen</button></div>
+ <h1>🎧 Podcasts</h1><p class="sub">Ad-skipping player · positions sync in Kaivor</p>
+ <div class="row"><input class="search" id="podQ" placeholder="Search podcasts…" style="flex:1;margin:0">
+ <button id="podSearchBtn" class="primary" style="flex:0 0 96px">Search</button></div>
+ <div class="row" style="margin-top:8px"><input class="search" id="podFeedUrl" placeholder="…or paste an RSS feed address" style="flex:1;margin:0">
+ <button id="podFeedBtn" style="flex:0 0 96px">Subscribe</button></div>`;
+ if(podResults){
+  body+=`<h2>Results</h2>`+(podResults.length?podResults.map((r,i)=>`
+  <div class="gig"><img src="${esc(r.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
+  <div style="flex:1;min-width:0"><div class="gt">${esc(r.title)}</div><div class="gs">${esc(r.author||'')}</div></div>
+  <button class="chip" data-pod-sub="${i}">Subscribe</button></div>`).join('')
+  :'<p class="sub2">No podcasts found for that search.</p>');
+ }
+ body+=`<h2>Your subscriptions</h2>`;
+ if(folders.length)body+=`<div class="chips"><button class="chip" data-pod-folder="">All</button>${folders.map(f=>`<button class="chip" data-pod-folder="${esc(f)}">${esc(f)}</button>`).join('')}</div>`;
+ if(!subs.length)body+=`<p class="sub2">Nothing yet. Search above, paste a feed, or import from Pocket Casts below — Pocket Casts exports OPML from its settings.</p>`;
+ else body+=shownSubs.map(sub=>`
+  <div class="gig"><img src="${esc(sub.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
+  <div style="flex:1;min-width:0"><div class="gt">${esc(sub.title||sub.feed_url)}</div>
+  <div class="gs">${esc(sub.author||'')}${sub.folder?' · 📁 '+esc(sub.folder):''}</div>
+  <div class="row" style="margin-top:8px"><button class="primary" data-pod-open-show="${esc(sub.feed_url)}">Episodes</button>
+  <button data-pod-folder-set="${sub.id}">Folder</button>
+  <button data-pod-unsub="${sub.id}">Remove</button></div></div></div>`).join('');
+ if(podShow){
+  body+=`<h2>${esc(podShow.title||'Episodes')}</h2><p class="sub2">${esc(podShow.author||'')}</p>`
+   +podEpisodes.map(podEpisodeRow).join('');
+ }
+ const queue=(podState&&podState.queue)||[];
+ if(queue.length)body+=`<h2>Up next</h2>`+queue.map((ep,i)=>`
+  <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc(ep.title||'')}</div>
+  <div class="gs">${esc(ep.show_title||'')}</div>
+  <div class="row" style="margin-top:8px"><button class="primary" data-pod-play="${esc(ep.key)}">▶ Play</button>
+  <button data-pod-up="${i}" ${i===0?'disabled':''}>↑</button>
+  <button data-pod-down="${i}" ${i===queue.length-1?'disabled':''}>↓</button>
+  <button data-pod-dequeue="${esc(ep.key)}">Remove</button></div></div></div>`).join('');
+ const hist=((podState&&podState.history)||[]).filter(h=>h.episode&&h.episode.key);
+ if(hist.length)body+=`<h2>History</h2>`+hist.slice(0,15).map(h=>podEpisodeRow(
+   Object.assign({},h.episode,{position:h.position,played:h.played}))).join('');
+ const marks=(podState&&podState.bookmarks)||[];
+ if(marks.length)body+=`<h2>Bookmarks</h2>`+marks.map(b=>`
+  <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc((b.episode&&b.episode.title)||'')}</div>
+  <div class="gs">${podFmt(b.at_seconds)}${b.note?' · '+esc(b.note):''}</div>
+  <div class="row" style="margin-top:8px"><button class="primary" data-pod-bookmark-play="${b.id}">▶ Play from here</button>
+  <button data-pod-bookmark-del="${b.id}">Delete</button></div></div></div>`).join('');
+ body+=`<h2>Transcript search</h2>
+ <div class="row"><input class="search" id="podTQ" placeholder="Search processed episodes…" style="flex:1;margin:0">
+ <button id="podTSearchBtn" style="flex:0 0 96px">Search</button></div>`;
+ if(podSearchResults)body+=podSearchResults.length?podSearchResults.map(r=>`
+  <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc((r.episode&&r.episode.title)||'')}</div>
+  <div class="gs">${podFmt(r.start)} · ${esc(r.text||'')}</div></div></div>`).join('')
+  :'<p class="sub2">No matches in processed transcripts yet.</p>';
+ body+=`<h2>Ad skipping</h2><div class="panel">
+ <label class="check"><input type="checkbox" id="podSetAds" ${s.skip_ads?'checked':''}> Skip adverts</label>
+ <label class="check"><input type="checkbox" id="podSetPromo" ${s.skip_self_promo?'checked':''}> Skip self-promotion (Patreon, rate-and-review…)</label>
+ <label class="check"><input type="checkbox" id="podSetIntro" ${s.skip_intro_outro?'checked':''}> Skip intros and outros</label>
+ <label class="check"><input type="checkbox" id="podSetAuto" ${s.auto_process?'checked':''}> Find ads automatically when I play or queue</label>
+ <p class="sub2" style="margin:8px 0 0">Tap ✂ Ads on an episode to process it. Shows that publish a transcript are free; others use free-tier transcription${podState&&podState.free_transcription_ready?' (set up ✓)':' — not set up yet: create a free key at aistudio.google.com/apikey in a project with no billing, then Eddie adds it to Kaivor as KAIVOR_PODCAST_GEMINI_FREE_KEY'}. Results are cached, so replays cost nothing. Dynamically inserted ads can differ between copies — every skip offers Undo.</p></div>
+ <h2>Import from Pocket Casts</h2>
+ <p class="sub2">Pocket Casts → Settings → export OPML, then paste it here.</p>
+ <textarea id="podOpml" rows="4" placeholder="Paste OPML…" style="width:100%;border-radius:12px;border:1px solid #26262e;background:#141418;color:#fff;padding:12px"></textarea>
+ <div class="row" style="margin-top:8px"><button id="podOpmlBtn" class="primary">Import subscriptions</button></div>`;
+ if(podDetail)body+=podDetailHTML();
+ return body;
+}
+function podDetailHTML(){
+ const d=podDetail,p=podProcessing||{};
+ const statusText={none:'Not processed yet — tap Find ads.',queued:'Queued…',
+  transcribing:'Transcribing the episode…',detecting:'Finding the adverts…',
+  ready:'Adverts mapped ✓',failed:p.error||'Processing failed.',
+  needs_free_key:p.error||'Free transcription not set up yet.',
+  no_transcript:p.error||'No timed transcript available.'}[p.status||'none']||p.status;
+ let spans='';
+ if(p.spans&&p.spans.length)spans=`<h2>Detected segments</h2>`+p.spans.map((sp,i)=>`
+  <div class="gig"><div style="flex:1;min-width:0">
+  <div class="gt">${esc(sp.kind.replace('_',' '))} · ${podFmt(sp.start)}–${podFmt(sp.end)}${sp.status==='denied'?' · denied (won\'t skip)':sp.status==='confirmed'?' · confirmed ✓':''}</div>
+  <div class="gs">${esc(sp.label||'')}</div>
+  <div class="row" style="margin-top:8px"><button data-pod-span-confirm="${i}">✓ Real ad</button>
+  <button data-pod-span-deny="${i}">✕ Not an ad</button></div></div></div>`).join('');
+ let transcript='';
+ if(p.transcript&&p.transcript.length)transcript=`<h2>Transcript</h2><p class="sub2">Tap a line to jump there</p>`
+  +p.transcript.slice(0,400).map(seg=>seg.start==null
+   ?`<p class="sub2">${esc(seg.text)}</p>`
+   :`<p style="margin:0 0 8px;line-height:1.45"><button class="chip" data-pod-seek="${seg.start}">${podFmt(seg.start)}</button> ${esc(seg.text)}</p>`).join('');
+ return `<div class="panel" id="podDetailPanel"><div class="big">${esc(d.title||'')}</div>
+ <p class="sub2" style="margin:6px 0 0">${esc(d.show_title||'')} · ${statusText}</p>
+ ${p.summary?`<p style="line-height:1.5;white-space:pre-wrap">${esc(p.summary)}</p>`:''}
+ <div class="row"><button class="primary" data-pod-play="${esc(d.key)}">▶ Play</button>
+ <button id="podProcessBtn">✂ Find ads</button>
+ <button id="podDownloadBtn">⬇ Offline</button>
+ <button id="podDetailClose">Close</button></div>
+ ${spans}${transcript}</div>`;
+}
+function podPlayerHTML(){
+ if(!podNow)return '';
+ const playing=!podAudio.paused;
+ return `<div id="podPlayer" style="position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:11;background:rgba(16,16,20,.98);border-top:1px solid #26262e;padding:10px 14px">
+ <div style="font-weight:700;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(podNow.title||'')}</div>
+ <div style="color:#a1a1aa;font-size:.75rem">${esc(podNow.show_title||'')} · <span id="podTime">${podFmt(podAudio.currentTime)} / ${podFmt(podAudio.duration||podNow.duration||0)}</span>${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}</div>
+ <input type="range" id="podSeek" min="0" max="${podAudio.duration||podNow.duration||0}" value="${podAudio.currentTime||0}" style="width:100%">
+ <div class="row">
+ <button id="podBack30">−30</button>
+ <button id="podPlayPause" class="primary">${playing?'⏸ Pause':'▶ Play'}</button>
+ <button id="podFwd30">+30</button>
+ <button id="podSpeed">${podAudio.playbackRate}×</button>
+ <button id="podSleep">🌙</button>
+ <button id="podBookmark">🔖</button>
+ <button id="podNext">⏭</button>
+ </div></div>`;
+}
+function podRenderPlayer(){
+ let bar=document.getElementById('podPlayerWrap');
+ if(!bar){bar=document.createElement('div');bar.id='podPlayerWrap';document.body.appendChild(bar)}
+ bar.innerHTML=podPlayerHTML();
+ document.body.style.paddingBottom=podNow?'190px':'78px';
+ const pp=$('podPlayPause');if(pp)pp.onclick=()=>{podAudio.paused?podAudio.play():podAudio.pause()};
+ const b=$('podBack30');if(b)b.onclick=()=>{podAudio.currentTime=Math.max(0,podAudio.currentTime-30)};
+ const f=$('podFwd30');if(f)f.onclick=()=>{podAudio.currentTime+=30};
+ const seek=$('podSeek');if(seek)seek.onchange=()=>{podAudio.currentTime=parseFloat(seek.value)};
+ const sp=$('podSpeed');if(sp)sp.onclick=async()=>{
+  const speeds=[0.8,1,1.25,1.5,1.75,2,2.5,3];
+  const next=speeds[(speeds.indexOf(podAudio.playbackRate)+1)%speeds.length]||1;
+  podAudio.playbackRate=next;podRenderPlayer();
+  try{await podApi('/api/podcasts/settings',{method:'PUT',body:JSON.stringify({speed:next})})}catch(e){}};
+ const sl=$('podSleep');if(sl)sl.onclick=()=>{
+  if(podSleepTimer){clearTimeout(podSleepTimer);podSleepTimer=null;toast('Sleep timer off');return}
+  podSleepTimer=setTimeout(()=>{podAudio.pause();podSleepTimer=null;toast('Sleep timer: paused 🌙')},30*60*1000);
+  toast('Sleep timer: 30 minutes 🌙')};
+ const bm=$('podBookmark');if(bm)bm.onclick=async()=>{
+  const note=prompt('Bookmark note (optional)','')||'';
+  try{await podApi('/api/podcasts/bookmarks',{method:'POST',
+   body:JSON.stringify({episode:podNow,at_seconds:podAudio.currentTime,note:note})});
+   toast('Bookmarked 🔖');podLoad()}catch(e){toast(e.message)}};
+ const nx=$('podNext');if(nx)nx.onclick=()=>podPlayNext();
+}
+async function podSavePosition(played){
+ if(!podNow)return;
+ try{await podApi('/api/podcasts/episode-state',{method:'POST',
+  body:JSON.stringify({episode:podNow,position:podAudio.currentTime,
+   played:played===undefined?undefined:played})})}catch(e){}
+}
+function podSpanEnabled(sp){
+ const s=podSettings();
+ if(sp.status==='denied')return false;
+ if(sp.kind==='ad')return s.skip_ads;
+ if(sp.kind==='self_promo')return s.skip_self_promo;
+ return s.skip_intro_outro;
+}
+podAudio.addEventListener('timeupdate',()=>{
+ const t=$('podTime');
+ if(t)t.textContent=podFmt(podAudio.currentTime)+' / '+podFmt(podAudio.duration||0);
+ const seek=$('podSeek');if(seek&&document.activeElement!==seek){seek.max=podAudio.duration||0;seek.value=podAudio.currentTime}
+ if(podProcessing&&podProcessing.spans){
+  const now=podAudio.currentTime;
+  for(const sp of podProcessing.spans){
+   const id=sp.start+'-'+sp.end;
+   if(podSpanEnabled(sp)&&now>=sp.start&&now<sp.end-1&&!podSkipped.has(id)){
+    podSkipped.add(id);podUndo={at:now,id:id};
+    podAudio.currentTime=sp.end;
+    toast('Skipped '+podFmt(sp.end-sp.start)+' of '+sp.kind.replace('_',' ')+' — tap player ⏮? Undo in Ads');
+    const bar=document.getElementById('podPlayerWrap');
+    if(bar){const u=document.createElement('button');u.textContent='Undo skip';
+     u.style.cssText='position:fixed;right:14px;bottom:calc(190px + env(safe-area-inset-bottom));z-index:21;background:#fff;color:#000;border:none;border-radius:999px;font-weight:800;padding:12px 18px';
+     u.onclick=()=>{podAudio.currentTime=podUndo.at;podSkipped.delete(podUndo.id);u.remove()};
+     bar.appendChild(u);setTimeout(()=>u.remove(),8000)}
+    break;
+   }
+  }
+ }
+ if(Date.now()-podLastSave>15000){podLastSave=Date.now();podSavePosition()}
+});
+podAudio.addEventListener('pause',()=>{podSavePosition();podRenderPlayer()});
+podAudio.addEventListener('play',()=>podRenderPlayer());
+podAudio.addEventListener('ended',async()=>{
+ await podSavePosition(true);
+ if(podNow)try{await podApi('/api/podcasts/queue/remove',{method:'POST',body:JSON.stringify({key:podNow.key})})}catch(e){}
+ podPlayNext();
+});
+function podMediaSession(ep){
+ if(!('mediaSession' in navigator))return;
+ try{
+  navigator.mediaSession.metadata=new MediaMetadata({
+   title:ep.title||'',artist:ep.show_title||'',album:'Encore Podcasts',
+   artwork:ep.artwork?[{src:ep.artwork,sizes:'512x512'}]:[]});
+  navigator.mediaSession.setActionHandler('play',()=>podAudio.play());
+  navigator.mediaSession.setActionHandler('pause',()=>podAudio.pause());
+  navigator.mediaSession.setActionHandler('seekbackward',()=>{podAudio.currentTime=Math.max(0,podAudio.currentTime-30)});
+  navigator.mediaSession.setActionHandler('seekforward',()=>{podAudio.currentTime+=30});
+  navigator.mediaSession.setActionHandler('nexttrack',()=>podPlayNext());
+ }catch(e){}
+}
+async function podPlay(ep,fromSeconds){
+ if(!ep||!ep.audio_url){toast('That episode has no audio link.');return}
+ podNow=ep;podSkipped=new Set();podProcessing=null;
+ let src=ep.audio_url;
+ try{
+  const cache=await caches.open('kaivor-podcasts');
+  const hit=await cache.match(ep.audio_url);
+  if(hit){src=URL.createObjectURL(await hit.blob());toast('Playing offline copy ⬇')}
+ }catch(e){}
+ podAudio.src=src;
+ podAudio.playbackRate=podSettings().speed||1;
+ const resume=fromSeconds!=null?fromSeconds:(ep.position>30&&!ep.played?ep.position:0);
+ podAudio.onloadedmetadata=()=>{if(resume>0)podAudio.currentTime=resume};
+ podMediaSession(ep);
+ podRenderPlayer();
+ try{await podAudio.play()}catch(e){toast('Tap Play to start')}
+ podFetchProcessing(ep,false);
+ if(podSettings().auto_process)podProcess(ep,true);
+}
+async function podPlayNext(){
+ const queue=(podState&&podState.queue)||[];
+ const next=queue.find(ep=>!podNow||ep.key!==podNow.key)||queue[0];
+ if(next&&(!podNow||next.key!==podNow.key)){podPlay(next);return}
+ toast('Queue finished');podNow=null;podRenderPlayer();podLoad();
+}
+async function podFetchProcessing(ep,openDetail){
+ try{
+  podProcessing=await podApi('/api/podcasts/processing?key='+encodeURIComponent(ep.key));
+ }catch(e){podProcessing={status:'none',spans:[],transcript:[]}}
+ if(openDetail){podDetail=ep;render();
+  const panel=$('podDetailPanel');if(panel)panel.scrollIntoView({behavior:'smooth'})}
+ podRenderPlayer();
+ return podProcessing;
+}
+async function podProcess(ep,silent){
+ try{
+  const d=await podApi('/api/podcasts/process',{method:'POST',body:JSON.stringify({episode:ep})});
+  podProcessing=d;
+  if(!silent)toast(d.status==='ready'?'Adverts already mapped ✓':'Finding the adverts…');
+  if(podDetail&&podDetail.key===ep.key)render();
+  clearInterval(podPoll);
+  if(d.status!=='ready'){
+   podPoll=setInterval(async()=>{
+    const cur=await podFetchProcessing(ep,false);
+    if(podDetail&&podDetail.key===ep.key)render();
+    if(['ready','failed','needs_free_key','no_transcript'].includes(cur.status)){
+     clearInterval(podPoll);
+     if(cur.status==='ready')toast('Adverts mapped ✂ '+(cur.spans||[]).length+' segments');
+     else if(!silent)toast(cur.error||'Ad processing stopped.');
+     if(podDetail&&podDetail.key===ep.key)render();
+    }
+   },5000);
+  }
+ }catch(e){if(!silent)toast(e.message)}
+}
+function podBind(){
+ const openBtn=$('podOpenBtn');
+ if(openBtn)openBtn.onclick=()=>{podOpen=true;tab='Home';homeTab='Listen';render();window.scrollTo(0,0);if(!podState)podLoad()};
+ if(!podOpen)return;
+ const back=$('podBack');if(back)back.onclick=()=>{podOpen=false;podDetail=null;render();window.scrollTo(0,0)};
+ const doSearch=async()=>{
+  const q=$('podQ').value.trim();if(!q)return;
+  toast('Searching…');
+  try{podResults=(await podApi('/api/podcasts/search?q='+encodeURIComponent(q))).results;render()}
+  catch(e){toast(e.message)}};
+ const sb=$('podSearchBtn');if(sb)sb.onclick=doSearch;
+ const pq=$('podQ');if(pq)pq.onkeydown=e=>{if(e.key==='Enter')doSearch()};
+ const fb=$('podFeedBtn');if(fb)fb.onclick=async()=>{
+  const url=$('podFeedUrl').value.trim();if(!url)return;
+  try{await podApi('/api/podcasts/subscribe',{method:'POST',body:JSON.stringify({feed_url:url})});
+   toast('Subscribed ✓');podLoad()}catch(e){toast(e.message)}};
+ document.querySelectorAll('[data-pod-sub]').forEach(b=>b.onclick=async()=>{
+  const r=podResults[+b.dataset.podSub];if(!r)return;
+  try{await podApi('/api/podcasts/subscribe',{method:'POST',body:JSON.stringify(r)});
+   toast('Subscribed to '+r.title+' ✓');podLoad()}catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-open-show]').forEach(b=>b.onclick=async()=>{
+  toast('Loading episodes…');
+  try{const d=await podApi('/api/podcasts/feed?url='+encodeURIComponent(b.dataset.podOpenShow));
+   podShow=d.show;podEpisodes=d.episodes;render();window.scrollTo(0,0)}
+  catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-unsub]').forEach(b=>b.onclick=async()=>{
+  if(!confirm('Remove this subscription?'))return;
+  try{await podApi('/api/podcasts/subscriptions/'+b.dataset.podUnsub,{method:'DELETE'});podLoad()}
+  catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-folder]').forEach(b=>b.onclick=()=>{podFolder=b.dataset.podFolder;render()});
+ document.querySelectorAll('[data-pod-folder-set]').forEach(b=>b.onclick=async()=>{
+  const folder=prompt('Folder name (blank for none)','');
+  if(folder===null)return;
+  try{await podApi('/api/podcasts/subscriptions/'+b.dataset.podFolderSet+'/folder',
+   {method:'PUT',body:JSON.stringify({folder:folder})});podLoad()}catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-play]').forEach(b=>b.onclick=()=>{
+  const ep=podFindEpisode(b.dataset.podPlay);if(ep)podPlay(ep)});
+ document.querySelectorAll('[data-pod-queue]').forEach(b=>b.onclick=async()=>{
+  const ep=podFindEpisode(b.dataset.podQueue);if(!ep)return;
+  try{await podApi('/api/podcasts/queue',{method:'POST',body:JSON.stringify({episode:ep})});
+   toast('Queued ＋');podLoad();
+   if(podSettings().auto_process)podProcess(ep,true)}catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-ads]').forEach(b=>b.onclick=async()=>{
+  const ep=podFindEpisode(b.dataset.podAds);if(!ep)return;
+  await podFetchProcessing(ep,true);
+  if(!podProcessing||podProcessing.status!=='ready')podProcess(ep,false)});
+ document.querySelectorAll('[data-pod-dequeue]').forEach(b=>b.onclick=async()=>{
+  try{await podApi('/api/podcasts/queue/remove',{method:'POST',body:JSON.stringify({key:b.dataset.podDequeue})});podLoad()}
+  catch(e){toast(e.message)}});
+ const move=async(i,dir)=>{
+  const queue=[...((podState&&podState.queue)||[])];
+  const j=i+dir;if(j<0||j>=queue.length)return;
+  [queue[i],queue[j]]=[queue[j],queue[i]];
+  try{await podApi('/api/podcasts/queue/reorder',{method:'POST',
+   body:JSON.stringify({keys:queue.map(e=>e.key)})});podLoad()}catch(e){toast(e.message)}};
+ document.querySelectorAll('[data-pod-up]').forEach(b=>b.onclick=()=>move(+b.dataset.podUp,-1));
+ document.querySelectorAll('[data-pod-down]').forEach(b=>b.onclick=()=>move(+b.dataset.podDown,1));
+ document.querySelectorAll('[data-pod-bookmark-play]').forEach(b=>b.onclick=()=>{
+  const mark=((podState&&podState.bookmarks)||[]).find(x=>x.id===+b.dataset.podBookmarkPlay);
+  if(mark)podPlay(mark.episode,mark.at_seconds)});
+ document.querySelectorAll('[data-pod-bookmark-del]').forEach(b=>b.onclick=async()=>{
+  try{await podApi('/api/podcasts/bookmarks/'+b.dataset.podBookmarkDel,{method:'DELETE'});podLoad()}
+  catch(e){toast(e.message)}});
+ const tsb=$('podTSearchBtn');if(tsb)tsb.onclick=async()=>{
+  const q=$('podTQ').value.trim();if(q.length<3){toast('Type at least 3 letters');return}
+  try{podSearchResults=(await podApi('/api/podcasts/transcript-search?q='+encodeURIComponent(q))).results;render()}
+  catch(e){toast(e.message)}};
+ const saveSettings=async()=>{
+  const payload={skip_ads:$('podSetAds').checked,skip_self_promo:$('podSetPromo').checked,
+   skip_intro_outro:$('podSetIntro').checked,auto_process:$('podSetAuto').checked};
+  try{const d=await podApi('/api/podcasts/settings',{method:'PUT',body:JSON.stringify(payload)});
+   if(podState)podState.settings=d.settings;toast('Saved ✓')}catch(e){toast(e.message)}};
+ ['podSetAds','podSetPromo','podSetIntro','podSetAuto'].forEach(id=>{
+  const el=$(id);if(el)el.onchange=saveSettings});
+ const opmlBtn=$('podOpmlBtn');if(opmlBtn)opmlBtn.onclick=async()=>{
+  const text=$('podOpml').value.trim();if(!text){toast('Paste the OPML first');return}
+  try{const d=await podApi('/api/podcasts/opml',{method:'POST',body:JSON.stringify({text:text})});
+   toast('Imported '+d.added+' of '+d.found+' subscriptions ✓');podLoad()}
+  catch(e){toast(e.message)}};
+ const procBtn=$('podProcessBtn');if(procBtn)procBtn.onclick=()=>{if(podDetail)podProcess(podDetail,false)};
+ const closeBtn=$('podDetailClose');if(closeBtn)closeBtn.onclick=()=>{podDetail=null;render()};
+ const dlBtn=$('podDownloadBtn');if(dlBtn)dlBtn.onclick=async()=>{
+  if(!podDetail)return;toast('Downloading for offline…');
+  try{const cache=await caches.open('kaivor-podcasts');
+   await cache.add(podDetail.audio_url);toast('Saved offline ⬇ (phone storage)')}
+  catch(e){toast('Offline download failed — the show may block it.')}};
+ document.querySelectorAll('[data-pod-seek]').forEach(b=>b.onclick=()=>{
+  if(podNow&&podDetail&&podNow.key===podDetail.key){
+   podAudio.currentTime=parseFloat(b.dataset.podSeek);podAudio.play()}
+  else if(podDetail)podPlay(podDetail,parseFloat(b.dataset.podSeek))});
+ document.querySelectorAll('[data-pod-span-confirm]').forEach(b=>b.onclick=()=>podVerdict(+b.dataset.podSpanConfirm,'confirm'));
+ document.querySelectorAll('[data-pod-span-deny]').forEach(b=>b.onclick=()=>podVerdict(+b.dataset.podSpanDeny,'deny'));
+}
+async function podVerdict(index,verdict){
+ if(!podDetail)return;
+ try{const d=await podApi('/api/podcasts/span-verdict',{method:'POST',
+  body:JSON.stringify({key:podDetail.key,index:index,verdict:verdict})});
+  if(podProcessing)podProcessing.spans=d.spans;
+  toast(verdict==='confirm'?'Confirmed ✓':'Won\'t skip that one');render()}
+ catch(e){toast(e.message)}
+}
+
+
 function render(){
  const v=$('view');
  if(mixOpen){const mix=dailyMix();
@@ -401,6 +813,7 @@ function render(){
   <div class="row" style="margin-bottom:14px"><button id="mixBack">‹ Back</button><button id="mixPlay" class="primary">▶ Play mix</button></div>
   ${mix.map(card).join('')}`;
  }
+ else if(podOpen){ v.innerHTML=podHTML(); }
  else if(tab==="Home"&&!genre){ v.innerHTML=homeHTML(); }
  else if(tab==="Genres"&&!genre){
   v.innerHTML=`<h1>Genres</h1><p class="sub">Your shelves, no slop</p>
@@ -454,7 +867,10 @@ $('save').onclick=async()=>{if(!pending)return;const wl=$('watchLater').checked;
   $('dlg').close();genre=wl?'◷ Watch Later':d.item.genre;tab='Feed';await loadLib();render();
   toast(wl?'Filed to Watch Later ◷':'Added to '+d.item.genre);
  }catch(e){$('status').textContent=e.message;$('save').disabled=false}};
-render();loadLib();
+render();loadLib();podLoad();
+(function(){const p=new URLSearchParams(location.search);
+ if(p.get('podcasts')==='1'||p.get('tab')==='Listen'){homeTab='Listen';tab='Home';
+  if(p.get('podcasts')==='1')podOpen=true;render()}})();
 // FP176 add-flow deep link: /media?add=<shared YouTube URL> (the
 // Android app shares here). Opens the dialog prefilled with
 // Watch Later ticked; pick a genre, Save files it server-side.
