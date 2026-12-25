@@ -58,6 +58,17 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 .gig .when{flex-shrink:0;width:54px;text-align:center;background:#1f1f26;border-radius:12px;padding:8px 0}
 .gig .when b{display:block;font-size:1.15rem}.gig .when span{color:#a1a1aa;font-size:.7rem;text-transform:uppercase}
 .gig .gt{font-weight:700;line-height:1.25}.gig .gs{color:#a1a1aa;font-size:.8rem;margin-top:2px}
+/* FP182e compact subscription rows: 40 shows must scan, not scroll */
+.podsub{display:flex;gap:10px;align-items:center;background:#141418;border:1px solid #26262e;border-radius:14px;padding:8px 10px;margin-bottom:8px}
+.podsub img{width:44px;height:44px;border-radius:10px;object-fit:cover;background:#1f1f26;flex-shrink:0}
+.podsub .mono{width:44px;height:44px;border-radius:10px;background:#1f1f26;color:#a1a1aa;display:grid;place-items:center;font-weight:800;font-size:1.05rem;flex-shrink:0}
+.podsub .gt{font-weight:700;line-height:1.2;font-size:.92rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.podsub .gs{color:#a1a1aa;font-size:.76rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.podsub .acts{display:flex;gap:6px;flex-shrink:0}
+.podsub .acts button{height:38px;padding:0 14px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:700;font-size:.85rem}
+.podsub .acts button.primary{background:#fff;color:#000}
+.podsub .acts button.more{padding:0 10px;color:#a1a1aa}
+.podsub .warn{color:#fbbf24}
 .statgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .stat{background:#141418;border:1px solid #26262e;border-radius:14px;padding:12px}
 .stat b{display:block;font-size:1.25rem}.stat span{color:#a1a1aa;font-size:.75rem}
@@ -474,13 +485,16 @@ function podHTML(){
  body+=`<h2>Your subscriptions</h2>`;
  if(folders.length)body+=`<div class="chips"><button class="chip" data-pod-folder="">All</button>${folders.map(f=>`<button class="chip" data-pod-folder="${esc(f)}">${esc(f)}</button>`).join('')}</div>`;
  if(!subs.length)body+=`<p class="sub2">Nothing yet. Search above, paste a feed, or import from Pocket Casts below — Pocket Casts exports OPML from its settings.</p>`;
- else body+=shownSubs.map(sub=>`
-  <div class="gig"><img src="${esc(sub.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
+ else body+=shownSubs.map(sub=>{
+   const dead=sub.feed_status==='unreachable';
+   const meta=dead?'<span class="warn">\u26a0 Feed unreachable'+(sub.feed_checked_at?' \u00b7 checked '+podDate(sub.feed_checked_at):'')+'</span>'
+    :(sub.latest_episode_at?'Latest '+podDate(sub.latest_episode_at):esc(sub.author||''));
+   return `
+  <div class="podsub">${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=mono>\U0001f3a7</div>'">`:'<div class="mono">\U0001f3a7</div>'}
   <div style="flex:1;min-width:0"><div class="gt">${esc(sub.title||sub.feed_url)}</div>
-  <div class="gs">${esc(sub.author||'')}${sub.folder?' · 📁 '+esc(sub.folder):''}</div>
-  <div class="row" style="margin-top:8px"><button class="primary" data-pod-open-show="${esc(sub.feed_url)}">Episodes</button>
-  <button data-pod-folder-set="${sub.id}">Folder</button>
-  <button data-pod-unsub="${sub.id}">Remove</button></div></div></div>`).join('');
+  <div class="gs">${meta}${sub.folder?' \u00b7 \U0001f4c1 '+esc(sub.folder):''}</div></div>
+  <div class="acts"><button class="primary" data-pod-open-show="${esc(sub.feed_url)}">Episodes</button>
+  <button class="more" data-pod-sub-more="${sub.id}" aria-label="More options">\u22ef</button></div></div>`}).join('');
  if(podShow){
   body+=`<h2>${esc(podShow.title||'Episodes')}</h2><p class="sub2">${esc(podShow.author||'')}</p>`
    +podEpisodes.map(podEpisodeRow).join('');
@@ -733,6 +747,12 @@ function podBind(){
   try{const d=await podApi('/api/podcasts/feed?url='+encodeURIComponent(b.dataset.podOpenShow));
    podShow=d.show;podEpisodes=d.episodes;render();window.scrollTo(0,0)}
   catch(e){toast(e.message)}});
+ // FP182e: Folder/Remove live behind the compact card's overflow.
+ document.querySelectorAll('[data-pod-sub-more]').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.podSubMore;
+  b.outerHTML='<button data-pod-folder-set="'+id+'">Folder</button><button data-pod-unsub="'+id+'">Remove</button>';
+  bindPodSubActions();});
+ const bindPodSubActions=()=>{
  document.querySelectorAll('[data-pod-unsub]').forEach(b=>b.onclick=async()=>{
   if(!confirm('Remove this subscription?'))return;
   try{await podApi('/api/podcasts/subscriptions/'+b.dataset.podUnsub,{method:'DELETE'});podLoad()}
@@ -743,6 +763,8 @@ function podBind(){
   if(folder===null)return;
   try{await podApi('/api/podcasts/subscriptions/'+b.dataset.podFolderSet+'/folder',
    {method:'PUT',body:JSON.stringify({folder:folder})});podLoad()}catch(e){toast(e.message)}});
+ };
+ bindPodSubActions();
  document.querySelectorAll('[data-pod-play]').forEach(b=>b.onclick=()=>{
   const ep=podFindEpisode(b.dataset.podPlay);if(ep)podPlay(ep)});
  document.querySelectorAll('[data-pod-queue]').forEach(b=>b.onclick=async()=>{

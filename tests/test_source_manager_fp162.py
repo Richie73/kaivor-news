@@ -314,7 +314,7 @@ def test_fetch_connects_to_validated_ip_with_host_header():
     assert sent.startswith("GET /feed.xml HTTP/1.1")
     assert "Host: example.com" in sent
     assert "User-Agent: Kaivor-News/FP162" in sent
-    assert "Accept-Encoding: identity" in sent
+    assert "Accept-Encoding: gzip, deflate" in sent
 
 
 def test_fetch_http_uses_plain_connection():

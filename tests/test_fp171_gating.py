@@ -143,5 +143,5 @@ def test_template_and_sw_use_gated_paths():
     assert "kaivor-assistant-394400160142" not in template
     sw = open(os.path.join(
         ROOT, "static", "service-worker.js"), encoding="utf-8").read()
-    assert "fp182d-v1" in sw
+    assert "fp182e-v1" in sw
     assert "'/api/gigs'" not in sw.split("SWR_PATHS")[1].split("]")[0]

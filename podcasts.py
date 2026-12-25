@@ -32,7 +32,8 @@ import requests
 from source_manager import FeedCheckError, fetch_feed_safely
 
 ITUNES_SEARCH = "https://itunes.apple.com/search"
-_UA = "Kaivor-Podcasts/1.0 (+personal player)"
+_UA = ("Mozilla/5.0 (compatible; KaivorPodcasts/1.0; "
+       "+personal podcast player) AppleCoreMedia/1.0")
 NS = {
     "itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd",
     "podcast": "https://podcastindex.org/namespace/1.0",
@@ -101,12 +102,36 @@ def _strip_html(text):
     return re.sub(r"\s+", " ", unescape(text)).strip()
 
 
+def _tolerant_xml(xml_bytes):
+    """FP182e: real feeds ship BOMs, stray control bytes and the
+    odd bare ampersand; strict ET rejects the whole show for one
+    bad byte. Clean, retry, then fall back to feedparser."""
+    data = bytes(xml_bytes or b"")
+    attempts = [data, data.lstrip(b"\xef\xbb\xbf \t\r\n")]
+    cleaned = re.sub(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]", b"", attempts[1])
+    attempts.append(cleaned)
+    attempts.append(re.sub(
+        rb"&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)",
+        b"&amp;", cleaned))
+    last = None
+    for attempt in attempts:
+        try:
+            return ET.fromstring(attempt)
+        except ET.ParseError as exc:
+            last = exc
+    raise last
+
+
 def parse_feed(xml_bytes, feed_url, limit=60):
     """Parse a podcast RSS feed into show + episodes (newest first)."""
-    root = ET.fromstring(xml_bytes)
+    try:
+        root = _tolerant_xml(xml_bytes)
+    except ET.ParseError:
+        return _parse_feed_feedparser(xml_bytes, feed_url, limit)
     channel = root.find("channel")
     if channel is None:
-        raise ValueError("That feed has no channel.")
+        # Atom feed: <feed><entry>… enclosure is a link rel.
+        return _parse_atom(root, feed_url, limit)
     artwork = ""
     img = channel.find("itunes:image", NS)
     if img is not None:
@@ -170,12 +195,112 @@ def parse_feed(xml_bytes, feed_url, limit=60):
     return show, episodes
 
 
+def _parse_atom(root, feed_url, limit):
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    def atext(el, path):
+        node = el.find(path, ns)
+        return (node.text or "").strip() if node is not None and node.text else ""
+    artwork = ""
+    img = root.find("itunes:image", NS)
+    if img is not None:
+        artwork = img.get("href") or ""
+    show = {"title": atext(root, "a:title"),
+            "author": atext(root, "a:author/a:name"),
+            "description": _strip_html(atext(root, "a:subtitle"))[:600],
+            "artwork": artwork, "feed_url": feed_url}
+    episodes = []
+    for entry in root.findall("a:entry", ns)[:limit]:
+        audio = ""
+        for link in entry.findall("a:link", ns):
+            if link.get("rel") == "enclosure" and link.get("href"):
+                audio = link.get("href"); break
+        if not audio:
+            continue
+        guid = atext(entry, "a:id") or audio
+        episodes.append({
+            "key": episode_key(feed_url, guid, audio), "guid": guid,
+            "title": atext(entry, "a:title") or "Untitled episode",
+            "description": _strip_html(atext(entry, "a:summary"))[:1200],
+            "audio_url": audio, "artwork": artwork,
+            "published": atext(entry, "a:published") or atext(entry, "a:updated"),
+            "duration": _duration_seconds(_text(entry, "itunes:duration")),
+            "transcripts": [], "chapters_url": "",
+            "show_title": show["title"], "feed_url": feed_url})
+    if not episodes:
+        raise ValueError("That feed has no episodes.")
+    return show, episodes
+
+
+def _parse_feed_feedparser(xml_bytes, feed_url, limit):
+    try:
+        import feedparser
+    except ImportError:
+        raise ValueError("That feed could not be read as RSS.")
+    parsed = feedparser.parse(xml_bytes)
+    feed = getattr(parsed, "feed", {}) or {}
+    artwork = ""
+    image = feed.get("image") or {}
+    if isinstance(image, dict):
+        artwork = image.get("href") or image.get("url") or ""
+    show = {"title": feed.get("title") or "",
+            "author": feed.get("author") or "",
+            "description": _strip_html(feed.get("subtitle") or "")[:600],
+            "artwork": artwork, "feed_url": feed_url}
+    episodes = []
+    for entry in (parsed.entries or [])[:limit]:
+        audio = ""
+        for enc in entry.get("enclosures") or []:
+            if enc.get("href"):
+                audio = enc["href"]; break
+        if not audio:
+            for link in entry.get("links") or []:
+                if link.get("rel") == "enclosure" and link.get("href"):
+                    audio = link["href"]; break
+        if not audio:
+            continue
+        guid = entry.get("id") or audio
+        published = ""
+        if entry.get("published_parsed"):
+            published = datetime(
+                *entry["published_parsed"][:6],
+                tzinfo=timezone.utc).isoformat()
+        episodes.append({
+            "key": episode_key(feed_url, guid, audio), "guid": guid,
+            "title": entry.get("title") or "Untitled episode",
+            "description": _strip_html(entry.get("summary") or "")[:1200],
+            "audio_url": audio, "artwork": artwork,
+            "published": published,
+            "duration": _duration_seconds(entry.get("itunes_duration")),
+            "transcripts": [], "chapters_url": "",
+            "show_title": show["title"], "feed_url": feed_url})
+    if not episodes:
+        raise ValueError("That feed has no episodes.")
+    return show, episodes
+
+
 def fetch_feed(feed_url, limit=60):
-    result = fetch_feed_safely(
-        feed_url, timeout=15, max_bytes=5_000_000, max_redirects=5,
-        user_agent=_UA,
-        accept="application/rss+xml, application/xml, text/xml, */*")
-    return parse_feed(result["content"], result["final_url"], limit)
+    # FP182e: bigger cap (some back-catalogue feeds are >5MB
+    # uncompressed), more redirects (feedburner/megaphone chains),
+    # basic-auth paid feeds, one retry on transient failure.
+    last = None
+    for attempt in range(2):
+        try:
+            result = fetch_feed_safely(
+                feed_url, timeout=20, max_bytes=12_000_000,
+                max_redirects=8, user_agent=_UA, allow_userinfo=True,
+                accept=("application/rss+xml, application/atom+xml, "
+                        "application/xml, text/xml, */*"))
+            break
+        except FeedCheckError as exc:
+            last = exc
+            msg = str(exc)
+            transient = any(s in msg for s in (
+                "too long", "Could not connect", "HTTP 5",
+                "HTTP 429", "could not be unpacked"))
+            if not transient or attempt == 1:
+                raise
+            time.sleep(1.5)
+    return parse_feed(result["content"], feed_url, limit)
 
 
 def parse_opml(xml_bytes):

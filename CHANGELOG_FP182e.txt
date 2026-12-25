@@ -1,0 +1,34 @@
+FP182e — Encore Podcasts feed fix + compact subscription cards
+(Richie's screenshot 25 Dec 2026: 40 imported shows, Episodes
+gave "That feed could not be read", cards huge text blocks).
+
+Fetcher class fix:
+- Accept-Encoding gzip/deflate with capped decompression (was
+  identity; big back-catalogue feeds blew the byte cap).
+- Podcast-client User-Agent, 20s timeout, 8 redirects, 12MB
+  cap, one retry on transient failure (timeout/connect/5xx/429).
+- Paid feeds with Basic credentials in the URL (Pocket Casts
+  export shape, e.g. Higherside Chats Plus) now work: opt-in
+  allow_userinfo converts to an Authorization header sent only
+  to the original host, never across redirects, never logged
+  or returned. SSRF validation unchanged; default still rejects.
+- Tolerant RSS parsing: BOM/control bytes/bare ampersands
+  cleaned, Atom feeds supported, feedparser fallback.
+- Plain failure reason surfaced (feed + subscribe routes);
+  generic toast gone.
+
+Per-show state + backfill:
+- podcast_subscriptions gains latest_episode_at/title,
+  feed_status, feed_checked_at, feed_error (additive columns).
+- Opening Episodes records artwork/author/latest or the plain
+  unreachable reason on the subscription.
+- POST /api/cron/podcasts-refresh (cron token only, 401
+  unauthenticated) audits/backfills all subscriptions
+  server-side; one dead feed never blocks the rest.
+
+Compact cards:
+- 44px artwork thumbnail (🎧 monogram fallback), title,
+  Latest <date> or honest "⚠ Feed unreachable · checked …",
+  Episodes filled primary, Folder/Remove behind ⋯ overflow.
+  40 shows scan in roughly half the scroll. Tabs/glyphs/PIN
+  unchanged. Service worker fp182e-v1.

@@ -35,6 +35,8 @@ that is safe to show to the user.
 
 from __future__ import annotations
 
+import base64
+import gzip
 import html
 import http.client
 import inspect
@@ -42,6 +44,7 @@ import ipaddress
 import re
 import socket
 import ssl
+import zlib
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlparse, urlunparse
 
@@ -104,6 +107,7 @@ class _ValidatedURL:
     use_tls: bool
     path_and_query: str
     ips: tuple
+    authorization: str = ""
 
 
 def _ip_is_global(ip) -> bool:
@@ -303,7 +307,8 @@ def resolve_validated_ips(hostname, port, resolver=None) -> list:
     return ips
 
 
-def _validate_and_resolve(url, resolver=None) -> _ValidatedURL:
+def _validate_and_resolve(url, resolver=None,
+                          allow_userinfo=False) -> _ValidatedURL:
     """Validate ``url`` fully and resolve its host to validated IPs."""
     if not url or not isinstance(url, str):
         raise FeedCheckError("Please enter a feed address.")
@@ -329,10 +334,23 @@ def _validate_and_resolve(url, resolver=None) -> _ValidatedURL:
         raise FeedCheckError(
             "Feed addresses must start with http:// or https://."
         )
+    authorization = ""
     if parsed.username is not None or parsed.password is not None:
-        raise FeedCheckError(
-            "Feed addresses must not contain a username or password."
-        )
+        # FP182e: paid podcast feeds (e.g. Higherside Chats Plus)
+        # carry HTTP Basic credentials in the feed URL itself, as
+        # Pocket Casts exports them. Only callers that opt in get
+        # them converted to an Authorization header; the SSRF
+        # validation of the host is unchanged and the credentials
+        # are never logged or returned.
+        if not allow_userinfo:
+            raise FeedCheckError(
+                "Feed addresses must not contain a username or password."
+            )
+        from urllib.parse import unquote
+        raw = "%s:%s" % (unquote(parsed.username or ""),
+                         unquote(parsed.password or ""))
+        authorization = "Basic " + base64.b64encode(
+            raw.encode()).decode()
     try:
         hostname = parsed.hostname
         port = parsed.port
@@ -363,6 +381,7 @@ def _validate_and_resolve(url, resolver=None) -> _ValidatedURL:
         use_tls=scheme == "https",
         path_and_query=path_and_query,
         ips=tuple(ips),
+        authorization=authorization,
     )
 
 
@@ -437,6 +456,7 @@ def fetch_feed_safely(
     user_agent=None,
     accept=None,
     truncate_ok=False,
+    allow_userinfo=False,
 ) -> dict:
     """Fetch ``url`` with the SSRF defences in the module docstring.
 
@@ -473,14 +493,23 @@ def fetch_feed_safely(
     redirects = 0
     while True:
         # Full validation + DNS for this hop, before any connection.
-        validated = _validate_and_resolve(current_url, resolver=resolver)
+        validated = _validate_and_resolve(
+            current_url, resolver=resolver,
+            allow_userinfo=allow_userinfo)
         headers = {
             "Host": _host_header(validated),
             "User-Agent": user_agent or _USER_AGENT,
             "Accept": accept or _ACCEPT,
-            "Accept-Encoding": "identity",
+            # FP182e: many podcast hosts only serve (or only serve
+            # quickly) compressed feeds; identity made big feeds
+            # blow the byte cap. Decompressed below with the same cap.
+            "Accept-Encoding": "gzip, deflate",
             "Connection": "close",
         }
+        if validated.authorization and redirects == 0:
+            # Basic credentials only to the host they were written
+            # for; never forwarded across a redirect.
+            headers["Authorization"] = validated.authorization
 
         conn = None
         response = None
@@ -567,6 +596,20 @@ def fetch_feed_safely(
                 content = response.read(max_bytes + 1)
             except (OSError, http.client.HTTPException) as exc:
                 raise _connection_error(exc)
+            encoding = (response.getheader("Content-Encoding")
+                        or "").lower()
+            try:
+                if "gzip" in encoding or content[:2] == b"\x1f\x8b":
+                    content = gzip.decompress(content)
+                elif "deflate" in encoding:
+                    try:
+                        content = zlib.decompress(content)
+                    except zlib.error:
+                        content = zlib.decompress(content, -15)
+            except Exception:
+                raise FeedCheckError(
+                    "That feed arrived compressed but could not "
+                    "be unpacked. Try again in a moment.")
             if len(content) > max_bytes and not truncate_ok:
                 raise FeedCheckError(
                     "That feed is too large to check "

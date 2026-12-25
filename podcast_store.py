@@ -199,6 +199,18 @@ class PodcastStore:
                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
             ):
                 conn.execute(ddl)
+            # FP182e: per-show feed health + latest episode, so a
+            # dead feed is an honest card state, not a toast, and
+            # cards can show artwork/latest without a fetch.
+            for col, ddl_type in (
+                    ("latest_episode_at", "TEXT NOT NULL DEFAULT ''"),
+                    ("latest_episode_title", "TEXT NOT NULL DEFAULT ''"),
+                    ("feed_status", "TEXT NOT NULL DEFAULT ''"),
+                    ("feed_checked_at", "TEXT NOT NULL DEFAULT ''"),
+                    ("feed_error", "TEXT NOT NULL DEFAULT ''")):
+                conn.execute(
+                    "ALTER TABLE public.podcast_subscriptions "
+                    f"ADD COLUMN IF NOT EXISTS {col} {ddl_type}")
             for table in ("podcast_subscriptions",
                           "podcast_episode_state", "podcast_queue",
                           "podcast_bookmarks", "podcast_processing",
@@ -213,12 +225,17 @@ class PodcastStore:
         def read():
             with self._connection() as conn:
                 rows = conn.execute(
-                    "SELECT id,feed_url,title,author,artwork,folder "
+                    "SELECT id,feed_url,title,author,artwork,folder,"
+                    "latest_episode_at,latest_episode_title,"
+                    "feed_status,feed_checked_at,feed_error "
                     "FROM public.podcast_subscriptions "
                     "ORDER BY lower(title)").fetchall()
             return [{"id": r[0], "feed_url": r[1], "title": r[2],
-                     "author": r[3], "artwork": r[4], "folder": r[5]}
-                    for r in rows]
+                     "author": r[3], "artwork": r[4], "folder": r[5],
+                     "latest_episode_at": r[6],
+                     "latest_episode_title": r[7],
+                     "feed_status": r[8], "feed_checked_at": r[9],
+                     "feed_error": r[10]} for r in rows]
         return with_deadlock_retry(read)
 
     def add_subscription(self, data):
@@ -240,6 +257,46 @@ class PodcastStore:
                  str(data.get("artwork") or "")[:2000],
                  str(data.get("folder") or "")[:80])).fetchone()
         return row[0] if row else None
+
+    def update_feed_meta(self, feed_url, show=None, episodes=None,
+                         error=""):
+        """FP182e: record a feed check outcome on the subscription.
+
+        Success backfills artwork/author/latest episode (only
+        filling, never blanking what is stored); failure records
+        the plain reason + when, for the honest card state.
+        """
+        self.ensure_tables()
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat()
+        show = show or {}
+        latest = (episodes or [{}])[0] if episodes else {}
+        with self._connection() as conn:
+            if error:
+                conn.execute(
+                    "UPDATE public.podcast_subscriptions SET "
+                    "feed_status='unreachable', feed_checked_at=%s, "
+                    "feed_error=%s WHERE feed_url=%s",
+                    (now, str(error)[:300], feed_url))
+            else:
+                conn.execute(
+                    "UPDATE public.podcast_subscriptions SET "
+                    "title=CASE WHEN %s<>'' THEN %s ELSE title END, "
+                    "author=CASE WHEN %s<>'' THEN %s ELSE author END, "
+                    "artwork=CASE WHEN %s<>'' THEN %s ELSE artwork END, "
+                    "latest_episode_at=%s, latest_episode_title=%s, "
+                    "feed_status='ok', feed_checked_at=%s, "
+                    "feed_error='' WHERE feed_url=%s",
+                    (str(show.get("title") or "")[:300],
+                     str(show.get("title") or "")[:300],
+                     str(show.get("author") or "")[:300],
+                     str(show.get("author") or "")[:300],
+                     str(show.get("artwork") or "")[:2000],
+                     str(show.get("artwork") or "")[:2000],
+                     str(latest.get("published") or "")[:64],
+                     str(latest.get("title") or "")[:300],
+                     now, feed_url))
+        return True
 
     def remove_subscription(self, sub_id):
         self.ensure_tables()

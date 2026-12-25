@@ -6452,9 +6452,19 @@ def api_podcasts_feed():
                         "error": "No feed address given."}), 400
     try:
         show, episodes = podcast_lib.fetch_feed(feed_url)
+    except Exception as exc:
+        # FP182e: plain reason + honest per-show state, not a
+        # generic toast. FeedCheckError messages are user-safe.
+        reason = str(exc)[:300] or "That feed could not be read."
+        try:
+            store.update_feed_meta(feed_url, error=reason)
+        except Exception:
+            pass
+        return jsonify({"success": False, "error": reason}), 502
+    try:
+        store.update_feed_meta(feed_url, show, episodes)
     except Exception:
-        return jsonify({"success": False,
-                        "error": "That feed could not be read. Check the address and try again."}), 502
+        pass
     try:
         states = store.episode_states([e["key"] for e in episodes])
     except Exception:
@@ -6465,6 +6475,52 @@ def api_podcasts_feed():
         ep["played"] = bool(st.get("played"))
     return jsonify({"success": True, "show": show,
                     "episodes": episodes})
+
+
+@app.route("/api/cron/podcasts-refresh", methods=["POST"])
+def api_cron_podcasts_refresh():
+    """FP182e: audit/backfill every subscription server-side.
+
+    Cron-token only (FP171 pattern). Fetches each feed the same
+    way the Episodes button does, records artwork/latest/status
+    per show, and reports which feeds are readable and which are
+    not (plain reason). One dead feed never blocks the rest.
+    """
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "unauthorized"}), 401
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        subs = store.list_subscriptions()
+    except Exception:
+        return _podcast_unavailable()
+    from concurrent.futures import ThreadPoolExecutor
+    def check(sub):
+        try:
+            show, episodes = podcast_lib.fetch_feed(
+                sub["feed_url"], limit=5)
+            store.update_feed_meta(sub["feed_url"], show, episodes)
+            return {"title": sub["title"], "ok": True,
+                    "episodes": len(episodes),
+                    "artwork": bool(show.get("artwork")),
+                    "latest": (episodes[0]["published"]
+                               if episodes else "")}
+        except Exception as exc:
+            reason = str(exc)[:300] or "unreadable"
+            try:
+                store.update_feed_meta(sub["feed_url"], error=reason)
+            except Exception:
+                pass
+            return {"title": sub["title"], "ok": False,
+                    "error": reason}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(check, subs))
+    ok = [r for r in results if r["ok"]]
+    return jsonify({"success": True, "total": len(results),
+                    "readable": len(ok),
+                    "unreachable": [r for r in results if not r["ok"]],
+                    "shows": results})
 
 
 @app.route("/api/podcasts/subscribe", methods=["POST"])
@@ -6481,9 +6537,9 @@ def api_podcasts_subscribe():
         try:
             show, _eps = podcast_lib.fetch_feed(feed_url, limit=1)
             data = {**data, **show}
-        except Exception:
+        except Exception as exc:
             return jsonify({"success": False,
-                            "error": "That feed could not be read. Check the address and try again."}), 502
+                            "error": str(exc)[:300] or "That feed could not be read."}), 502
     try:
         sub_id = store.add_subscription(data)
     except Exception:
