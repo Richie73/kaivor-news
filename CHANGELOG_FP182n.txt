@@ -1,0 +1,1 @@
+FP182n — detection model gemini-3.8-flash (26 Dec 2026). FP182m detection 404ed on gemini-2.5-flash (2.5 family limited to prior users on free tier). gemini-3.8-flash is free-tier and current. gemini_chat logs HTTP status/model/body snippet on error. SW fp182n-v1.

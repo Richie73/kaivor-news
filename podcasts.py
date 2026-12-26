@@ -689,7 +689,7 @@ def summarise_episode(segments, show_title, episode_title,
 
 
 def gemini_chat(system, user, key=None,
-                model="gemini-2.5-flash", timeout=180):
+                model="gemini-3.8-flash", timeout=180):
     """FP182m: text call on Richie's free-tier Gemini key.
 
     Same key as transcription (free tier only, never paid).
@@ -708,6 +708,9 @@ def gemini_chat(system, user, key=None,
                             "parts": [{"text": user}]}],
               "generationConfig": {"temperature": 0.1}},
         timeout=timeout)
+    if resp.status_code >= 400:
+        log.warning("gemini_chat HTTP %s model=%s body=%s",
+                    resp.status_code, model, resp.text[:300])
     resp.raise_for_status()
     data = resp.json() or {}
     parts = (((data.get("candidates") or [{}])[0]
