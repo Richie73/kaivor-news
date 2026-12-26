@@ -382,7 +382,7 @@ def test_template_markers_glyphs_freedium_sw():
         assert glyph in html
     sw = open(os.path.join(ROOT, "static", "service-worker.js"),
               encoding="utf-8").read()
-    assert "fp182g-v1" in sw
+    assert "fp182h-v1" in sw
     # SerpApi key must never enter Kaivor.
     assert "SERPAPI" not in html
     assert "SERPAPI_API_KEY" not in open(

@@ -457,6 +457,7 @@ def fetch_feed_safely(
     accept=None,
     truncate_ok=False,
     allow_userinfo=False,
+    byte_range=None,
 ) -> dict:
     """Fetch ``url`` with the SSRF defences in the module docstring.
 
@@ -487,6 +488,16 @@ def fetch_feed_safely(
         raise FeedCheckError("That feed check was not set up correctly.")
     if max_redirects is None or max_redirects < 0:
         raise FeedCheckError("That feed check was not set up correctly.")
+    if byte_range is not None:
+        try:
+            range_start, range_end = int(byte_range[0]), int(byte_range[1])
+        except (TypeError, ValueError, IndexError):
+            raise FeedCheckError(
+                "That feed check was not set up correctly.")
+        if range_start < 0 or range_end < range_start:
+            raise FeedCheckError(
+                "That feed check was not set up correctly.")
+        byte_range = (range_start, range_end)
     connect = connector if connector is not None else _default_connector
 
     current_url = url
@@ -503,9 +514,18 @@ def fetch_feed_safely(
             # FP182e: many podcast hosts only serve (or only serve
             # quickly) compressed feeds; identity made big feeds
             # blow the byte cap. Decompressed below with the same cap.
-            "Accept-Encoding": "gzip, deflate",
+            # FP182h: a byte range must address the raw file, so no
+            # content-encoding negotiation on ranged requests.
+            "Accept-Encoding": ("identity" if byte_range
+                                else "gzip, deflate"),
             "Connection": "close",
         }
+        if byte_range:
+            # Sent on every hop: redirectors (podtrac/megaphone)
+            # pass it through or ignore it; the final host honours
+            # it with 206, or ignores it with a plain 200 which the
+            # caller detects via range_honored=False.
+            headers["Range"] = "bytes=%d-%d" % byte_range
         if validated.authorization and redirects == 0:
             # Basic credentials only to the host they were written
             # for; never forwarded across a redirect.
@@ -573,7 +593,11 @@ def fetch_feed_safely(
                 redirects += 1
                 current_url = urljoin(validated.normalized, location.strip())
                 continue
-            if status != 200:
+            if status != 200 and not (byte_range and status == 206):
+                if status == 416:
+                    raise FeedCheckError(
+                        "The feed server returned HTTP 416 "
+                        "(range not satisfiable).")
                 reason = (response.reason or "").strip()
                 raise FeedCheckError(
                     "The feed server returned HTTP %d%s. "
@@ -615,10 +639,22 @@ def fetch_feed_safely(
                     "That feed is too large to check "
                     "(over %d bytes)." % max_bytes
                 )
+            content_range = response.getheader("Content-Range") or ""
+            total_bytes = None
+            range_match = re.search(r"/(\d+)\s*$", content_range)
+            if range_match:
+                total_bytes = int(range_match.group(1))
             return {
                 "final_url": validated.normalized,
                 "status": status,
                 "content": content[:max_bytes],
+                # FP182h: ranged-download bookkeeping for chunked
+                # podcast transcription. range_honored False means
+                # the server ignored Range and sent the whole file
+                # (still capped by max_bytes above).
+                "range_honored": bool(byte_range and status == 206),
+                "content_range": content_range,
+                "total_bytes": total_bytes,
             }
         finally:
             try:

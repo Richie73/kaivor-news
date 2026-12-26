@@ -47,4 +47,4 @@ def test_touch_targets_and_reduced_motion():
 
 def test_service_worker_bumped():
     sw = (ROOT / "static" / "service-worker.js").read_text()
-    assert "fp182g-v1" in sw
+    assert "fp182h-v1" in sw

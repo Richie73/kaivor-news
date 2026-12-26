@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import time
@@ -41,6 +42,11 @@ NS = {
     "content": "http://purl.org/rss/1.0/modules/content/",
 }
 SPAN_KINDS = ("ad", "self_promo", "intro", "outro")
+
+# FP182h: pipeline stage logging. Stage, sizes, durations and HTTP
+# statuses only — never the free key, never audio/feed URLs (a paid
+# feed URL carries credentials).
+log = logging.getLogger("kaivor.podcasts")
 
 
 def episode_key(feed_url, guid, audio_url):
@@ -615,16 +621,50 @@ AD_DETECT_SYSTEM = (
 
 def detect_ads_with_model(segments, show_title, episode_title,
                           llm=None):
-    """One cheap text call; returns mapped spans or raises."""
+    """Cheap text call(s); returns mapped spans or raises.
+
+    FP182h: long episodes (a 5-hour show is ~270k transcript
+    chars) are detected in windows instead of silently truncating
+    at the first 90k chars, which would have left most of the
+    episode unmapped. One window failing keeps the others; only
+    all windows failing raises.
+    """
     call = llm or openrouter_chat
-    user = (f"Show: {show_title}\nEpisode: {episode_title}\n\n"
-            + transcript_for_model(segments))
-    content = call(AD_DETECT_SYSTEM, user)
-    match = re.search(r"\{.*\}", content or "", re.S)
-    if not match:
+    windows, current, chars = [], [], 0
+    for seg in segments or []:
+        if seg.get("start") is None:
+            continue
+        size = len(seg.get("text") or "") + 16
+        if current and chars + size > 80000:
+            windows.append(current)
+            current, chars = [], 0
+        current.append(seg)
+        chars += size
+    if current:
+        windows.append(current)
+    if not windows:
         raise ValueError("Ad detection returned no usable answer.")
-    data = json.loads(match.group(0))
-    return map_model_spans(data.get("spans"), segments)
+    spans, failures = [], 0
+    for index, window in enumerate(windows[:10]):
+        try:
+            user = (f"Show: {show_title}\nEpisode: {episode_title}\n"
+                    f"(transcript part {index + 1} of "
+                    f"{min(len(windows), 10)})\n\n"
+                    + transcript_for_model(window, limit_chars=90000))
+            content = call(AD_DETECT_SYSTEM, user)
+            match = re.search(r"\{.*\}", content or "", re.S)
+            if not match:
+                raise ValueError(
+                    "Ad detection returned no usable answer.")
+            data = json.loads(match.group(0))
+            spans.extend(map_model_spans(data.get("spans"), window))
+        except Exception as exc:
+            failures += 1
+            log.warning("podcast detect window %d/%d failed: %s",
+                        index + 1, len(windows), type(exc).__name__)
+    if failures >= min(len(windows), 10):
+        raise ValueError("Ad detection returned no usable answer.")
+    return merge_spans(spans)
 
 
 def summarise_episode(segments, show_title, episode_title, llm=None):
@@ -699,34 +739,78 @@ def test_gemini_free_key(key, getter=None):
                    "in a minute.")
 
 
+
+class TranscriptionError(RuntimeError):
+    """Plain, user-safe transcription failure with a stage tag.
+
+    FP182h: the first real attempt (Those Conspiracy Guys S09E04,
+    5h03 / 567MB) died on the 220MB download cap as a bare
+    FeedCheckError, which the pipeline could only report as a
+    generic dead-end. Every stage now raises this with a specific
+    plain message; stage/status go to the server log, never the
+    key or any URL.
+    """
+
+    def __init__(self, message, stage="", status=None):
+        super().__init__(message)
+        self.stage = stage
+        self.status = status
+
+
+def _http_status(exc):
+    resp = getattr(exc, "response", None)
+    return getattr(resp, "status_code", None)
+
+
 def _gemini_upload_audio(key, audio_bytes, mime="audio/mpeg"):
     """Files API resumable upload; returns file URI."""
-    start = requests.post(
-        "https://generativelanguage.googleapis.com/upload/v1beta/files",
-        headers={
-            "x-goog-api-key": key,
-            "X-Goog-Upload-Protocol": "resumable",
-            "X-Goog-Upload-Command": "start",
-            "X-Goog-Upload-Header-Content-Length": str(len(audio_bytes)),
-            "X-Goog-Upload-Header-Content-Type": mime,
-            "Content-Type": "application/json"},
-        json={"file": {"display_name": "kaivor-episode"}},
-        timeout=60)
-    start.raise_for_status()
+    try:
+        start = requests.post(
+            "https://generativelanguage.googleapis.com/upload/v1beta/files",
+            headers={
+                "x-goog-api-key": key,
+                "X-Goog-Upload-Protocol": "resumable",
+                "X-Goog-Upload-Command": "start",
+                "X-Goog-Upload-Header-Content-Length":
+                    str(len(audio_bytes)),
+                "X-Goog-Upload-Header-Content-Type": mime,
+                "Content-Type": "application/json"},
+            json={"file": {"display_name": "kaivor-episode"}},
+            timeout=60)
+        start.raise_for_status()
+    except requests.RequestException as exc:
+        status = _http_status(exc)
+        raise TranscriptionError(
+            "Google refused the audio upload"
+            + (f" (HTTP {status})" if status else "")
+            + ". Tap Skip ads to try again.",
+            stage="upload_start", status=status) from exc
     upload_url = start.headers.get("x-goog-upload-url")
     if not upload_url:
-        raise RuntimeError("Transcription upload was refused.")
-    done = requests.post(
-        upload_url,
-        headers={"Content-Length": str(len(audio_bytes)),
-                 "X-Goog-Upload-Offset": "0",
-                 "X-Goog-Upload-Command": "upload, finalize"},
-        data=audio_bytes, timeout=600)
-    done.raise_for_status()
+        raise TranscriptionError(
+            "Google refused the audio upload. "
+            "Tap Skip ads to try again.", stage="upload_start")
+    try:
+        done = requests.post(
+            upload_url,
+            headers={"Content-Length": str(len(audio_bytes)),
+                     "X-Goog-Upload-Offset": "0",
+                     "X-Goog-Upload-Command": "upload, finalize"},
+            data=audio_bytes, timeout=600)
+        done.raise_for_status()
+    except requests.RequestException as exc:
+        status = _http_status(exc)
+        raise TranscriptionError(
+            "The audio upload to Google did not finish"
+            + (f" (HTTP {status})" if status else "")
+            + ". Tap Skip ads to try again.",
+            stage="upload", status=status) from exc
     file_info = (done.json() or {}).get("file") or {}
     uri = file_info.get("uri")
     if not uri:
-        raise RuntimeError("Transcription upload returned no file.")
+        raise TranscriptionError(
+            "Google's upload returned no file. "
+            "Tap Skip ads to try again.", stage="upload")
     return uri, file_info.get("name") or ""
 
 
@@ -757,58 +841,190 @@ def _words_from_interaction(data):
     return words
 
 
-def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
-                                max_polls=90):
-    """Download the exact episode copy, transcribe on free tier.
+# ---- MP3 frame parsing (FP182h chunking) -------------------------
+# Long episodes cannot be downloaded whole (512Mi container) nor
+# sent in one free-tier request (100k tokens/min ≈ 66 min of audio
+# at 25 tokens/sec). They are fetched in byte ranges and cut on
+# MP3 frame boundaries so each chunk is a valid MP3 and its exact
+# duration is known for timestamp offsets.
 
-    Returns grouped segments with word-level timing. Raises
-    RuntimeError with a plain reason on any failure.
+_MP3_BITRATES = {
+    # (version_group, layer) -> kbps by bitrate index 1..14
+    ("1", 1): [32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352,
+               384, 416, 448],
+    ("1", 2): [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224,
+               256, 320, 384],
+    ("1", 3): [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192,
+               224, 256, 320],
+    ("2", 1): [32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176,
+               192, 224, 256],
+    ("2", 2): [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128,
+               144, 160],
+    ("2", 3): [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128,
+               144, 160],
+}
+_MP3_SAMPLE_RATES = {
+    "1": [44100, 48000, 32000],
+    "2": [22050, 24000, 16000],
+    "2.5": [11025, 12000, 8000],
+}
+
+
+def _mp3_frame_at(data, offset):
+    """(frame_length, duration_seconds) if a valid MPEG audio
+    frame starts at offset, else None."""
+    if offset + 4 > len(data):
+        return None
+    b0, b1, b2 = data[offset], data[offset + 1], data[offset + 2]
+    if b0 != 0xFF or (b1 & 0xE0) != 0xE0:
+        return None
+    version_bits = (b1 >> 3) & 0x3
+    layer_bits = (b1 >> 1) & 0x3
+    if version_bits == 1 or layer_bits == 0:
+        return None
+    version = {3: "1", 2: "2", 0: "2.5"}[version_bits]
+    layer = {3: 1, 2: 2, 1: 3}[layer_bits]
+    bitrate_index = (b2 >> 4) & 0xF
+    rate_index = (b2 >> 2) & 0x3
+    padding = (b2 >> 1) & 0x1
+    if bitrate_index in (0, 15) or rate_index == 3:
+        return None
+    group = "1" if version == "1" else "2"
+    bitrate = _MP3_BITRATES[(group, layer)][bitrate_index - 1] * 1000
+    sample_rate = _MP3_SAMPLE_RATES[version][rate_index]
+    if layer == 1:
+        frame_length = ((12 * bitrate // sample_rate) + padding) * 4
+        samples = 384
+    elif layer == 2:
+        frame_length = 144 * bitrate // sample_rate + padding
+        samples = 1152
+    else:
+        coefficient = 144 if version == "1" else 72
+        frame_length = coefficient * bitrate // sample_rate + padding
+        samples = 1152 if version == "1" else 576
+    if frame_length < 4:
+        return None
+    return frame_length, samples / sample_rate
+
+
+def _mp3_chunk(data, max_seconds):
+    """Cut data on a frame boundary at/before max_seconds.
+
+    Returns (chunk_bytes, duration_seconds, bytes_consumed) or
+    None if no MP3 frames are found. Leading ID3v2 tag / junk
+    before the first frame is skipped (counted in consumed, not
+    in the chunk). A following frame header must confirm sync so
+    random 0xFF bytes in junk are not mistaken for frames.
     """
-    key = key or gemini_free_key()
-    if not key:
-        raise RuntimeError("needs_free_key")
-    result = fetch_feed_safely(
-        audio_url, timeout=120, max_bytes=220_000_000,
-        max_redirects=8, user_agent=_UA, accept="audio/*,*/*")
-    audio = result["content"]
-    uri, _name = _gemini_upload_audio(key, audio)
-    resp = requests.post(
-        "https://generativelanguage.googleapis.com/v1beta/interactions",
-        headers={"x-goog-api-key": key,
-                 "Content-Type": "application/json"},
-        json={
-            "model": "gemini-transcribe-1",
-            "background": True,
-            "input": [{"type": "audio", "uri": uri,
-                       "mime_type": "audio/mpeg"}],
-            "generation_config": {"transcription_config": {
-                "language_codes": ["en-GB"],
-                "mode": {"type": "verbatim",
-                         "timestamp_granularities": ["word"]}}}},
-        timeout=120)
-    if resp.status_code == 429:
-        raise RuntimeError(
-            "Free transcription limit hit for now — try again later.")
-    resp.raise_for_status()
-    data = resp.json() or {}
+    start = None
+    scan_limit = min(len(data) - 4, 2_000_000)
+    for offset in range(max(0, scan_limit)):
+        frame = _mp3_frame_at(data, offset)
+        if not frame:
+            continue
+        nxt = offset + frame[0]
+        if nxt + 4 <= len(data) and _mp3_frame_at(data, nxt):
+            start = offset
+            break
+        if nxt >= len(data):
+            start = offset
+            break
+    if start is None:
+        return None
+    offset, duration = start, 0.0
+    while offset + 4 <= len(data):
+        frame = _mp3_frame_at(data, offset)
+        if not frame or offset + frame[0] > len(data):
+            break
+        if duration and duration + frame[1] > max_seconds:
+            break
+        duration += frame[1]
+        offset += frame[0]
+    if offset == start:
+        return None
+    return data[start:offset], duration, offset
+
+
+def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
+                      sleep=time.sleep):
+    """Upload one chunk and run one background interaction.
+    Returns word segments with chunk-local timestamps."""
+    uri, _name = _gemini_upload_audio(key, audio, mime=mime)
+    data = None
+    for attempt in range(4):
+        try:
+            resp = requests.post(
+                "https://generativelanguage.googleapis.com/"
+                "v1beta/interactions",
+                headers={"x-goog-api-key": key,
+                         "Content-Type": "application/json"},
+                json={
+                    "model": "gemini-transcribe-1",
+                    "background": True,
+                    "input": [{"type": "audio", "uri": uri,
+                               "mime_type": mime}],
+                    "generation_config": {"transcription_config": {
+                        "language_codes": ["en-GB"],
+                        "mode": {"type": "verbatim",
+                                 "timestamp_granularities":
+                                     ["word"]}}}},
+                timeout=120)
+        except requests.RequestException as exc:
+            raise TranscriptionError(
+                "Could not reach Google's transcription service. "
+                "Tap Skip ads to try again.",
+                stage="interact", status=_http_status(exc)) from exc
+        if resp.status_code == 429 and attempt < 3:
+            # Free tier is 100k tokens/min; a 30-min chunk is
+            # ~45k, so back-to-back chunks can trip it. Wait the
+            # window out instead of failing the episode.
+            log.info("podcast transcribe: 429, backing off "
+                     "(attempt %d)", attempt + 1)
+            sleep(65)
+            continue
+        if resp.status_code == 429:
+            raise TranscriptionError(
+                "Free transcription limit hit for now — "
+                "try again later.", stage="interact", status=429)
+        if resp.status_code >= 400:
+            raise TranscriptionError(
+                "Google rejected the transcription request "
+                f"(HTTP {resp.status_code}). "
+                "Tap Skip ads to try again.",
+                stage="interact", status=resp.status_code)
+        data = resp.json() or {}
+        break
     interaction_id = data.get("id")
     polls = 0
     while (str(data.get("status") or "").lower()
-           not in ("completed", "failed", "error")
+           not in ("completed", "failed", "error", "cancelled")
            and interaction_id and polls < max_polls):
-        time.sleep(poll_seconds)
+        sleep(poll_seconds)
         polls += 1
-        poll = requests.get(
-            "https://generativelanguage.googleapis.com/v1beta/"
-            f"interactions/{interaction_id}",
-            headers={"x-goog-api-key": key}, timeout=60)
-        poll.raise_for_status()
+        try:
+            poll = requests.get(
+                "https://generativelanguage.googleapis.com/v1beta/"
+                f"interactions/{interaction_id}",
+                headers={"x-goog-api-key": key}, timeout=60)
+            poll.raise_for_status()
+        except requests.RequestException as exc:
+            raise TranscriptionError(
+                "Lost track of the transcription job at Google. "
+                "Tap Skip ads to try again.",
+                stage="poll", status=_http_status(exc)) from exc
         data = poll.json() or {}
-    if str(data.get("status") or "").lower() in ("failed", "error"):
-        raise RuntimeError("Transcription failed on Google's side.")
-    words = _words_from_interaction(data)
+    status = str(data.get("status") or "").lower()
+    if status in ("failed", "error", "cancelled"):
+        raise TranscriptionError(
+            "Transcription failed on Google's side. "
+            "Tap Skip ads to try again.", stage="poll")
+    if status != "completed" and interaction_id:
+        raise TranscriptionError(
+            "Transcription is taking too long at Google. "
+            "Tap Skip ads to try again in a few minutes.",
+            stage="poll")
     segments = []
-    for w in words:
+    for w in _words_from_interaction(data):
         start = _offset_seconds(w.get("start_offset"))
         end = _offset_seconds(w.get("end_offset"))
         text = str(w.get("text") or "").strip()
@@ -819,7 +1035,188 @@ def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
                          "text": text})
     if not segments:
         text = str(data.get("output_text") or "").strip()
-        if not text:
-            raise RuntimeError("Transcription came back empty.")
-        return [{"start": None, "end": None, "text": text}]
-    return group_segments(segments)
+        if text:
+            return [{"start": None, "end": None, "text": text}]
+    return segments
+
+
+_MIME_BY_EXT = {".mp3": "audio/mpeg", ".m4a": "audio/mp4",
+                ".aac": "audio/aac", ".ogg": "audio/ogg",
+                ".opus": "audio/opus", ".wav": "audio/wav",
+                ".flac": "audio/flac"}
+
+
+def _audio_mime(audio_url):
+    path = re.split(r"[?#]", str(audio_url or ""))[0].lower()
+    for ext, mime in _MIME_BY_EXT.items():
+        if path.endswith(ext):
+            return mime
+    return "audio/mpeg"
+
+
+# 30 minutes ≈ 45k free-tier tokens (limit 100k/min) and, at a
+# typical 128–256kbps, 29–58MB — safe in a 512Mi container.
+_CHUNK_SECONDS = 1800
+_CHUNK_FETCH_MAX = 72_000_000
+_SINGLE_MAX = 180_000_000
+
+
+def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
+                                max_polls=90, progress=None,
+                                fetcher=None, chunk_transcriber=None,
+                                sleep=time.sleep):
+    """Transcribe the exact episode copy on the free tier.
+
+    FP182h: fetched in byte ranges and transcribed in
+    frame-accurate MP3 chunks (see _mp3_chunk), so multi-hour /
+    hundreds-of-MB episodes work within container memory and
+    free-tier token limits. Falls back to a single download when
+    the host ignores Range or the audio is not MP3, capped at
+    _SINGLE_MAX with a plain message beyond it. Raises
+    TranscriptionError (a RuntimeError) with a plain reason.
+    """
+    key = key or gemini_free_key()
+    if not key:
+        raise RuntimeError("needs_free_key")
+    fetch = fetcher or fetch_feed_safely
+    transcribe_chunk = chunk_transcriber or (
+        lambda audio, mime: _transcribe_chunk(
+            key, audio, mime, poll_seconds, max_polls, sleep=sleep))
+    mime = _audio_mime(audio_url)
+
+    def ranged(start, end):
+        try:
+            return fetch(audio_url, timeout=180,
+                         max_bytes=_CHUNK_FETCH_MAX,
+                         max_redirects=8, user_agent=_UA,
+                         accept="audio/*,*/*",
+                         byte_range=(start, end))
+        except FeedCheckError as exc:
+            match = re.search(r"HTTP (\d+)", str(exc))
+            status = int(match.group(1)) if match else None
+            if "too large" in str(exc):
+                message = ("That episode's audio is too large to "
+                           "download in one piece and its host "
+                           "would not serve it in parts.")
+            elif status:
+                message = (f"The episode's audio host refused the "
+                           f"download (HTTP {status}). "
+                           "Tap Skip ads to try again.")
+            else:
+                message = ("Could not download the episode audio. "
+                           "Tap Skip ads to try again.")
+            raise TranscriptionError(message, stage="download",
+                                     status=status) from exc
+
+    first = ranged(0, _CHUNK_FETCH_MAX - 1)
+    if not first.get("range_honored"):
+        # Host ignored Range: content is the whole file, already
+        # capped by max_bytes in the fetcher. If it filled the
+        # cap exactly it may be truncated — refuse rather than
+        # transcribe a partial copy with wrong timings.
+        audio = first["content"]
+        if len(audio) >= _CHUNK_FETCH_MAX:
+            raise TranscriptionError(
+                "That episode is too large to transcribe in one "
+                "piece and its host would not serve it in parts. "
+                "Try a shorter episode from this show.",
+                stage="download")
+        log.info("podcast transcribe: single download %d bytes",
+                 len(audio))
+        segments = transcribe_chunk(audio, mime)
+        if not segments:
+            raise TranscriptionError(
+                "Transcription came back empty. "
+                "Tap Skip ads to try again.", stage="empty")
+        return group_segments(segments)
+
+    total = first.get("total_bytes")
+    log.info("podcast transcribe: ranged download, total=%s bytes",
+             total)
+    all_segments = []
+    offset, time_offset, part = 0, 0.0, 0
+    pending = first
+    fetch_size = _CHUNK_FETCH_MAX
+    while True:
+        result = pending or ranged(offset, offset + fetch_size - 1)
+        pending = None
+        data = result["content"]
+        if total is None:
+            total = result.get("total_bytes")
+        if not data:
+            break
+        cut = _mp3_chunk(data, _CHUNK_SECONDS)
+        if cut is None:
+            if offset == 0 and (total is None
+                                or total <= _SINGLE_MAX):
+                # Not MP3 (m4a/aac/…): one whole download if it
+                # fits safely, else an honest refusal.
+                whole = ranged(0, _SINGLE_MAX - 1)
+                audio = whole["content"]
+                if whole.get("range_honored") and total \
+                        and len(audio) < total:
+                    raise TranscriptionError(
+                        "That episode is too large to transcribe "
+                        "in one piece. Try a shorter episode "
+                        "from this show.", stage="download")
+                segments = transcribe_chunk(audio, mime)
+                if not segments:
+                    raise TranscriptionError(
+                        "Transcription came back empty. "
+                        "Tap Skip ads to try again.", stage="empty")
+                return group_segments(segments)
+            raise TranscriptionError(
+                "That episode's audio format cannot be split for "
+                "transcription. Try another episode.",
+                stage="download")
+        chunk, duration, consumed = cut
+        part += 1
+        estimated_parts = ""
+        if total and consumed:
+            estimated_parts = f" of about {max(part, round(total / max(1, offset + consumed) * part))}"
+        if progress:
+            try:
+                progress(f"Transcribing part {part}"
+                         f"{estimated_parts}…")
+            except Exception:
+                pass
+        log.info("podcast transcribe: part %d, %d bytes, "
+                 "%.0fs audio at offset %.0fs",
+                 part, len(chunk), duration, time_offset)
+        segments = transcribe_chunk(chunk, "audio/mpeg")
+        if not segments:
+            raise TranscriptionError(
+                f"Transcription came back empty on part {part}. "
+                "Tap Skip ads to try again.", stage="empty")
+        if segments[0].get("start") is None:
+            # No word timings: ad skips cannot be mapped safely.
+            return segments
+        for seg in segments:
+            seg["start"] += time_offset
+            seg["end"] += time_offset
+        all_segments.extend(segments)
+        offset += consumed
+        time_offset += duration
+        if total is not None and offset >= total:
+            break
+        if len(data) < fetch_size and consumed >= len(data):
+            break
+        # Size the next fetch to ~30 min at the observed bitrate
+        # (plus slack for the frame cut), capped for memory.
+        if duration > 0:
+            fetch_size = int(min(
+                _CHUNK_FETCH_MAX,
+                max(8_000_000, consumed / duration
+                    * _CHUNK_SECONDS * 1.08)))
+        if part >= 40:  # ~20 hours; something is wrong
+            raise TranscriptionError(
+                "That episode is too long to transcribe. "
+                "Try a shorter episode.", stage="download")
+    if not all_segments:
+        raise TranscriptionError(
+            "Transcription came back empty. "
+            "Tap Skip ads to try again.", stage="empty")
+    log.info("podcast transcribe: done, %d parts, %.0fs audio, "
+             "%d word segments", part, time_offset,
+             len(all_segments))
+    return group_segments(all_segments)

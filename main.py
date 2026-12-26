@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import subprocess
@@ -291,8 +292,12 @@ def _require_news_mutation_access():
     # remove dead feeds server-side at Richie's explicit request
     # (26 Dec 2026) without his PIN. No other podcast mutation
     # (especially free-key) gains a cron bypass.
+    # FP182h: process also accepts the cron token so Eddie can
+    # re-run/repair ad processing server-side (first real attempt
+    # failed 26 Dec 2026) and prove the fix on the same episode.
     if request.endpoint in ("api_podcasts_opml",
-                            "api_podcasts_unsubscribe") \
+                            "api_podcasts_unsubscribe",
+                            "api_podcasts_process") \
             and _cron_authorized():
         return None
     return check_mutation_access()
@@ -6340,16 +6345,35 @@ def _run_podcast_pipeline(episode):
                               "Podcasts → Ad skipping, then tap "
                               "✂ Ads again.")
                     return
+                def _progress(message):
+                    # Shown in the detail panel while transcribing;
+                    # long episodes take several parts (FP182h).
+                    store.processing_set(
+                        key, episode=episode, status="transcribing",
+                        error=message)
+
                 try:
                     segments = podcast_lib.transcribe_with_gemini_free(
-                        episode.get("audio_url") or "", key=free_key)
+                        episode.get("audio_url") or "", key=free_key,
+                        progress=_progress)
                     source = "gemini-free"
                 except RuntimeError as exc:
+                    # FP182h: stage + HTTP status to the server log
+                    # (never key/URL); plain message to Richie.
+                    logging.getLogger("kaivor.podcasts").warning(
+                        "podcast pipeline failed stage=%s status=%s "
+                        "episode=%r", getattr(exc, "stage", ""),
+                        getattr(exc, "status", None),
+                        str(episode.get("title") or "")[:80])
                     store.processing_set(
                         key, episode=episode, status="failed",
                         error=str(exc)[:300])
                     return
-                except Exception:
+                except Exception as exc:
+                    logging.getLogger("kaivor.podcasts").warning(
+                        "podcast pipeline failed stage=unknown "
+                        "type=%s episode=%r", type(exc).__name__,
+                        str(episode.get("title") or "")[:80])
                     store.processing_set(
                         key, episode=episode, status="failed",
                         error="Transcription could not finish. "
@@ -6373,7 +6397,11 @@ def _run_podcast_pipeline(episode):
                     spans + podcast_lib.detect_ads_with_model(
                         segments, episode.get("show_title") or "",
                         episode.get("title") or ""))
-            except Exception:
+            except Exception as exc:
+                logging.getLogger("kaivor.podcasts").warning(
+                    "podcast detect failed type=%s episode=%r",
+                    type(exc).__name__,
+                    str(episode.get("title") or "")[:80])
                 model_error = ("Ad detection model unavailable; "
                                "keyword detection only this time.")
             summary = current.get("summary") or ""
@@ -6388,7 +6416,11 @@ def _run_podcast_pipeline(episode):
                                  source=source, transcript=segments,
                                  spans=spans, summary=summary,
                                  error=model_error)
-        except Exception:
+        except Exception as exc:
+            logging.getLogger("kaivor.podcasts").warning(
+                "podcast pipeline failed stage=outer type=%s "
+                "episode=%r", type(exc).__name__,
+                str(episode.get("title") or "")[:80])
             try:
                 store.processing_set(
                     key, episode=episode, status="failed",
@@ -6733,7 +6765,9 @@ def api_podcasts_process():
 
 @app.route("/api/podcasts/processing", methods=["GET"])
 def api_podcasts_processing():
-    denied = check_mutation_access()
+    # FP182h: cron token may poll processing status to prove a
+    # server-side repair run; browsers still need the PIN session.
+    denied = None if _cron_authorized() else check_mutation_access()
     if denied is not None:
         return denied
     store, error = _podcast_store_or_503()
