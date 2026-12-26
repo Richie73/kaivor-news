@@ -1,0 +1,1 @@
+FP182p — pinned-copy expiry fallback (26 Dec 2026). If a pinned (possibly signed) playback URL fails, player falls back once to the plain enclosure with an honest toast that adverts may differ. SW fp182p-v1.

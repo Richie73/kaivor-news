@@ -684,6 +684,11 @@ async function podPlay(ep,fromSeconds){
   if(hit){src=URL.createObjectURL(await hit.blob());toast('Playing offline copy ⬇')}
  }catch(e){}
  podAudio.src=src;
+ // FP182p: pinned copies may be signed URLs that expire; fall
+ // back to the plain enclosure once rather than not playing.
+ podAudio.onerror=()=>{
+  if(src!==ep.audio_url){src=ep.audio_url;podAudio.src=src;
+   podAudio.play().catch(()=>{});toast('Pinned copy expired — playing standard copy (adverts may differ)')}};
  podAudio.playbackRate=podSettings().speed||1;
  const resume=fromSeconds!=null?fromSeconds:(ep.position>30&&!ep.played?ep.position:0);
  podAudio.onloadedmetadata=()=>{if(resume>0)podAudio.currentTime=resume};
