@@ -113,7 +113,7 @@ def test_entry_point_hub_only_glyphs_untouched():
     assert 'href="/investing"' in INDEX
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in INDEX
-    assert "fp182f-v1" in SW
+    assert "fp182g-v1" in SW
     assert "url.pathname === '/investing'" in SW
 
 

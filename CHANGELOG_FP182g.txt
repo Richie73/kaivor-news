@@ -1,0 +1,1 @@
+FP182g — cron-token unsubscribe for Encore Podcasts (Richie authorised server-side removal of three dead feeds, 26 Dec 2026); other podcast mutations stay PIN-only, SW fp182g-v1.

@@ -287,7 +287,13 @@ def _require_news_mutation_access():
     # import Richie's Pocket Casts export server-side without his
     # PIN; browsers still need the PIN session. Same pattern as
     # FP171 personal GETs.
-    if request.endpoint == "api_podcasts_opml" and _cron_authorized():
+    # FP182g: unsubscribe also accepts the cron token so Eddie can
+    # remove dead feeds server-side at Richie's explicit request
+    # (26 Dec 2026) without his PIN. No other podcast mutation
+    # (especially free-key) gains a cron bypass.
+    if request.endpoint in ("api_podcasts_opml",
+                            "api_podcasts_unsubscribe") \
+            and _cron_authorized():
         return None
     return check_mutation_access()
 

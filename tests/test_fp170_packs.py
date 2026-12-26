@@ -306,7 +306,7 @@ def test_template_markers_hub_only_glyphs_freedium_sw():
     assert "SERPAPI" not in html
     sw = open(os.path.join(ROOT, "static", "service-worker.js"),
               encoding="utf-8").read()
-    assert "fp182f-v1" in sw
+    assert "fp182g-v1" in sw
 
 
 def test_homepage_renders_hub_tiles_once():

@@ -3,7 +3,9 @@ MAIN = pathlib.Path(__file__).resolve().parents[1] / "main.py"
 
 def test_opml_import_accepts_cron_token():
     src = MAIN.read_text()
-    assert 'request.endpoint == "api_podcasts_opml" and _cron_authorized()' in src
+    # FP182g widened the exception to a tuple incl. unsubscribe
+    assert '"api_podcasts_opml",' in src
+    assert "and _cron_authorized():" in src
 
 def test_podcast_state_cron_readback():
     src = MAIN.read_text()

@@ -39,4 +39,4 @@ def test_intent_schemes_unchanged():
     assert "play.google.com" not in TPL
 
 def test_sw_bumped():
-    assert "fp182f-v1" in SW  # bumped again in FP176
+    assert "fp182g-v1" in SW  # bumped again in FP176

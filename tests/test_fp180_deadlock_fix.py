@@ -77,4 +77,4 @@ def test_no_raw_db_error_leak_in_ui_surfaces():
     assert "Price history unavailable just now." in (ROOT / "main.py").read_text()
 
 def test_sw_version():
-    assert "fp182f-v1" in (ROOT / "static/service-worker.js").read_text()
+    assert "fp182g-v1" in (ROOT / "static/service-worker.js").read_text()
