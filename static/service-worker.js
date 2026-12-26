@@ -26,7 +26,7 @@
  * cookie and show it; if that fails (locked session), a generic
  * "open Kaivor" notification is shown instead.
  */
-const VERSION = 'fp182h-v1';
+const VERSION = 'fp182i-v1';
 const SHELL_CACHE = 'kaivor-shell-' + VERSION;
 const PAGE_CACHE = 'kaivor-pages-' + VERSION;
 const API_CACHE = 'kaivor-api-' + VERSION;

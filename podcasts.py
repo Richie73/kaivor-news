@@ -751,8 +751,9 @@ class TranscriptionError(RuntimeError):
     key or any URL.
     """
 
-    def __init__(self, message, stage="", status=None):
+    def __init__(self, message, stage="", status=None, detail=""):
         super().__init__(message)
+        self.detail = str(detail or "")[:300]
         self.stage = stage
         self.status = status
 
@@ -762,7 +763,8 @@ def _http_status(exc):
     return getattr(resp, "status_code", None)
 
 
-def _gemini_upload_audio(key, audio_bytes, mime="audio/mpeg"):
+def _gemini_upload_audio(key, audio_bytes, mime="audio/mpeg",
+                         sleep=time.sleep):
     """Files API resumable upload; returns file URI."""
     try:
         start = requests.post(
@@ -811,7 +813,43 @@ def _gemini_upload_audio(key, audio_bytes, mime="audio/mpeg"):
         raise TranscriptionError(
             "Google's upload returned no file. "
             "Tap Skip ads to try again.", stage="upload")
-    return uri, file_info.get("name") or ""
+    # FP182i: a freshly uploaded file is PROCESSING and cannot be
+    # referenced by a model request until ACTIVE (Google Files API
+    # docs). FP182h's first chunked run uploaded fine, started the
+    # interaction immediately, and Google failed it ~40s later.
+    # Wait for ACTIVE (audio usually seconds; cap ~5 minutes).
+    name = file_info.get("name") or ""
+    state = str(file_info.get("state") or "").upper()
+    polls = 0
+    while state == "PROCESSING" and name and polls < 60:
+        sleep(5)
+        polls += 1
+        try:
+            got = requests.get(
+                "https://generativelanguage.googleapis.com/"
+                f"v1beta/{name}",
+                headers={"x-goog-api-key": key}, timeout=30)
+            got.raise_for_status()
+        except requests.RequestException as exc:
+            raise TranscriptionError(
+                "Google lost track of the uploaded audio. "
+                "Tap Skip ads to try again.",
+                stage="upload_wait", status=_http_status(exc)) from exc
+        info = got.json() or {}
+        state = str(info.get("state") or "").upper()
+        uri = info.get("uri") or uri
+    if state == "FAILED":
+        raise TranscriptionError(
+            "Google could not process the uploaded audio. "
+            "Tap Skip ads to try again.", stage="upload_wait")
+    if state == "PROCESSING":
+        raise TranscriptionError(
+            "Google is still preparing the audio. "
+            "Tap Skip ads to try again in a few minutes.",
+            stage="upload_wait")
+    log.info("podcast upload: file state=%s after %d polls",
+             state or "unspecified", polls)
+    return uri, name
 
 
 def _offset_seconds(value):
@@ -1015,9 +1053,19 @@ def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
         data = poll.json() or {}
     status = str(data.get("status") or "").lower()
     if status in ("failed", "error", "cancelled"):
+        # FP182i: keep Google's own error detail for the server
+        # log (code/message only, truncated; never key/URL) so a
+        # failure is diagnosable instead of a generic dead-end.
+        err = data.get("error") or {}
+        if isinstance(err, dict):
+            detail = " ".join(str(err.get(k) or "") for k in
+                              ("code", "status", "message")).strip()
+        else:
+            detail = str(err)
         raise TranscriptionError(
             "Transcription failed on Google's side. "
-            "Tap Skip ads to try again.", stage="poll")
+            "Tap Skip ads to try again.", stage="poll",
+            detail=detail or f"interaction status={status}")
     if status != "completed" and interaction_id:
         raise TranscriptionError(
             "Transcription is taking too long at Google. "

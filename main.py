@@ -6362,8 +6362,10 @@ def _run_podcast_pipeline(episode):
                     # (never key/URL); plain message to Richie.
                     logging.getLogger("kaivor.podcasts").warning(
                         "podcast pipeline failed stage=%s status=%s "
-                        "episode=%r", getattr(exc, "stage", ""),
+                        "detail=%r episode=%r",
+                        getattr(exc, "stage", ""),
                         getattr(exc, "status", None),
+                        getattr(exc, "detail", ""),
                         str(episode.get("title") or "")[:80])
                     store.processing_set(
                         key, episode=episode, status="failed",
