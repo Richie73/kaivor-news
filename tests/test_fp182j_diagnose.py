@@ -74,4 +74,46 @@ def test_no_retry_on_other_stages(monkeypatch):
 
 
 def test_sw_version():
-    assert "fp182k-v1" in SW
+    assert "fp182l-v1" in SW
+
+
+def _mp3_bytes(seconds):
+    # 128kbps 44.1kHz frame: 417 bytes, 1152/44100 s each
+    frame = b"\xff\xfb\x90\x00" + b"\x00" * 413
+    return frame * (int(seconds / (1152 / 44100)) + 1)
+
+
+def test_safety_failure_splits_chunk(monkeypatch):
+    calls = []
+
+    def fake_once(key, audio, mime, poll_seconds, max_polls,
+                  sleep=None):
+        dur = podcasts._mp3_duration(audio)
+        calls.append(round(dur))
+        if dur > 220:
+            raise podcasts.TranscriptionError(
+                "failed", stage="poll",
+                detail="safety sensitive words")
+        return [{"start": 0.0, "end": dur, "text": "ok"}]
+
+    monkeypatch.setattr(podcasts, "_transcribe_chunk_once",
+                        fake_once)
+    out = podcasts._transcribe_chunk(
+        "k", _mp3_bytes(420), "audio/mpeg", 1, 1,
+        sleep=lambda s: None)
+    assert calls[0] == 420
+    assert len(out) == 2
+    assert out[1]["start"] > 200  # offset by first half
+
+
+def test_safety_blocked_sliver_placeholder(monkeypatch):
+    def fake_once(*args, **kwargs):
+        raise podcasts.TranscriptionError(
+            "failed", stage="poll", detail="safety")
+
+    monkeypatch.setattr(podcasts, "_transcribe_chunk_once",
+                        fake_once)
+    out = podcasts._transcribe_chunk(
+        "k", _mp3_bytes(30), "audio/mpeg", 1, 1,
+        sleep=lambda s: None)
+    assert "could not be transcribed" in out[0]["text"]

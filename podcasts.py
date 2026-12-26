@@ -983,6 +983,12 @@ def _mp3_chunk(data, max_seconds):
     return data[start:offset], duration, offset
 
 
+def _mp3_duration(data):
+    """Total seconds of MP3 frames in data (0 if none found)."""
+    cut = _mp3_chunk(data, float("inf"))
+    return cut[1] if cut else 0.0
+
+
 def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
                       sleep=time.sleep):
     """FP182k: retry Google-side UNAVAILABLE failures.
@@ -999,6 +1005,19 @@ def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
                 key, audio, mime, poll_seconds, max_polls,
                 sleep=sleep)
         except TranscriptionError as exc:
+            if exc.stage == "poll" and "safety" in (
+                    exc.detail or "").lower():
+                # FP182l: Google's safety filter refuses some
+                # chunks outright (S09E04 part 2, 26 Dec 2026:
+                # code=safety, "sensitive words"). Retrying the
+                # same audio cannot help; split it in half and
+                # transcribe each half — smaller context usually
+                # passes, and a still-blocked sliver becomes an
+                # honest placeholder instead of failing the
+                # whole episode. Timestamps stay exact.
+                return _transcribe_safety_split(
+                    key, audio, mime, poll_seconds, max_polls,
+                    sleep)
             if (exc.stage != "poll"
                     or attempt >= len(delays)):
                 raise
@@ -1007,6 +1026,34 @@ def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
                      exc.detail or exc, attempt + 1,
                      delays[attempt])
             sleep(delays[attempt])
+
+
+def _transcribe_safety_split(key, audio, mime, poll_seconds,
+                             max_polls, sleep):
+    duration = _mp3_duration(audio)
+    if duration < 60:
+        log.warning("podcast transcribe: %.0fs section blocked "
+                    "by Google safety filter; placeholder used",
+                    duration)
+        return [{"start": 0.0, "end": duration,
+                 "text": "[section could not be transcribed]"}]
+    cut = _mp3_chunk(audio, duration / 2)
+    if not cut:
+        return [{"start": 0.0, "end": duration,
+                 "text": "[section could not be transcribed]"}]
+    first, first_dur, consumed = cut
+    log.info("podcast transcribe: safety split %.0fs chunk "
+             "into %.0fs + rest", duration, first_dur)
+    segments = _transcribe_chunk(
+        key, first, mime, poll_seconds, max_polls, sleep=sleep)
+    rest = _transcribe_chunk(
+        key, audio[consumed:], mime, poll_seconds, max_polls,
+        sleep=sleep)
+    for seg in rest:
+        if seg.get("start") is not None:
+            seg["start"] += first_dur
+            seg["end"] += first_dur
+    return segments + rest
 
 
 def _transcribe_chunk_once(key, audio, mime, poll_seconds,
