@@ -74,7 +74,7 @@ def test_no_retry_on_other_stages(monkeypatch):
 
 
 def test_sw_version():
-    assert "fp182n-v1" in SW
+    assert "fp182o-v1" in SW
 
 
 def _mp3_bytes(seconds):

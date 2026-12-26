@@ -6361,11 +6361,18 @@ def _run_podcast_pipeline(episode):
                         key, episode=episode, status="transcribing",
                         error=message)
 
+                copy_out = {}
                 try:
                     segments = podcast_lib.transcribe_with_gemini_free(
                         episode.get("audio_url") or "", key=free_key,
-                        progress=_progress)
+                        progress=_progress, copy_out=copy_out)
                     source = "gemini-free"
+                    # FP182o: pin playback to the exact stitched
+                    # copy transcribed (dynamic ads vary per
+                    # request; unpinned playback can contain
+                    # adverts the transcript never had).
+                    if copy_out.get("playback_url"):
+                        episode = {**episode, **copy_out}
                 except RuntimeError as exc:
                     # FP182h: stage + HTTP status to the server log
                     # (never key/URL); plain message to Richie.
@@ -6758,6 +6765,28 @@ def api_podcasts_process():
         return _podcast_unavailable()
     if current and current.get("status") == "ready" and not (
             current.get("error") or ""):
+        # FP182o: refresh/adopt the pinned playback copy. A
+        # resolved copy is adopted only when its byte size
+        # matches the transcribed copy, or when the caller
+        # supplies an explicitly verified pin; a different-size
+        # copy means different dynamic adverts, so its timings
+        # would not match the stored spans.
+        stored_ep = current.get("episode") or {}
+        pin = {}
+        if episode.get("playback_url") and episode.get("copy_bytes"):
+            pin = {"playback_url": episode["playback_url"],
+                   "copy_bytes": episode["copy_bytes"]}
+        elif stored_ep.get("copy_bytes"):
+            resolved = podcast_lib.resolve_audio_copy(
+                stored_ep.get("audio_url")
+                or episode.get("audio_url") or "")
+            if resolved.get("copy_bytes") == \
+                    stored_ep.get("copy_bytes"):
+                pin = resolved
+        if pin and pin.get("playback_url") != \
+                stored_ep.get("playback_url"):
+            current = store.processing_set(
+                key, episode={**stored_ep, **pin}) or current
         return jsonify({"success": True, **current})
     with _podcast_processing_guard:
         already = key in _podcast_processing_keys

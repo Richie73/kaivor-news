@@ -1275,10 +1275,36 @@ _CHUNK_FETCH_MAX = 24_000_000
 _SINGLE_MAX = 180_000_000
 
 
+def resolve_audio_copy(audio_url, fetcher=None):
+    """FP182o: resolve an enclosure to the exact stitched copy.
+
+    Dynamic-ad hosts (Megaphone etc.) stitch a different file per
+    request: S09E04 returned 567,433,464 bytes on one request and
+    568,398,112 (+~30s pre-roll) on the next, so the copy Richie
+    played contained a McDonald's advert the transcribed copy
+    never had. Pinning playback (and every transcription range
+    fetch) to the one resolved copy keeps spans aligned with the
+    audio actually heard. Returns {playback_url, copy_bytes} or
+    {} when the host will not range-serve. Never log the URL: it
+    may carry a signed query."""
+    fetch = fetcher or fetch_feed_safely
+    try:
+        result = fetch(audio_url, timeout=60, max_bytes=1024,
+                       max_redirects=8, user_agent=_UA,
+                       accept="audio/*,*/*", byte_range=(0, 0))
+    except Exception:
+        return {}
+    final = result.get("final_url") or ""
+    if not final:
+        return {}
+    return {"playback_url": final,
+            "copy_bytes": result.get("total_bytes")}
+
+
 def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
                                 max_polls=90, progress=None,
                                 fetcher=None, chunk_transcriber=None,
-                                sleep=time.sleep):
+                                sleep=time.sleep, copy_out=None):
     """Transcribe the exact episode copy on the free tier.
 
     FP182h: fetched in byte ranges and transcribed in
@@ -1297,10 +1323,15 @@ def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
         lambda audio, mime: _transcribe_chunk(
             key, audio, mime, poll_seconds, max_polls, sleep=sleep))
     mime = _audio_mime(audio_url)
+    # FP182o: after the first fetch resolves redirects, pin every
+    # later range fetch to that exact stitched copy (see
+    # resolve_audio_copy) and report it via copy_out so playback
+    # uses the same copy the spans were mapped on.
+    pinned = {"url": audio_url}
 
     def ranged(start, end):
         try:
-            return fetch(audio_url, timeout=180,
+            return fetch(pinned["url"], timeout=180,
                          max_bytes=max(_CHUNK_FETCH_MAX,
                                        end - start + 1),
                          max_redirects=8, user_agent=_UA,
@@ -1324,6 +1355,11 @@ def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
                                      status=status) from exc
 
     first = ranged(0, _CHUNK_FETCH_MAX - 1)
+    if first.get("final_url"):
+        pinned["url"] = first["final_url"]
+    if copy_out is not None:
+        copy_out["playback_url"] = pinned["url"]
+        copy_out["copy_bytes"] = first.get("total_bytes")
     if not first.get("range_honored"):
         # Host ignored Range: content is the whole file, already
         # capped by max_bytes in the fetcher. If it filled the

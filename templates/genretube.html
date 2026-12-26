@@ -670,7 +670,14 @@ function podMediaSession(ep){
 async function podPlay(ep,fromSeconds){
  if(!ep||!ep.audio_url){toast('That episode has no audio link.');return}
  podNow=ep;podSkipped=new Set();podProcessing=null;
+ // FP182o: play the exact stitched copy that was transcribed
+ // when one is pinned — dynamic adverts vary per request, so an
+ // unpinned copy can contain adverts the spans never mapped.
  let src=ep.audio_url;
+ try{
+  const proc=await podFetchProcessing(ep,false);
+  if(proc&&proc.episode&&proc.episode.playback_url)src=proc.episode.playback_url;
+ }catch(e){}
  try{
   const cache=await caches.open('kaivor-podcasts');
   const hit=await cache.match(ep.audio_url);
