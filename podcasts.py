@@ -985,6 +985,32 @@ def _mp3_chunk(data, max_seconds):
 
 def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
                       sleep=time.sleep):
+    """FP182k: retry Google-side UNAVAILABLE failures.
+
+    The FP182j matrix proved Google marks longer interactions
+    failed with errors[0].code=UNAVAILABLE (high demand) — a
+    transient capacity error, not a bad request. Re-create the
+    interaction with backoff instead of failing the episode.
+    """
+    delays = (15, 30, 60, 120)
+    for attempt in range(len(delays) + 1):
+        try:
+            return _transcribe_chunk_once(
+                key, audio, mime, poll_seconds, max_polls,
+                sleep=sleep)
+        except TranscriptionError as exc:
+            if (exc.stage != "poll"
+                    or attempt >= len(delays)):
+                raise
+            log.info("podcast transcribe: Google-side failure "
+                     "(%s), retry %d in %ds",
+                     exc.detail or exc, attempt + 1,
+                     delays[attempt])
+            sleep(delays[attempt])
+
+
+def _transcribe_chunk_once(key, audio, mime, poll_seconds,
+                           max_polls, sleep=time.sleep):
     """Upload one chunk and run one background interaction.
     Returns word segments with chunk-local timestamps."""
     uri, _name = _gemini_upload_audio(key, audio, mime=mime)
@@ -1013,8 +1039,8 @@ def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
                 "Tap Skip ads to try again.",
                 stage="interact", status=_http_status(exc)) from exc
         if resp.status_code == 429 and attempt < 3:
-            # Free tier is 100k tokens/min; a 30-min chunk is
-            # ~45k, so back-to-back chunks can trip it. Wait the
+            # Free tier is 100k tokens/min; back-to-back chunks
+            # can trip it. Wait the
             # window out instead of failing the episode.
             log.info("podcast transcribe: 429, backing off "
                      "(attempt %d)", attempt + 1)
@@ -1057,6 +1083,11 @@ def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
         # log (code/message only, truncated; never key/URL) so a
         # failure is diagnosable instead of a generic dead-end.
         err = data.get("error") or {}
+        if not err and isinstance(data.get("errors"), list) \
+                and data["errors"]:
+            # FP182k: Google nests the reason here, e.g.
+            # {"code": "UNAVAILABLE", "message": "high demand"}.
+            err = data["errors"][0] or {}
         if isinstance(err, dict):
             detail = " ".join(str(err.get(k) or "") for k in
                               ("code", "status", "message")).strip()
@@ -1131,102 +1162,6 @@ def sanitise_interaction(data, _depth=0):
     return f"<{type(data).__name__}>"
 
 
-def diagnose_transcription(key, audio_url, seconds=120, cut=False,
-                           mime="audio/mpeg", language_codes=("en-GB",),
-                           background=True, generation_config=True,
-                           sleep=time.sleep):
-    """FP182j TEMPORARY diagnostic: one short sample, one variant.
-
-    Range-fetches the head of the episode, optionally frame-cuts
-    it, uploads with the given mime, runs one interaction with
-    the given config axes, and returns a sanitised report (no
-    key, no file URI, no transcript text). Cron-only caller.
-    """
-    report = {"seconds": seconds, "cut": cut, "mime": mime,
-              "language_codes": list(language_codes or []),
-              "background": background,
-              "generation_config": generation_config}
-    t0 = time.time()
-    # ~250kbps worst case: fetch enough head bytes for the sample
-    fetch_bytes = int(seconds * 40000) + 1_000_000
-    result = fetch_feed_safely(
-        audio_url, timeout=120, max_bytes=fetch_bytes,
-        max_redirects=8, user_agent=_UA, accept="audio/*,*/*",
-        byte_range=(0, fetch_bytes - 1))
-    data = result["content"]
-    report["range_honored"] = bool(result.get("range_honored"))
-    report["total_bytes"] = result.get("total_bytes")
-    report["fetched_bytes"] = len(data)
-    if cut:
-        chunk = _mp3_chunk(data, seconds)
-        if not chunk:
-            report["error"] = "mp3 cut failed"
-            return report
-        audio, duration, _consumed = chunk
-        report["sample_seconds"] = round(duration, 1)
-    else:
-        # raw head bytes, no frame cutting (ends wherever the
-        # range ends, like a plain truncated download)
-        approx = int(seconds * 31250)
-        audio = data[:approx]
-        report["sample_seconds"] = None
-    report["sample_bytes"] = len(audio)
-    report["head_hex"] = audio[:16].hex()
-    uri, _name = _gemini_upload_audio(key, audio, mime=mime)
-    report["upload_seconds"] = round(time.time() - t0, 1)
-    payload = {"model": "gemini-transcribe-1",
-               "input": [{"type": "audio", "uri": uri,
-                          "mime_type": mime}]}
-    if background:
-        payload["background"] = True
-    if generation_config:
-        tc = {"mode": {"type": "verbatim",
-                       "timestamp_granularities": ["word"]}}
-        if language_codes:
-            tc["language_codes"] = list(language_codes)
-        payload["generation_config"] = {"transcription_config": tc}
-    resp = requests.post(
-        "https://generativelanguage.googleapis.com/"
-        "v1beta/interactions",
-        headers={"x-goog-api-key": key,
-                 "Content-Type": "application/json"},
-        json=payload, timeout=180)
-    report["create_http"] = resp.status_code
-    try:
-        body = resp.json() or {}
-    except Exception:
-        body = {}
-        report["create_body"] = resp.text[:500]
-    report["create_structure"] = sanitise_interaction(body)
-    interaction_id = body.get("id")
-    polls = 0
-    while (str(body.get("status") or "").lower()
-           not in ("completed", "failed", "error", "cancelled")
-           and interaction_id and polls < 40):
-        sleep(5)
-        polls += 1
-        poll = requests.get(
-            "https://generativelanguage.googleapis.com/v1beta/"
-            f"interactions/{interaction_id}",
-            headers={"x-goog-api-key": key}, timeout=60)
-        report["poll_http"] = poll.status_code
-        try:
-            body = poll.json() or {}
-        except Exception:
-            report["poll_body"] = poll.text[:500]
-            break
-    report["polls"] = polls
-    report["final_status"] = str(body.get("status") or "")
-    report["final_structure"] = sanitise_interaction(body)
-    report["words"] = len(_words_from_interaction(body))
-    report["output_text_chars"] = len(
-        str(body.get("output_text") or ""))
-    report["elapsed_seconds"] = round(time.time() - t0, 1)
-    log.warning("podcast diagnose: %s",
-                json.dumps(report)[:4000])
-    return report
-
-
 _MIME_BY_EXT = {".mp3": "audio/mpeg", ".m4a": "audio/mp4",
                 ".aac": "audio/aac", ".ogg": "audio/ogg",
                 ".opus": "audio/opus", ".wav": "audio/wav",
@@ -1241,10 +1176,14 @@ def _audio_mime(audio_url):
     return "audio/mpeg"
 
 
-# 30 minutes ≈ 45k free-tier tokens (limit 100k/min) and, at a
-# typical 128–256kbps, 29–58MB — safe in a 512Mi container.
-_CHUNK_SECONDS = 1800
-_CHUNK_FETCH_MAX = 72_000_000
+# FP182k: 7-minute chunks. The FP182j diagnostic matrix (26 Dec
+# 2026) showed Google failing longer interactions with
+# errors[0].code=UNAVAILABLE ("model experiencing high demand"):
+# 120/180/300/450/480s samples completed, 540/600s failed
+# repeatedly, and the original 30-min parts never completed.
+# Shorter jobs plus retry-with-backoff on UNAVAILABLE is the fix.
+_CHUNK_SECONDS = 420
+_CHUNK_FETCH_MAX = 24_000_000
 _SINGLE_MAX = 180_000_000
 
 
@@ -1274,7 +1213,8 @@ def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
     def ranged(start, end):
         try:
             return fetch(audio_url, timeout=180,
-                         max_bytes=_CHUNK_FETCH_MAX,
+                         max_bytes=max(_CHUNK_FETCH_MAX,
+                                       end - start + 1),
                          max_redirects=8, user_agent=_UA,
                          accept="audio/*,*/*",
                          byte_range=(start, end))
@@ -1388,14 +1328,14 @@ def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
             break
         if len(data) < fetch_size and consumed >= len(data):
             break
-        # Size the next fetch to ~30 min at the observed bitrate
+        # Size the next fetch to one chunk at the observed bitrate
         # (plus slack for the frame cut), capped for memory.
         if duration > 0:
             fetch_size = int(min(
                 _CHUNK_FETCH_MAX,
                 max(8_000_000, consumed / duration
                     * _CHUNK_SECONDS * 1.08)))
-        if part >= 40:  # ~20 hours; something is wrong
+        if part >= 160:  # ~18 hours at 7 min/part; wrong
             raise TranscriptionError(
                 "That episode is too long to transcribe. "
                 "Try a shorter episode.", stage="download")

@@ -6563,62 +6563,6 @@ def api_cron_podcasts_refresh():
                     "shows": results})
 
 
-@app.route("/api/cron/podcasts-diagnose", methods=["POST"])
-def api_cron_podcasts_diagnose():
-    """FP182j TEMPORARY cron-only transcription diagnostic.
-
-    Runs one short-sample variant against the public Those
-    Conspiracy Guys feed to isolate why Google fails the
-    interaction (mime/config/background/chunking). Removed in
-    the final fix deploy. Cron token only; never returns the
-    free key, file URI or transcript text.
-    """
-    if not _cron_authorized():
-        return jsonify({"success": False,
-                        "error": "unauthorized"}), 401
-    store, error = _podcast_store_or_503()
-    if error:
-        return error
-    free_key = _podcast_free_key(store)
-    if not free_key:
-        return jsonify({"success": False,
-                        "error": "no free key"}), 503
-    opts = request.json or {}
-    try:
-        _show, episodes = podcast_lib.fetch_feed(
-            "https://feeds.megaphone.fm/thoseconspiracyguys",
-            limit=60)
-    except Exception as exc:
-        return jsonify({"success": False,
-                        "error": f"feed: {exc}"[:300]}), 502
-    episode = next(
-        (e for e in episodes
-         if "Planned Parenthood" in (e.get("title") or "")),
-        None)
-    if not episode:
-        return jsonify({"success": False,
-                        "error": "episode not in feed"}), 404
-    langs = opts.get("language_codes", ["en-GB"])
-    try:
-        report = podcast_lib.diagnose_transcription(
-            free_key, episode.get("audio_url") or "",
-            seconds=int(opts.get("seconds") or 120),
-            cut=bool(opts.get("cut")),
-            mime=str(opts.get("mime") or "audio/mpeg"),
-            language_codes=tuple(langs or ()),
-            background=bool(opts.get("background", True)),
-            generation_config=bool(
-                opts.get("generation_config", True)))
-    except Exception as exc:
-        return jsonify({"success": False,
-                        "error": str(exc)[:300],
-                        "stage": getattr(exc, "stage", ""),
-                        "status": getattr(exc, "status", None),
-                        "detail": getattr(exc, "detail", "")}), 502
-    return jsonify({"success": True, "episode": episode.get("title"),
-                    "report": report})
-
-
 @app.route("/api/podcasts/subscribe", methods=["POST"])
 def api_podcasts_subscribe():
     store, error = _podcast_store_or_503()

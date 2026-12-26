@@ -65,11 +65,11 @@ def test_transcribe_long_episode_in_parts_with_offsets():
         "https://example.com/ep.mp3", key="test-key",
         fetcher=fake_fetch, chunk_transcriber=fake_chunk,
         progress=progress.append, sleep=lambda s: None)
-    assert len(calls) >= 3  # 62 min in <=30-min parts
+    assert len(calls) >= 8  # FP182k: 62 min in 7-min parts
     starts = [s["start"] for s in segments]
     assert starts[0] == 1.0
     # later parts are offset by the earlier parts' durations
-    assert max(starts) > 3600
+    assert max(starts) > 3300
     assert progress and "part 1" in progress[0]
 
 
@@ -191,4 +191,4 @@ def test_toast_cannot_cover_player_controls():
 
 def test_source_and_sw_version():
     assert '"api_podcasts_process")' in MAIN
-    assert "fp182j-v1" in SW
+    assert "fp182k-v1" in SW
