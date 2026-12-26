@@ -6328,12 +6328,21 @@ def _run_podcast_pipeline(episode):
     with _podcast_process_lock:
         try:
             current = store.processing_get(key) or {}
-            if current.get("status") == "ready":
+            if current.get("status") == "ready" and not (
+                    current.get("error") or ""):
                 return
             store.processing_set(key, episode=episode,
                                  status="transcribing", error="")
-            segments, source = podcast_lib.fetch_feed_transcript(
-                episode.get("transcripts") or [])
+            segments, source = [], ""
+            if current.get("transcript"):
+                # FP182m: re-detect only; transcript already paid
+                # for in time/quota, never transcribe twice.
+                segments = current["transcript"]
+                source = current.get("source") or "cached"
+            if not segments:
+                segments, source = \
+                    podcast_lib.fetch_feed_transcript(
+                        episode.get("transcripts") or [])
             if not segments:
                 free_key = _podcast_free_key(store)
                 if not free_key:
@@ -6398,7 +6407,8 @@ def _run_podcast_pipeline(episode):
                 spans = podcast_lib.merge_spans(
                     spans + podcast_lib.detect_ads_with_model(
                         segments, episode.get("show_title") or "",
-                        episode.get("title") or ""))
+                        episode.get("title") or "",
+                        key=_podcast_free_key(store)))
             except Exception as exc:
                 logging.getLogger("kaivor.podcasts").warning(
                     "podcast detect failed type=%s episode=%r",
@@ -6411,7 +6421,8 @@ def _run_podcast_pipeline(episode):
                 try:
                     summary = podcast_lib.summarise_episode(
                         segments, episode.get("show_title") or "",
-                        episode.get("title") or "")
+                        episode.get("title") or "",
+                        key=_podcast_free_key(store))
                 except Exception:
                     summary = ""
             store.processing_set(key, episode=episode, status="ready",
@@ -6745,7 +6756,8 @@ def api_podcasts_process():
         current = store.processing_get(key)
     except Exception:
         return _podcast_unavailable()
-    if current and current.get("status") == "ready":
+    if current and current.get("status") == "ready" and not (
+            current.get("error") or ""):
         return jsonify({"success": True, **current})
     with _podcast_processing_guard:
         already = key in _podcast_processing_keys

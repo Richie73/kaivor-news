@@ -620,7 +620,7 @@ AD_DETECT_SYSTEM = (
 
 
 def detect_ads_with_model(segments, show_title, episode_title,
-                          llm=None):
+                          llm=None, key=None):
     """Cheap text call(s); returns mapped spans or raises.
 
     FP182h: long episodes (a 5-hour show is ~270k transcript
@@ -629,7 +629,10 @@ def detect_ads_with_model(segments, show_title, episode_title,
     episode unmapped. One window failing keeps the others; only
     all windows failing raises.
     """
-    call = llm or openrouter_chat
+    # FP182m: free Gemini key first (the OpenRouter key in env
+    # is dead — every window HTTPErrored on S09E04, 26 Dec).
+    call = llm or (lambda system, user: gemini_chat(
+        system, user, key=key)) if key else (llm or openrouter_chat)
     windows, current, chars = [], [], 0
     for seg in segments or []:
         if seg.get("start") is None:
@@ -660,15 +663,20 @@ def detect_ads_with_model(segments, show_title, episode_title,
             spans.extend(map_model_spans(data.get("spans"), window))
         except Exception as exc:
             failures += 1
-            log.warning("podcast detect window %d/%d failed: %s",
-                        index + 1, len(windows), type(exc).__name__)
+            log.warning("podcast detect window %d/%d failed: %s "
+                        "status=%s", index + 1, len(windows),
+                        type(exc).__name__,
+                        getattr(getattr(exc, "response", None),
+                                "status_code", None))
     if failures >= min(len(windows), 10):
         raise ValueError("Ad detection returned no usable answer.")
     return merge_spans(spans)
 
 
-def summarise_episode(segments, show_title, episode_title, llm=None):
-    call = llm or openrouter_chat
+def summarise_episode(segments, show_title, episode_title,
+                      llm=None, key=None):
+    call = llm or (lambda system, user: gemini_chat(
+        system, user, key=key)) if key else (llm or openrouter_chat)
     text = "\n".join(s["text"] for s in (segments or []))[:60000]
     if not text.strip():
         return ""
@@ -678,6 +686,36 @@ def summarise_episode(segments, show_title, episode_title, llm=None):
         "bullets. Only what is actually in the transcript.",
         f"Show: {show_title}\nEpisode: {episode_title}\n\n{text}"
     ).strip()[:4000]
+
+
+def gemini_chat(system, user, key=None,
+                model="gemini-2.5-flash", timeout=180):
+    """FP182m: text call on Richie's free-tier Gemini key.
+
+    Same key as transcription (free tier only, never paid).
+    Raises on HTTP error or empty/blocked response.
+    """
+    key = (key or gemini_free_key() or "").strip()
+    if not key:
+        raise RuntimeError("No free Gemini key configured.")
+    resp = requests.post(
+        "https://generativelanguage.googleapis.com/v1beta/"
+        f"models/{model}:generateContent",
+        headers={"x-goog-api-key": key,
+                 "Content-Type": "application/json"},
+        json={"systemInstruction": {"parts": [{"text": system}]},
+              "contents": [{"role": "user",
+                            "parts": [{"text": user}]}],
+              "generationConfig": {"temperature": 0.1}},
+        timeout=timeout)
+    resp.raise_for_status()
+    data = resp.json() or {}
+    parts = (((data.get("candidates") or [{}])[0]
+              .get("content") or {}).get("parts") or [])
+    text = "".join(part.get("text") or "" for part in parts)
+    if not text.strip():
+        raise ValueError("Gemini returned no usable answer.")
+    return text
 
 
 def openrouter_chat(system, user, model="google/gemini-2.5-flash",
