@@ -1062,6 +1062,12 @@ def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
                               ("code", "status", "message")).strip()
         else:
             detail = str(err)
+        # FP182j: log the full sanitised response structure —
+        # FP182i only looked at top-level data["error"], which was
+        # absent; Google's reason may nest under steps/outputs.
+        log.warning("podcast transcribe: interaction failed, "
+                    "structure=%s",
+                    json.dumps(sanitise_interaction(data))[:4000])
         raise TranscriptionError(
             "Transcription failed on Google's side. "
             "Tap Skip ads to try again.", stage="poll",
@@ -1086,6 +1092,139 @@ def _transcribe_chunk(key, audio, mime, poll_seconds, max_polls,
         if text:
             return [{"start": None, "end": None, "text": text}]
     return segments
+
+
+_SENSITIVE_KEYS = ("uri", "url", "key", "token", "authorization")
+
+
+def sanitise_interaction(data, _depth=0):
+    """Structure-only view of an Interactions response for logs.
+
+    Keeps keys, status/error/code/message/state/type values
+    (truncated); drops URIs/URLs/keys and transcript text
+    (length only). FP182j diagnostic.
+    """
+    if _depth > 6:
+        return "…"
+    if isinstance(data, dict):
+        out = {}
+        for k, v in list(data.items())[:40]:
+            lk = str(k).lower()
+            if any(s in lk for s in _SENSITIVE_KEYS):
+                out[k] = "<redacted>"
+            elif lk in ("output_text", "text", "transcript"):
+                out[k] = f"<{len(str(v or ''))} chars>"
+            elif isinstance(v, (dict, list)):
+                out[k] = sanitise_interaction(v, _depth + 1)
+            elif lk in ("status", "state", "type", "code",
+                        "message", "error", "id", "model",
+                        "mime_type", "finish_reason", "role"):
+                out[k] = str(v)[:300]
+            else:
+                out[k] = f"<{type(v).__name__}>"
+        return out
+    if isinstance(data, list):
+        return [sanitise_interaction(v, _depth + 1)
+                for v in data[:10]] + (
+                    [f"<+{len(data) - 10} more>"]
+                    if len(data) > 10 else [])
+    return f"<{type(data).__name__}>"
+
+
+def diagnose_transcription(key, audio_url, seconds=120, cut=False,
+                           mime="audio/mpeg", language_codes=("en-GB",),
+                           background=True, generation_config=True,
+                           sleep=time.sleep):
+    """FP182j TEMPORARY diagnostic: one short sample, one variant.
+
+    Range-fetches the head of the episode, optionally frame-cuts
+    it, uploads with the given mime, runs one interaction with
+    the given config axes, and returns a sanitised report (no
+    key, no file URI, no transcript text). Cron-only caller.
+    """
+    report = {"seconds": seconds, "cut": cut, "mime": mime,
+              "language_codes": list(language_codes or []),
+              "background": background,
+              "generation_config": generation_config}
+    t0 = time.time()
+    # ~250kbps worst case: fetch enough head bytes for the sample
+    fetch_bytes = int(seconds * 40000) + 1_000_000
+    result = fetch_feed_safely(
+        audio_url, timeout=120, max_bytes=fetch_bytes,
+        max_redirects=8, user_agent=_UA, accept="audio/*,*/*",
+        byte_range=(0, fetch_bytes - 1))
+    data = result["content"]
+    report["range_honored"] = bool(result.get("range_honored"))
+    report["total_bytes"] = result.get("total_bytes")
+    report["fetched_bytes"] = len(data)
+    if cut:
+        chunk = _mp3_chunk(data, seconds)
+        if not chunk:
+            report["error"] = "mp3 cut failed"
+            return report
+        audio, duration, _consumed = chunk
+        report["sample_seconds"] = round(duration, 1)
+    else:
+        # raw head bytes, no frame cutting (ends wherever the
+        # range ends, like a plain truncated download)
+        approx = int(seconds * 31250)
+        audio = data[:approx]
+        report["sample_seconds"] = None
+    report["sample_bytes"] = len(audio)
+    report["head_hex"] = audio[:16].hex()
+    uri, _name = _gemini_upload_audio(key, audio, mime=mime)
+    report["upload_seconds"] = round(time.time() - t0, 1)
+    payload = {"model": "gemini-transcribe-1",
+               "input": [{"type": "audio", "uri": uri,
+                          "mime_type": mime}]}
+    if background:
+        payload["background"] = True
+    if generation_config:
+        tc = {"mode": {"type": "verbatim",
+                       "timestamp_granularities": ["word"]}}
+        if language_codes:
+            tc["language_codes"] = list(language_codes)
+        payload["generation_config"] = {"transcription_config": tc}
+    resp = requests.post(
+        "https://generativelanguage.googleapis.com/"
+        "v1beta/interactions",
+        headers={"x-goog-api-key": key,
+                 "Content-Type": "application/json"},
+        json=payload, timeout=180)
+    report["create_http"] = resp.status_code
+    try:
+        body = resp.json() or {}
+    except Exception:
+        body = {}
+        report["create_body"] = resp.text[:500]
+    report["create_structure"] = sanitise_interaction(body)
+    interaction_id = body.get("id")
+    polls = 0
+    while (str(body.get("status") or "").lower()
+           not in ("completed", "failed", "error", "cancelled")
+           and interaction_id and polls < 40):
+        sleep(5)
+        polls += 1
+        poll = requests.get(
+            "https://generativelanguage.googleapis.com/v1beta/"
+            f"interactions/{interaction_id}",
+            headers={"x-goog-api-key": key}, timeout=60)
+        report["poll_http"] = poll.status_code
+        try:
+            body = poll.json() or {}
+        except Exception:
+            report["poll_body"] = poll.text[:500]
+            break
+    report["polls"] = polls
+    report["final_status"] = str(body.get("status") or "")
+    report["final_structure"] = sanitise_interaction(body)
+    report["words"] = len(_words_from_interaction(body))
+    report["output_text_chars"] = len(
+        str(body.get("output_text") or ""))
+    report["elapsed_seconds"] = round(time.time() - t0, 1)
+    log.warning("podcast diagnose: %s",
+                json.dumps(report)[:4000])
+    return report
 
 
 _MIME_BY_EXT = {".mp3": "audio/mpeg", ".m4a": "audio/mp4",
