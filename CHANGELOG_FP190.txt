@@ -1,0 +1,4 @@
+FP190 Smart queue pack
+- Play next (front of queue) + add-to-queue on episode rows; queue persists server-side.
+- Autoplay next queued episode on end, toggle in Up next (default on).
+- Ready for today shelf: recently ad-mapped episodes incl. overnight auto-prepare.

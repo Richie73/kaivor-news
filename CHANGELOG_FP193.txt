@@ -1,0 +1,5 @@
+FP193 Chapters/clips pack. SW fp193-v1.
+- AI chapters from stored transcript (free key first, paid under FP183 rules), cached
+  in podcast_processing.chapters; shown in Now Playing + episode detail, tap to seek.
+- Share this moment: /media?podcasts=1&ep=<key>&t=<seconds> deep link (PIN still required).
+- Bookmarks export as Markdown download.

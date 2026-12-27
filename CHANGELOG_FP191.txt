@@ -1,0 +1,5 @@
+FP191 Downloads pack
+- Downloads manager: per-show storage totals, total on phone.
+- Wi-Fi only downloads toggle (connection-type check, honest fallback toast).
+- Auto-delete offline copy when episode finishes; keep latest N per show.
+- Bulk delete confirms; only offline copies go, subscriptions/history stay.

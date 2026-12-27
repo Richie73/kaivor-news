@@ -67,7 +67,9 @@ def test_store_paid_columns_usage_and_clear_isolation():
     assert "gemini_paid_key_enc" in STORE
     assert "gemini_paid_key_last4" in STORE
     assert "public.podcast_paid_usage" in STORE
-    assert '"podcast_paid_usage")' in STORE  # RLS enable list
+    assert '"podcast_paid_usage",' in STORE
+    assert '"podcast_skip_events",' in STORE  # FP192 RLS too
+    assert '"podcast_listening")' in STORE  # RLS enable list
     # Clearing one key updates its columns only — never DELETE
     # the shared row (that would wipe the other key).
     assert "DELETE FROM public.podcast_secrets" not in STORE
@@ -104,7 +106,7 @@ def test_ui_paid_field_masked_copy_and_usage():
     assert "podPaidKeyTest" in ENCORE
     assert "podPaidKeyClear" in ENCORE
     assert "/api/podcasts/paid-key" in ENCORE
-    assert "fp188-v1" in SW
+    assert "fp193-v1" in SW
     # Familiar anchors unchanged.
     index = (ROOT / "templates/index.html").read_text()
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):

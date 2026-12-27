@@ -29,6 +29,12 @@ DEFAULT_SETTINGS = {
     "voice_boost": False,
     # FP187 per-show speed memory {show_title: speed}
     "show_speeds": {},
+    # FP190 smart queue: autoplay next queued episode on end
+    "autoplay_next": True,
+    # FP191 downloads
+    "wifi_only_downloads": False,
+    "auto_delete_played": False,
+    "keep_latest_n": 0,
 }
 PROCESS_STATUSES = (
     "queued", "transcribing", "detecting", "ready", "failed",
@@ -58,7 +64,9 @@ def clean_settings(data):
     data = data or {}
     out = dict(DEFAULT_SETTINGS)
     for key in ("skip_ads", "skip_self_promo", "skip_intro_outro",
-                "auto_process", "silence_trim", "voice_boost"):
+                "auto_process", "silence_trim", "voice_boost",
+                "autoplay_next", "wifi_only_downloads",
+                "auto_delete_played"):
         if key in data:
             out[key] = bool(data[key])
     try:
@@ -76,6 +84,11 @@ def clean_settings(data):
             except (TypeError, ValueError):
                 continue
     out["show_speeds"] = speeds
+    try:
+        keep = int(data.get("keep_latest_n", out["keep_latest_n"]))
+    except (TypeError, ValueError):
+        keep = out["keep_latest_n"]
+    out["keep_latest_n"] = keep if keep in (0, 1, 3, 5, 10) else 0
     return out
 
 
@@ -230,6 +243,21 @@ class PodcastStore:
                    id INT PRIMARY KEY,
                    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+                # FP192: skip events + listening, from 27 Dec 2026.
+                """CREATE TABLE IF NOT EXISTS
+                   public.podcast_skip_events (
+                   id BIGSERIAL PRIMARY KEY,
+                   episode_key TEXT NOT NULL DEFAULT '',
+                   show_title TEXT NOT NULL DEFAULT '',
+                   kind TEXT NOT NULL DEFAULT 'ad',
+                   seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+                   created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+                """CREATE TABLE IF NOT EXISTS
+                   public.podcast_listening (
+                   day TEXT NOT NULL,
+                   show_title TEXT NOT NULL DEFAULT '',
+                   seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+                   PRIMARY KEY (day, show_title))""",
                 # FP183: estimated paid-fallback usage per month.
                 """CREATE TABLE IF NOT EXISTS
                    public.podcast_paid_usage (
@@ -256,6 +284,11 @@ class PodcastStore:
                 "ALTER TABLE public.podcast_subscriptions "
                 "ADD COLUMN IF NOT EXISTS auto_prepare "
                 "BOOLEAN NOT NULL DEFAULT FALSE")
+            # FP193: AI chapters cached beside the transcript.
+            conn.execute(
+                "ALTER TABLE public.podcast_processing "
+                "ADD COLUMN IF NOT EXISTS chapters "
+                "JSONB NOT NULL DEFAULT '[]'::jsonb")
             # FP183: paid fallback key columns beside the free key.
             for col in ("gemini_paid_key_enc", "gemini_paid_key_last4"):
                 conn.execute(
@@ -266,7 +299,9 @@ class PodcastStore:
                           "podcast_episode_state", "podcast_queue",
                           "podcast_bookmarks", "podcast_processing",
                           "podcast_settings", "podcast_secrets",
-                          "podcast_paid_usage"):
+                          "podcast_paid_usage",
+                          "podcast_skip_events",
+                          "podcast_listening"):
                 conn.execute(
                     f"ALTER TABLE public.{table} "
                     "ENABLE ROW LEVEL SECURITY")
@@ -442,18 +477,25 @@ class PodcastStore:
                 "ORDER BY sort_order, added_at").fetchall()
         return [_json(r[1], {}) for r in rows]
 
-    def queue_add(self, episode):
+    def queue_add(self, episode, position="end"):
+        """FP190: position='next' puts it at the front (play next)."""
         self.ensure_tables()
         key = str((episode or {}).get("key") or "")
         if not key:
             return False
+        order_sql = (
+            "(SELECT COALESCE(MIN(sort_order),0)-1 "
+            "FROM public.podcast_queue)" if position == "next" else
+            "(SELECT COALESCE(MAX(sort_order),0)+1 "
+            "FROM public.podcast_queue)")
         with self._connection() as conn:
             conn.execute(
                 "INSERT INTO public.podcast_queue "
                 "(episode_key,payload,sort_order) VALUES (%s,%s::jsonb,"
-                "(SELECT COALESCE(MAX(sort_order),0)+1 "
-                "FROM public.podcast_queue)) "
-                "ON CONFLICT (episode_key) DO NOTHING",
+                + order_sql + ") "
+                "ON CONFLICT (episode_key) DO UPDATE SET "
+                "payload=EXCLUDED.payload, "
+                "sort_order=EXCLUDED.sort_order",
                 (key, json.dumps(episode)))
         return True
 
@@ -521,7 +563,8 @@ class PodcastStore:
             with self._connection() as conn:
                 return conn.execute(
                     "SELECT status,source,transcript,spans,summary,"
-                    "error,payload FROM public.podcast_processing "
+                    "error,payload,chapters "
+                    "FROM public.podcast_processing "
                     "WHERE episode_key=%s", (key,)).fetchone()
         row = with_deadlock_retry(read)
         if not row:
@@ -529,11 +572,12 @@ class PodcastStore:
         return {"status": row[0], "source": row[1],
                 "transcript": _json(row[2], []),
                 "spans": _json(row[3], []), "summary": row[4],
-                "error": row[5], "episode": _json(row[6], {})}
+                "error": row[5], "episode": _json(row[6], {}),
+                "chapters": _json(row[7], []) if len(row) > 7 else []}
 
     def processing_set(self, key, episode=None, status=None,
                        source=None, transcript=None, spans=None,
-                       summary=None, error=None):
+                       summary=None, error=None, chapters=None):
         self.ensure_tables()
         current = self.processing_get(key) or {}
         merged = {
@@ -549,6 +593,8 @@ class PodcastStore:
             "error": error if error is not None
             else current.get("error", ""),
             "episode": episode or current.get("episode", {}),
+            "chapters": chapters if chapters is not None
+            else current.get("chapters", []),
         }
         if merged["status"] not in PROCESS_STATUSES:
             merged["status"] = "failed"
@@ -556,18 +602,19 @@ class PodcastStore:
             conn.execute(
                 "INSERT INTO public.podcast_processing "
                 "(episode_key,payload,status,source,transcript,spans,"
-                "summary,error) VALUES (%s,%s::jsonb,%s,%s,%s::jsonb,"
-                "%s::jsonb,%s,%s) "
+                "summary,error,chapters) VALUES (%s,%s::jsonb,%s,%s,"
+                "%s::jsonb,%s::jsonb,%s,%s,%s::jsonb) "
                 "ON CONFLICT (episode_key) DO UPDATE SET "
                 "payload=EXCLUDED.payload, status=EXCLUDED.status, "
                 "source=EXCLUDED.source, "
                 "transcript=EXCLUDED.transcript, "
                 "spans=EXCLUDED.spans, summary=EXCLUDED.summary, "
-                "error=EXCLUDED.error, updated_at=now()",
+                "error=EXCLUDED.error, chapters=EXCLUDED.chapters, "
+                "updated_at=now()",
                 (key, json.dumps(merged["episode"]), merged["status"],
                  merged["source"], json.dumps(merged["transcript"]),
                  json.dumps(merged["spans"]), merged["summary"],
-                 merged["error"]))
+                 merged["error"], json.dumps(merged["chapters"])))
         return merged
 
     def span_verdict(self, key, index, verdict):
@@ -591,6 +638,101 @@ class PodcastStore:
                     "SELECT episode_key FROM public.podcast_processing "
                     "WHERE status='ready'").fetchall()
         return [r[0] for r in with_deadlock_retry(read)]
+
+    def processing_ready_recent(self, limit=12):
+        """FP190: recently ad-mapped episodes (Ready for today)."""
+        self.ensure_tables()
+        def read():
+            with self._connection() as conn:
+                return conn.execute(
+                    "SELECT payload,updated_at "
+                    "FROM public.podcast_processing "
+                    "WHERE status='ready' "
+                    "ORDER BY updated_at DESC LIMIT %s",
+                    (int(limit),)).fetchall()
+        return [{"episode": _json(r[0], {}),
+                 "ready_at": r[1].isoformat() if r[1] else ""}
+                for r in with_deadlock_retry(read)
+                if _json(r[0], {}).get("key")]
+
+    def record_skip_event(self, episode, kind, seconds,
+                          listened_seconds=0):
+        """FP192: one advert/promo/intro skip + listening delta."""
+        self.ensure_tables()
+        ep = episode or {}
+        try:
+            secs = max(0.0, min(3600.0, float(seconds or 0)))
+        except (TypeError, ValueError):
+            secs = 0.0
+        try:
+            listened = max(0.0, min(3600.0,
+                                    float(listened_seconds or 0)))
+        except (TypeError, ValueError):
+            listened = 0.0
+        show = str(ep.get("show_title") or "")[:300]
+        with self._connection() as conn:
+            if secs > 0:
+                conn.execute(
+                    "INSERT INTO public.podcast_skip_events "
+                    "(episode_key,show_title,kind,seconds) "
+                    "VALUES (%s,%s,%s,%s)",
+                    (str(ep.get("key") or "")[:200], show,
+                     str(kind or "ad")[:40], secs))
+            if listened > 0:
+                from datetime import datetime, timezone
+                day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                conn.execute(
+                    "INSERT INTO public.podcast_listening "
+                    "(day,show_title,seconds) VALUES (%s,%s,%s) "
+                    "ON CONFLICT (day,show_title) DO UPDATE SET "
+                    "seconds=public.podcast_listening.seconds"
+                    "+EXCLUDED.seconds",
+                    (day, show, listened))
+        return True
+
+    def stats(self):
+        """FP192: honest stats, counting from 27 Dec 2026 only."""
+        self.ensure_tables()
+        def read():
+            with self._connection() as conn:
+                skips = conn.execute(
+                    "SELECT COUNT(*),COALESCE(SUM(seconds),0) "
+                    "FROM public.podcast_skip_events").fetchone()
+                listened = conn.execute(
+                    "SELECT COALESCE(SUM(seconds),0),"
+                    "COUNT(DISTINCT day) "
+                    "FROM public.podcast_listening").fetchone()
+                top = conn.execute(
+                    "SELECT show_title,SUM(seconds) "
+                    "FROM public.podcast_listening "
+                    "WHERE show_title<>'' GROUP BY show_title "
+                    "ORDER BY 2 DESC LIMIT 5").fetchall()
+                days = conn.execute(
+                    "SELECT day FROM public.podcast_listening "
+                    "GROUP BY day ORDER BY day DESC LIMIT 60"
+                ).fetchall()
+            return skips, listened, top, days
+        skips, listened, top, days = with_deadlock_retry(read)
+        # current streak of consecutive listening days (UTC)
+        from datetime import datetime, timedelta, timezone
+        dayset = {r[0] for r in days}
+        streak, cursor = 0, datetime.now(timezone.utc).date()
+        if cursor.isoformat() not in dayset:
+            cursor -= timedelta(days=1)
+        while cursor.isoformat() in dayset:
+            streak += 1
+            cursor -= timedelta(days=1)
+        return {
+            "since": "27 Dec 2026",
+            "skips": int(skips[0] or 0),
+            "skipped_seconds": round(float(skips[1] or 0)),
+            "listened_seconds": round(float(listened[0] or 0)),
+            "listening_days": int(listened[1] or 0),
+            "streak_days": streak,
+            "top_shows": [{"show_title": r[0],
+                           "seconds": round(float(r[1] or 0))}
+                          for r in top],
+        }
 
     def search_transcripts(self, query, limit=30):
         self.ensure_tables()
@@ -795,7 +937,17 @@ class PodcastStore:
             ready = self.processing_ready_keys()
         except Exception:
             ready = []
+        try:
+            stats = self.stats()
+        except Exception:
+            stats = {}
+        try:
+            ready_recent = self.processing_ready_recent()
+        except Exception:
+            ready_recent = []
         return {
+            "stats": stats,
+            "ready_recent": ready_recent,
             "subscriptions": self.list_subscriptions(),
             "queue": queue,
             "history": history,

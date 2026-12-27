@@ -1,0 +1,5 @@
+FP189 Discovery pack (27 Dec 2026, Richie: "Build all five packs")
+- New episodes shelf across all subscriptions (stored feed metadata, date-ordered).
+- Find a guest: search episode titles/descriptions across subscribed feeds
+  (GET /api/podcasts/discover, PIN-gated, 30-min server cache, capped refresh).
+- You might like shelf, honestly labelled from listening history/subscriptions.

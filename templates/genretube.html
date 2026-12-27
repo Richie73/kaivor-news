@@ -467,6 +467,7 @@ let podLastSave=0,podPoll=null;
 let podNP=false,podCar=false,podTint='',podChapters=[];
 let podView=lsGet('pod_view','grid'),podFilter='all';
 let podDownloaded=new Set(lsGet('pod_downloaded',[]));
+let podDlMeta=lsGet('pod_dl_meta',{}),podDiscover=null,podListenedMark=0,podLastPos=0;
 async function podApi(path,opts){
  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
  const d=await r.json().catch(()=>({}));
@@ -499,13 +500,16 @@ function podEpisodeRow(ep){
  <div class="row" style="margin-top:8px">
  <button class="primary" data-pod-play="${esc(ep.key)}">▶ Play</button>
  <button data-pod-queue="${esc(ep.key)}">＋ Queue</button>
+ <button data-pod-next="${esc(ep.key)}">⏭ Next</button>
  <button data-pod-ads="${esc(ep.key)}">✂ Ads</button>
  </div></div></div>`;
 }
 function podFindEpisode(key){
  const pools=[podEpisodes,(podState&&podState.queue)||[],
   ((podState&&podState.history)||[]).map(h=>h.episode),
-  ((podState&&podState.bookmarks)||[]).map(b=>b.episode)];
+  ((podState&&podState.bookmarks)||[]).map(b=>b.episode),
+  podDiscover||[],
+  ((podState&&podState.ready_recent)||[]).map(r=>r.episode)];
  for(const pool of pools){const hit=(pool||[]).find(e=>e&&e.key===key);if(hit)return hit}
  if(podNow&&podNow.key===key)return podNow;
  return null;
@@ -539,6 +543,36 @@ function podHTML(){
    <div class="ct">${esc(ep.title||'')}</div>
    <div class="gs">${esc(ep.show_title||'')} · ${podFmt(h.position)} in</div>
    <div class="podprog"><i style="width:${pct}%"></i></div></button>`}).join('')+'</div>';
+ // FP189 new episodes across shows (stored feed metadata)
+ const newEps=subs.filter(x=>x.latest_episode_at&&x.latest_episode_title)
+  .sort((a,b)=>Date.parse(b.latest_episode_at)-Date.parse(a.latest_episode_at)).slice(0,10);
+ if(newEps.length)body+=`<h2>New episodes</h2><div class="podcont">`
+  +newEps.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}">
+   ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+   <div class="ct">${esc(sub.latest_episode_title)}</div>
+   <div class="gs">${esc(sub.title||'')} · ${podDate(sub.latest_episode_at)}</div></button>`).join('')+'</div>';
+ // FP190 ready for today: recently ad-mapped (incl. overnight)
+ const readyToday=((podState&&podState.ready_recent)||[])
+  .filter(r=>r.episode&&r.episode.key).slice(0,10);
+ if(readyToday.length)body+=`<h2>✂ Ready for today</h2><div class="podcont">`
+  +readyToday.map(r=>{const ep=r.episode;return `<button class="cc" data-pod-play="${esc(ep.key)}">
+   ${ep.artwork?`<img src="${esc(ep.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+   <div class="ct">${esc(ep.title||'')}</div>
+   <div class="gs">${esc(ep.show_title||'')} · adverts mapped ✓</div></button>`}).join('')+'</div>';
+ // FP189 recommendations, honestly based on listening history
+ const finished={};
+ ((podState&&podState.history)||[]).forEach(h=>{const st=h.episode&&h.episode.show_title;
+  if(st&&(h.played||h.position>600))finished[st]=(finished[st]||0)+1});
+ const topShows=Object.keys(finished).sort((a,b)=>finished[b]-finished[a]);
+ const recs=subs.filter(x=>x.latest_episode_at&&!finished[x.title])
+  .sort((a,b)=>Date.parse(b.latest_episode_at)-Date.parse(a.latest_episode_at)).slice(0,6);
+ if(recs.length)body+=`<h2>You might like</h2><p class="sub2">${topShows.length
+   ?'From your subscriptions — fresh episodes from shows you have not started yet, while you finish plenty of '+esc(topShows[0])+'.'
+   :'From your subscriptions — listening history is still thin, so these are simply the freshest episodes.'}</p><div class="podcont">`
+  +recs.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}">
+   ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+   <div class="ct">${esc(sub.latest_episode_title||sub.title||'')}</div>
+   <div class="gs">${esc(sub.title||'')}</div></button>`).join('')+'</div>';
  body+=`<h2>Your subscriptions</h2>`;
  if(folders.length)body+=`<div class="chips"><button class="chip ${podFolder===''?'on':''}" data-pod-folder="">All</button>${folders.map(f=>{
    const covers=subs.filter(x=>x.folder===f&&x.artwork).slice(0,4);
@@ -590,7 +624,7 @@ function podHTML(){
    +podEpisodes.map(podEpisodeRow).join('');
  }
  const queue=(podState&&podState.queue)||[];
- if(queue.length)body+=`<h2>Up next</h2>`+queue.map((ep,i)=>`
+ if(queue.length)body+=`<h2>Up next</h2><label class="check"><input type="checkbox" id="podSetAutoplay" ${s.autoplay_next!==false?'checked':''}> Autoplay next queued episode when one ends</label>`+queue.map((ep,i)=>`
   <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc(ep.title||'')}</div>
   <div class="gs">${esc(ep.show_title||'')}</div>
   <div class="row" style="margin-top:8px"><button class="primary" data-pod-play="${esc(ep.key)}">▶ Play</button>
@@ -601,11 +635,40 @@ function podHTML(){
  if(hist.length)body+=`<h2>History</h2>`+hist.slice(0,15).map(h=>podEpisodeRow(
    Object.assign({},h.episode,{position:h.position,played:h.played}))).join('');
  const marks=(podState&&podState.bookmarks)||[];
- if(marks.length)body+=`<h2>Bookmarks</h2>`+marks.map(b=>`
+ if(marks.length)body+=`<h2>Bookmarks</h2><div class="row"><button id="podMarksExport">⬇ Export bookmarks (.md)</button></div>`+marks.map(b=>`
   <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc((b.episode&&b.episode.title)||'')}</div>
   <div class="gs">${podFmt(b.at_seconds)}${b.note?' · '+esc(b.note):''}</div>
   <div class="row" style="margin-top:8px"><button class="primary" data-pod-bookmark-play="${b.id}">▶ Play from here</button>
   <button data-pod-bookmark-del="${b.id}">Delete</button></div></div></div>`).join('');
+ body+=`<h2>Find a guest</h2>
+ <div class="row"><input class="search" id="podGQ" placeholder="Guest or topic across your shows…" style="flex:1;margin:0">
+ <button id="podGSearchBtn" style="flex:0 0 96px">Search</button></div>
+ <p class="sub2">Searches episode titles and descriptions in your subscriptions.</p>`;
+ if(podDiscover)body+=podDiscover.length?podDiscover.map(podEpisodeRow).join('')
+  :'<p class="sub2">No episodes mention that in your shows.</p>';
+ // FP192 stats
+ const st=(podState&&podState.stats)||{};
+ body+=`<h2>Your listening</h2><div class="panel">
+ <p style="margin:0;line-height:1.6">🎧 <b>${podFmt(st.listened_seconds||0)}</b> listened · ✂ <b>${st.skips||0}</b> segments skipped, saving <b>${podFmt(st.skipped_seconds||0)}</b><br>
+ 🔥 ${st.streak_days||0}-day streak · ${st.listening_days||0} listening days</p>
+ ${(st.top_shows&&st.top_shows.length)?`<p class="sub2" style="margin:8px 0 0">Most listened: ${st.top_shows.map(x=>esc(x.show_title)+' ('+podFmt(x.seconds)+')').join(' · ')}</p>`:''}
+ <p class="sub2" style="margin:8px 0 0">Counting since ${esc(st.since||'27 Dec 2026')} — earlier listening was not recorded.</p></div>`;
+ // FP191 downloads manager
+ const dlKeys=[...podDownloaded];
+ const byShow={};let dlTotal=0;
+ dlKeys.forEach(k=>{const m=podDlMeta[k]||{};const show=m.show_title||'Unknown show';
+  byShow[show]=(byShow[show]||0)+(m.bytes||0);dlTotal+=(m.bytes||0)});
+ const fmtMB=b=>b?(b/1048576).toFixed(1)+' MB':'size unknown';
+ body+=`<h2>Downloads</h2><div class="panel">
+ <p class="sub2" style="margin:0 0 8px">${dlKeys.length} downloaded episode${dlKeys.length===1?'':'s'} · ${fmtMB(dlTotal)} on this phone. Deleting here only removes the offline copy — subscriptions and history stay.</p>
+ ${Object.keys(byShow).sort().map(show=>`<p class="sub2" style="margin:4px 0">${esc(show)} — ${fmtMB(byShow[show])}</p>`).join('')}
+ <label class="check"><input type="checkbox" id="podSetWifi" ${s.wifi_only_downloads?'checked':''}> Wi-Fi only downloads</label>
+ <label class="check"><input type="checkbox" id="podSetAutoDel" ${s.auto_delete_played?'checked':''}> Delete offline copy when an episode finishes</label>
+ <label class="check">Keep latest <select id="podSetKeep">
+ ${[0,1,3,5,10].map(n=>`<option value="${n}" ${(+s.keep_latest_n||0)===n?'selected':''}>${n===0?'all':n}</option>`).join('')}
+ </select> downloaded per show</label>
+ ${dlKeys.length?'<div class="row" style="margin-top:8px"><button id="podDlClear">Delete all offline copies</button></div>':''}
+ </div>`;
  body+=`<h2>Transcript search</h2>
  <div class="row"><input class="search" id="podTQ" placeholder="Search processed episodes…" style="flex:1;margin:0">
  <button id="podTSearchBtn" style="flex:0 0 96px">Search</button></div>`;
@@ -667,7 +730,12 @@ function podDetailHTML(){
  <div class="row"><button class="primary" data-pod-play="${esc(d.key)}">▶ Play</button>
  <button id="podProcessBtn">✂ Find ads</button>
  <button id="podDownloadBtn">⬇ Offline</button>
+ <button id="podChaptersBtn">☰ Chapters</button>
+ <button id="podShareBtn">🔗 Share moment</button>
  <button id="podDetailClose">Close</button></div>
+ ${(p.chapters&&p.chapters.length)?`<h2>Chapters</h2>`+p.chapters.map(c=>`
+  <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc(c.title)}</div></div>
+  <button class="chip" data-pod-seek="${c.start}">${podFmt(c.start)}</button></div>`).join(''):''}
  ${spans}${transcript}</div>`;
 }
 function podSpanBarHTML(){
@@ -719,6 +787,10 @@ function podPlayerHTML(){
   <button id="podSleep">🌙 Sleep</button>
   <button id="podBookmark">🔖 Bookmark</button>
   <button id="podNext">⏭ Next</button></div>
+  <div class="row"><button id="podShareNP">🔗 Share this moment</button></div>
+  ${podChapters.length?`<h2>Chapters</h2>`+podChapters.map(c=>`
+   <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc(c.title)}</div></div>
+   <button class="chip" data-pod-np-seek="${c.start}">${podFmt(c.start)}</button></div>`).join(''):''}
   <p class="sub2" style="text-align:center;margin-top:14px">${podProcessing&&podProcessing.status==='ready'?'✂ Adverts mapped — amber marks will be skipped':'Adverts not mapped yet — tap ✂ Ads on the episode'}</p>
   </div>`;
  }
@@ -741,6 +813,8 @@ function podTintFromArtwork(url){
 }
 async function podLoadChapters(ep){
  podChapters=[];
+ if(podProcessing&&podProcessing.chapters&&podProcessing.chapters.length){
+  podChapters=podProcessing.chapters;return}
  if(!ep||!ep.chapters_url)return;
  try{const r=await fetch(ep.chapters_url);const d=await r.json();
   podChapters=(d.chapters||[]).map(c=>({start:c.startTime||0,title:c.title||''}))
@@ -794,10 +868,27 @@ function podRenderPlayer(){
   try{await podApi('/api/podcasts/bookmarks',{method:'POST',
    body:JSON.stringify({episode:podNow,at_seconds:podAudio.currentTime,note:note})});
    toast('Bookmarked 🔖');podLoad()}catch(e){toast(e.message)}};
+ document.querySelectorAll('[data-pod-np-seek]').forEach(b=>b.onclick=()=>{
+  podAudio.currentTime=parseFloat(b.dataset.podNpSeek);podAudio.play()});
+ const shNP=$('podShareNP');if(shNP)shNP.onclick=()=>podShareMoment();
  const nx=$('podNext');if(nx)nx.onclick=()=>podPlayNext();
  const cnx=$('podCarNext');if(cnx)cnx.onclick=()=>podPlayNext();
 }
 let podFadeTimer=null,podBaseRate=1;
+function podShareMoment(){
+ if(!podNow)return;
+ const at=Math.floor(podAudio.currentTime||0);
+ const url=location.origin+'/media?podcasts=1&ep='
+  +encodeURIComponent(podNow.key)+'&t='+at;
+ const text=(podNow.title||'Podcast')+' · '+podFmt(at)
+  +' (opens in Kaivor, PIN needed)';
+ if(navigator.share){navigator.share({title:podNow.title||'Podcast',
+  text:text,url:url}).catch(()=>{})}
+ else if(navigator.clipboard){navigator.clipboard.writeText(url)
+  .then(()=>toast('Moment link copied 🔗 (PIN needed to open)'))
+  .catch(()=>toast(url))}
+ else toast(url);
+}
 async function podSavePosition(played){
  if(!podNow)return;
  try{await podApi('/api/podcasts/episode-state',{method:'POST',
@@ -871,6 +962,12 @@ podAudio.addEventListener('timeupdate',()=>{
    if(podSpanEnabled(sp)&&now>=sp.start&&now<sp.end-1&&!podSkipped.has(id)){
     podSkipped.add(id);podUndo={at:now,id:id};
     podAudio.currentTime=sp.end;
+    // FP192 record the skip + listening since last report
+    const listened=Math.max(0,now-podListenedMark);
+    podListenedMark=sp.end;
+    podApi('/api/podcasts/skip-event',{method:'POST',
+     body:JSON.stringify({episode:podNow,kind:sp.kind,
+      seconds:sp.end-sp.start,listened_seconds:listened})}).catch(()=>{});
     toast('Skipped '+podFmt(sp.end-sp.start)+' of '+sp.kind.replace('_',' ')+' — tap player ⏮? Undo in Ads');
     const bar=document.getElementById('podPlayerWrap');
     if(bar){const u=document.createElement('button');u.textContent='Undo skip';
@@ -881,13 +978,28 @@ podAudio.addEventListener('timeupdate',()=>{
    }
   }
  }
- if(Date.now()-podLastSave>15000){podLastSave=Date.now();podSavePosition()}
+ if(Date.now()-podLastSave>15000){podLastSave=Date.now();podSavePosition();
+  const listened=Math.max(0,podAudio.currentTime-podListenedMark);
+  if(listened>5&&!podAudio.paused){podListenedMark=podAudio.currentTime;
+   podApi('/api/podcasts/skip-event',{method:'POST',
+    body:JSON.stringify({episode:podNow,kind:'',seconds:0,
+     listened_seconds:listened})}).catch(()=>{})}}
 });
 podAudio.addEventListener('pause',()=>{podSavePosition();podRenderPlayer()});
 podAudio.addEventListener('play',()=>podRenderPlayer());
 podAudio.addEventListener('ended',async()=>{
  await podSavePosition(true);
- if(podNow)try{await podApi('/api/podcasts/queue/remove',{method:'POST',body:JSON.stringify({key:podNow.key})})}catch(e){}
+ const finished=podNow;
+ if(finished)try{await podApi('/api/podcasts/queue/remove',{method:'POST',body:JSON.stringify({key:finished.key})})}catch(e){}
+ // FP191 auto-delete played offline copy (copy only, not history)
+ if(finished&&podSettings().auto_delete_played&&podDownloaded.has(finished.key)){
+  try{const cache=await caches.open('kaivor-podcasts');
+   await cache.delete(finished.audio_url);
+   podDownloaded.delete(finished.key);delete podDlMeta[finished.key];
+   lsSet('pod_downloaded',[...podDownloaded]);lsSet('pod_dl_meta',podDlMeta);
+   toast('Offline copy deleted ⬇')}catch(e){}}
+ if(podSettings().autoplay_next===false){
+  toast('Episode finished');podNow=null;podRenderPlayer();podLoad();return}
  podPlayNext();
 });
 function podMediaSession(ep){
@@ -906,6 +1018,7 @@ function podMediaSession(ep){
 async function podPlay(ep,fromSeconds){
  if(!ep||!ep.audio_url){toast('That episode has no audio link.');return}
  podNow=ep;podSkipped=new Set();podProcessing=null;
+ podListenedMark=fromSeconds||ep.position||0;
  // FP182o: play the exact stitched copy that was transcribed
  // when one is pinned — dynamic adverts vary per request, so an
  // unpinned copy can contain adverts the spans never mapped.
@@ -954,6 +1067,8 @@ async function podFetchProcessing(ep,openDetail){
  }catch(e){podProcessing={status:'none',spans:[],transcript:[]}}
  if(openDetail){podDetail=ep;render();
   const panel=$('podDetailPanel');if(panel)panel.scrollIntoView({behavior:'smooth'})}
+ if(podNow&&ep.key===podNow.key&&podProcessing&&podProcessing.chapters
+    &&podProcessing.chapters.length)podChapters=podProcessing.chapters;
  podRenderPlayer();
  return podProcessing;
 }
@@ -1043,6 +1158,36 @@ function podBind(){
   try{await podApi('/api/podcasts/queue',{method:'POST',body:JSON.stringify({episode:ep})});
    toast('Queued ＋');podLoad();
    if(podSettings().auto_process)podProcess(ep,true)}catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-next]').forEach(b=>b.onclick=async()=>{
+  const ep=podFindEpisode(b.dataset.podNext);if(!ep)return;
+  try{await podApi('/api/podcasts/queue',{method:'POST',
+   body:JSON.stringify({episode:ep,position:'next'})});
+   toast('Playing next ⏭');podLoad();
+   if(podSettings().auto_process)podProcess(ep,true)}catch(e){toast(e.message)}});
+ const gsb=$('podGSearchBtn');if(gsb)gsb.onclick=async()=>{
+  const q=$('podGQ').value.trim();if(q.length<3){toast('Type at least 3 letters');return}
+  toast('Searching your shows…');
+  try{const d=await podApi('/api/podcasts/discover?q='+encodeURIComponent(q));
+   podDiscover=d.results;render();
+   toast(d.results.length+' episode'+(d.results.length===1?'':'s')+' found')}
+  catch(e){toast(e.message)}};
+ const marksBtn=$('podMarksExport');if(marksBtn)marksBtn.onclick=()=>{
+  const marks=(podState&&podState.bookmarks)||[];
+  const lines=['# Encore Podcasts bookmarks',''];
+  marks.forEach(b=>{lines.push('- **'+((b.episode&&b.episode.title)||'')
+   +'** ('+((b.episode&&b.episode.show_title)||'')+') at '
+   +podFmt(b.at_seconds)+(b.note?' — '+b.note:''))});
+  const blob=new Blob([lines.join('\n')],{type:'text/markdown'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='encore-bookmarks.md';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast('Bookmarks exported ⬇')};
+ const dlClear=$('podDlClear');if(dlClear)dlClear.onclick=async()=>{
+  if(!confirm('Delete all offline copies? Subscriptions and history stay.'))return;
+  try{await caches.delete('kaivor-podcasts');
+   podDownloaded=new Set();podDlMeta={};
+   lsSet('pod_downloaded',[]);lsSet('pod_dl_meta',{});
+   toast('Offline copies deleted');render()}catch(e){toast('Could not clear downloads')}};
  document.querySelectorAll('[data-pod-ads]').forEach(b=>b.onclick=async()=>{
   const ep=podFindEpisode(b.dataset.podAds);if(!ep)return;
   await podFetchProcessing(ep,true);
@@ -1072,10 +1217,15 @@ function podBind(){
   const payload={skip_ads:$('podSetAds').checked,skip_self_promo:$('podSetPromo').checked,
    skip_intro_outro:$('podSetIntro').checked,auto_process:$('podSetAuto').checked,
    silence_trim:$('podSetSilence')?$('podSetSilence').checked:false,
-   voice_boost:$('podSetVoice')?$('podSetVoice').checked:false};
+   voice_boost:$('podSetVoice')?$('podSetVoice').checked:false,
+   autoplay_next:$('podSetAutoplay')?$('podSetAutoplay').checked:true,
+   wifi_only_downloads:$('podSetWifi')?$('podSetWifi').checked:false,
+   auto_delete_played:$('podSetAutoDel')?$('podSetAutoDel').checked:false,
+   keep_latest_n:$('podSetKeep')?+$('podSetKeep').value:0};
   try{const d=await podApi('/api/podcasts/settings',{method:'PUT',body:JSON.stringify(payload)});
    if(podState)podState.settings=d.settings;toast('Saved ✓')}catch(e){toast(e.message)}};
- ['podSetAds','podSetPromo','podSetIntro','podSetAuto','podSetSilence','podSetVoice'].forEach(id=>{
+ ['podSetAds','podSetPromo','podSetIntro','podSetAuto','podSetSilence','podSetVoice',
+  'podSetAutoplay','podSetWifi','podSetAutoDel','podSetKeep'].forEach(id=>{
   const el=$(id);if(el)el.onchange=saveSettings});
 
  const fkSave=$('podFreeKeySave');if(fkSave)fkSave.onclick=async()=>{
@@ -1114,9 +1264,31 @@ function podBind(){
    toast('Imported '+d.added+' of '+d.found+' subscriptions ✓');podLoad()}
   catch(e){toast(e.message)}};
  const procBtn=$('podProcessBtn');if(procBtn)procBtn.onclick=()=>{if(podDetail)podProcess(podDetail,false)};
+ const chapBtn=$('podChaptersBtn');if(chapBtn)chapBtn.onclick=async()=>{
+  if(!podDetail)return;toast('Making chapters…');
+  try{const d=await podApi('/api/podcasts/chapters',{method:'POST',
+   body:JSON.stringify({episode:podDetail})});
+   if(podProcessing)podProcessing.chapters=d.chapters;
+   podChapters=d.chapters;toast('Chapters ready ☰');render()}
+  catch(e){toast(e.message)}};
+ const shareBtn=$('podShareBtn');if(shareBtn)shareBtn.onclick=()=>{
+  if(podNow&&podDetail&&podNow.key===podDetail.key)podShareMoment();
+  else if(podDetail){const url=location.origin
+   +'/media?podcasts=1&ep='+encodeURIComponent(podDetail.key)+'&t=0';
+   if(navigator.clipboard)navigator.clipboard.writeText(url)
+    .then(()=>toast('Episode link copied 🔗 (PIN needed to open)'));
+   else toast(url)}};
  const closeBtn=$('podDetailClose');if(closeBtn)closeBtn.onclick=()=>{podDetail=null;render()};
  const dlBtn=$('podDownloadBtn');if(dlBtn)dlBtn.onclick=async()=>{
-  if(!podDetail)return;toast('Downloading for offline…');
+  if(!podDetail)return;
+  // FP191 Wi-Fi only: honest check, no silent mobile-data spend
+  if(podSettings().wifi_only_downloads){
+   const conn=navigator.connection;
+   const type=conn&&(conn.type||'');
+   if(type&&type!=='wifi'&&type!=='ethernet'){
+    toast('Wi-Fi only is on and this looks like mobile data — download paused');return}
+   if(!type)toast('Wi-Fi only is on (connection type unknown — downloading anyway)')}
+  toast('Downloading for offline…');
   try{
    // FP184: download the pinned transcribed copy when there is
    // one, stored under the episode key playback looks up, so
@@ -1126,9 +1298,24 @@ function podBind(){
     if(proc&&proc.episode&&proc.episode.playback_url){url=proc.episode.playback_url;pinned=true}}catch(e){}
    const resp=await fetch(url);
    if(!resp.ok)throw new Error('download failed');
+   const blob=await resp.blob();
    const cache=await caches.open('kaivor-podcasts');
-   await cache.put(podDetail.audio_url,resp);
-   podDownloaded.add(podDetail.key);lsSet('pod_downloaded',[...podDownloaded]);
+   await cache.put(podDetail.audio_url,
+    new Response(blob,{headers:{'Content-Type':blob.type||'audio/mpeg'}}));
+   podDownloaded.add(podDetail.key);
+   podDlMeta[podDetail.key]={show_title:podDetail.show_title||'',
+    title:podDetail.title||'',bytes:blob.size,at:Date.now(),
+    audio_url:podDetail.audio_url};
+   // FP191 keep latest N per show
+   const keepN=+podSettings().keep_latest_n||0;
+   if(keepN>0){
+    const same=Object.keys(podDlMeta)
+     .filter(k=>podDlMeta[k].show_title===(podDetail.show_title||''))
+     .sort((a,b)=>(podDlMeta[b].at||0)-(podDlMeta[a].at||0));
+    for(const old of same.slice(keepN)){
+     if(podDlMeta[old].audio_url)await cache.delete(podDlMeta[old].audio_url);
+     podDownloaded.delete(old);delete podDlMeta[old]}}
+   lsSet('pod_downloaded',[...podDownloaded]);lsSet('pod_dl_meta',podDlMeta);
    toast(pinned?'Saved offline ⬇ (exact ad-mapped copy)':'Saved offline ⬇ (phone storage)')}
   catch(e){toast('Offline download failed — the show may block it.')}};
  document.querySelectorAll('[data-pod-seek]').forEach(b=>b.onclick=()=>{
@@ -1212,7 +1399,15 @@ $('save').onclick=async()=>{if(!pending)return;const wl=$('watchLater').checked;
 render();loadLib();podLoad();
 (function(){const p=new URLSearchParams(location.search);
  if(p.get('podcasts')==='1'||p.get('tab')==='Listen'){homeTab='Listen';tab='Home';
-  if(p.get('podcasts')==='1')podOpen=true;render()}})();
+  if(p.get('podcasts')==='1')podOpen=true;render()}
+ // FP193 shared moment: /media?podcasts=1&ep=<key>&t=<seconds>
+ const epKey=p.get('ep'),at=parseFloat(p.get('t')||'0');
+ if(epKey){const tryOpen=async()=>{
+   if(!podState)await podLoad();
+   const ep=podFindEpisode(epKey);
+   if(ep){podOpen=true;render();podPlay(ep,isNaN(at)?0:at)}
+   else toast('That shared episode is not in your library here (PIN/library needed)')};
+  setTimeout(tryOpen,600)}})();
 // FP176 add-flow deep link: /media?add=<shared YouTube URL> (the
 // Android app shares here). Opens the dialog prefilled with
 // Watch Later ticked; pick a genre, Save files it server-side.

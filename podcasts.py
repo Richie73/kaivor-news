@@ -691,6 +691,65 @@ def summarise_episode(segments, show_title, episode_title,
     ).strip()[:4000]
 
 
+CHAPTERS_SYSTEM = (
+    "You split a podcast transcript into chapters. Transcript "
+    "lines start with [seconds]. Return ONLY JSON: "
+    '{"chapters":[{"start_seconds":0,"title":"short chapter '
+    'title"}]}. 6-14 chapters, first at 0, starts strictly '
+    "increasing and taken from the transcript timings, titles "
+    "under 8 words, only topics actually discussed. Skip advert "
+    "segments — never make a chapter out of an advert.")
+
+
+def parse_chapters(content, max_seconds=0):
+    """Validate model chapters; never invent timings."""
+    match = re.search(r"\{.*\}", content or "", re.S)
+    if not match:
+        return []
+    try:
+        data = json.loads(match.group(0))
+    except ValueError:
+        return []
+    out, last = [], -1.0
+    for ch in (data.get("chapters") or [])[:20]:
+        try:
+            start = float(ch.get("start_seconds"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        title = str(ch.get("title") or "").strip()[:90]
+        if not title or start < 0 or start <= last:
+            continue
+        if max_seconds and start > max_seconds:
+            continue
+        out.append({"start": start, "title": title})
+        last = start
+    if out and out[0]["start"] > 60:
+        out.insert(0, {"start": 0.0, "title": "Start"})
+    return out if len(out) >= 3 else []
+
+
+def generate_chapters(segments, show_title, episode_title,
+                      llm=None, key=None):
+    """FP193: AI chapters from the stored transcript (cached by
+    the caller). Free key text call; raises on failure so the
+    caller can apply the paid-fallback rules."""
+    call = llm or (lambda system, user: gemini_chat(
+        system, user, key=key)) if key else (llm or openrouter_chat)
+    timed = [s for s in (segments or []) if s.get("start") is not None]
+    if len(timed) < 10:
+        return []
+    max_seconds = max((s.get("end") or s.get("start") or 0)
+                      for s in timed)
+    # Sample evenly so a 5-hour transcript fits one call honestly.
+    step = max(1, len(timed) // 500)
+    sampled = timed[::step]
+    content = call(
+        CHAPTERS_SYSTEM,
+        f"Show: {show_title}\nEpisode: {episode_title}\n\n"
+        + transcript_for_model(sampled, limit_chars=90000))
+    return parse_chapters(content, max_seconds=max_seconds)
+
+
 def gemini_chat(system, user, key=None,
                 model="gemini-3.8-flash", timeout=180):
     """FP182m: text call on Richie's free-tier Gemini key.

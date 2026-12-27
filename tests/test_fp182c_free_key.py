@@ -59,7 +59,9 @@ def test_pipeline_db_key_first_env_second_free_only():
     assert "free first" in MAIN.lower()
     assert "public.podcast_secrets" in STORE
     assert '"podcast_secrets",' in STORE  # RLS enable list
-    assert '"podcast_paid_usage")' in STORE  # FP183 usage table, RLS too
+    assert '"podcast_paid_usage",' in STORE
+    assert '"podcast_skip_events",' in STORE  # FP192 RLS too
+    assert '"podcast_listening")' in STORE  # FP183 usage table, RLS too
 
 
 def test_ui_paste_field_masked_and_sw_bumped():
@@ -68,5 +70,5 @@ def test_ui_paste_field_masked_and_sw_bumped():
     assert 'autocapitalize="none"' in ENCORE
     assert "never in chat" in ENCORE
     assert "Test key" in ENCORE
-    assert "fp188-v1" in SW
+    assert "fp193-v1" in SW
     assert "🌅" in (ROOT / "templates/index.html").read_text()

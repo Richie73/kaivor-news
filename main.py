@@ -211,6 +211,8 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_podcasts_paid_key_clear",
     "api_podcasts_paid_key_test",
     "api_podcasts_auto_prepare",
+    "api_podcasts_skip_event",
+    "api_podcasts_chapters",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -6878,8 +6880,10 @@ def api_podcasts_queue_add():
     if error:
         return error
     episode = (request.json or {}).get("episode") or {}
+    position = str((request.json or {}).get("position") or "end")
     try:
-        saved = store.queue_add(episode)
+        saved = store.queue_add(
+            episode, position="next" if position == "next" else "end")
     except Exception:
         return _podcast_unavailable()
     if not saved:
@@ -7068,6 +7072,157 @@ def api_podcasts_transcript_search():
     except Exception:
         return _podcast_unavailable()
     return jsonify({"success": True, "results": results})
+
+
+# FP189 discovery cache: feed episodes per show, 30 minutes, so
+# guest search does not refetch 37 feeds on every keystroke.
+_podcast_discover_cache = {"at": 0, "episodes": []}
+
+
+@app.route("/api/podcasts/discover", methods=["GET"])
+def api_podcasts_discover():
+    """FP189: guest/name search across subscribed shows.
+
+    Searches episode titles + descriptions from the feeds
+    themselves (cached 30 min, refreshed feeds capped). PIN-gated
+    like every personal podcast read; no cron bypass.
+    """
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    query = str(request.args.get("q") or "").strip().lower()
+    if len(query) < 3:
+        return jsonify({"success": False,
+                        "error": "Type at least 3 letters."}), 400
+    now = time.time()
+    if now - _podcast_discover_cache["at"] > 1800 or \
+            not _podcast_discover_cache["episodes"]:
+        try:
+            subs = store.list_subscriptions()
+        except Exception:
+            return _podcast_unavailable()
+        from concurrent.futures import ThreadPoolExecutor
+
+        def load(sub):
+            try:
+                _show, episodes = podcast_lib.fetch_feed(
+                    sub["feed_url"], limit=25)
+                store.update_feed_meta(sub["feed_url"], _show,
+                                       episodes)
+                return episodes
+            except Exception:
+                return []
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            batches = list(pool.map(load, subs))
+        _podcast_discover_cache["episodes"] = [
+            ep for batch in batches for ep in batch]
+        _podcast_discover_cache["at"] = now
+    results = []
+    for ep in _podcast_discover_cache["episodes"]:
+        hay = ((ep.get("title") or "") + " "
+               + (ep.get("description") or "")).lower()
+        if query in hay:
+            results.append(ep)
+    results.sort(key=lambda e: e.get("published") or "",
+                 reverse=True)
+    try:
+        states = store.episode_states(
+            [e["key"] for e in results[:40]])
+        ready = set(store.processing_ready_keys())
+    except Exception:
+        states, ready = {}, set()
+    for ep in results[:40]:
+        st = states.get(ep["key"]) or {}
+        ep["position"] = st.get("position") or 0
+        ep["played"] = bool(st.get("played"))
+        ep["ad_ready"] = ep["key"] in ready
+    return jsonify({"success": True, "results": results[:40],
+                    "searched": len(
+                        _podcast_discover_cache["episodes"])})
+
+
+@app.route("/api/podcasts/skip-event", methods=["POST"])
+def api_podcasts_skip_event():
+    """FP192: record an actual skip + listening delta for stats."""
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    try:
+        store.record_skip_event(
+            data.get("episode") or {}, data.get("kind"),
+            data.get("seconds"), data.get("listened_seconds"))
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/chapters", methods=["POST"])
+def api_podcasts_chapters():
+    """FP193: AI chapters from the stored transcript, cached.
+
+    Free key first; paid only if free fails and the £5 cap
+    allows (existing fallback rules). Publisher chapters, when
+    the feed has them, stay the client's first choice.
+    """
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    episode = (request.json or {}).get("episode") or {}
+    key = str(episode.get("key") or "")
+    if not key:
+        return jsonify({"success": False,
+                        "error": "No episode given."}), 400
+    try:
+        current = store.processing_get(key)
+    except Exception:
+        return _podcast_unavailable()
+    if current and current.get("chapters"):
+        return jsonify({"success": True,
+                        "chapters": current["chapters"],
+                        "cached": True})
+    if not current or not current.get("transcript"):
+        return jsonify({
+            "success": False,
+            "error": "Process this episode first (✂ Ads) — "
+                     "chapters are made from its transcript."}), 400
+    chapters, last_error = [], None
+    for attempt_key, is_paid in (
+            (_podcast_free_key(store), False),
+            (_podcast_paid_key(store), True)):
+        if not attempt_key:
+            continue
+        if is_paid:
+            try:
+                if not store.paid_fallback_allowed(0):
+                    continue
+            except Exception:
+                continue
+        try:
+            chapters = podcast_lib.generate_chapters(
+                current["transcript"],
+                episode.get("show_title") or "",
+                episode.get("title") or "", key=attempt_key)
+        except Exception as exc:
+            last_error = exc
+            chapters = []
+        if chapters:
+            break
+    if not chapters:
+        return jsonify({
+            "success": False,
+            "error": "Chapters could not be made this time — "
+                     "try again later."}), 502
+    try:
+        store.processing_set(key, chapters=chapters)
+    except Exception:
+        pass
+    return jsonify({"success": True, "chapters": chapters,
+                    "cached": False})
 
 
 @app.route("/api/podcasts/settings", methods=["PUT"])

@@ -69,4 +69,4 @@ def test_saved_helper_domains_match_server():
 
 def test_service_worker_bumped():
     sw = (ROOT / "static" / "service-worker.js").read_text()
-    assert "fp188-v1" in sw
+    assert "fp193-v1" in sw
