@@ -30,6 +30,24 @@ PROCESS_STATUSES = (
     "needs_free_key", "no_transcript",
 )
 
+# FP183: paid-Gemini fallback spending guard. Estimate only —
+# Gemini Transcribe 1 paid tier is about $0.19/hour of audio;
+# converted at a round $1 = £0.79. Hard stop at £5 estimated
+# paid usage in a calendar month, whatever Google actually bills
+# (Richie's AI Pro Developer Program credits cover it, and
+# auto-reload is off, so this is a belt-and-braces guard).
+PAID_USD_PER_HOUR = 0.19
+USD_TO_GBP = 0.79
+PAID_MONTHLY_CAP_GBP = 5.0
+
+
+def estimate_paid_cost_gbp(seconds):
+    try:
+        secs = max(0.0, float(seconds or 0))
+    except (TypeError, ValueError):
+        secs = 0.0
+    return secs / 3600.0 * PAID_USD_PER_HOUR * USD_TO_GBP
+
 
 def clean_settings(data):
     data = data or {}
@@ -197,6 +215,13 @@ class PodcastStore:
                    id INT PRIMARY KEY,
                    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+                # FP183: estimated paid-fallback usage per month.
+                """CREATE TABLE IF NOT EXISTS
+                   public.podcast_paid_usage (
+                   month TEXT PRIMARY KEY,
+                   minutes DOUBLE PRECISION NOT NULL DEFAULT 0,
+                   est_gbp DOUBLE PRECISION NOT NULL DEFAULT 0,
+                   updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
             ):
                 conn.execute(ddl)
             # FP182e: per-show feed health + latest episode, so a
@@ -211,10 +236,17 @@ class PodcastStore:
                 conn.execute(
                     "ALTER TABLE public.podcast_subscriptions "
                     f"ADD COLUMN IF NOT EXISTS {col} {ddl_type}")
+            # FP183: paid fallback key columns beside the free key.
+            for col in ("gemini_paid_key_enc", "gemini_paid_key_last4"):
+                conn.execute(
+                    "ALTER TABLE public.podcast_secrets "
+                    f"ADD COLUMN IF NOT EXISTS {col} "
+                    "TEXT NOT NULL DEFAULT ''")
             for table in ("podcast_subscriptions",
                           "podcast_episode_state", "podcast_queue",
                           "podcast_bookmarks", "podcast_processing",
-                          "podcast_settings", "podcast_secrets"):
+                          "podcast_settings", "podcast_secrets",
+                          "podcast_paid_usage"):
                 conn.execute(
                     f"ALTER TABLE public.{table} "
                     "ENABLE ROW LEVEL SECURITY")
@@ -543,14 +575,22 @@ class PodcastStore:
         return out
 
 
-    # free Gemini key secret (FP182c) ------------------------------
-    def free_key_status(self):
-        """Set/not-set + last 4 only; never the key itself."""
+    # Gemini key secrets (FP182c free, FP183 paid fallback) -------
+    # Both keys: encrypted at rest, only set/not-set + last 4 ever
+    # returned, never logged. Clearing one must never wipe the
+    # other (they share the id=1 row).
+    _KEY_COLUMNS = {
+        "free": ("gemini_free_key_enc", "gemini_free_key_last4"),
+        "paid": ("gemini_paid_key_enc", "gemini_paid_key_last4"),
+    }
+
+    def _key_status(self, which):
+        enc_col, last4_col = self._KEY_COLUMNS[which]
         self.ensure_tables()
         def read():
             with self._connection() as conn:
                 return conn.execute(
-                    "SELECT gemini_free_key_enc,gemini_free_key_last4 "
+                    f"SELECT {enc_col},{last4_col} "
                     "FROM public.podcast_secrets WHERE id=1"
                 ).fetchone()
         row = with_deadlock_retry(read)
@@ -559,38 +599,115 @@ class PodcastStore:
         return {"set": True, "last4": row[1] or "",
                 "readable": bool(decrypt_secret(row[0]))}
 
-    def free_key(self):
+    def _key_value(self, which):
         """Decrypted key for server-side pipeline use only."""
+        enc_col, _last4 = self._KEY_COLUMNS[which]
         self.ensure_tables()
         def read():
             with self._connection() as conn:
                 return conn.execute(
-                    "SELECT gemini_free_key_enc "
+                    f"SELECT {enc_col} "
                     "FROM public.podcast_secrets WHERE id=1"
                 ).fetchone()
         row = with_deadlock_retry(read)
         return decrypt_secret(row[0]) if row else ""
 
-    def save_free_key(self, key):
+    def _save_key(self, which, key):
+        enc_col, last4_col = self._KEY_COLUMNS[which]
         self.ensure_tables()
         enc = encrypt_secret(key)
         with self._connection() as conn:
             conn.execute(
                 "INSERT INTO public.podcast_secrets "
-                "(id,gemini_free_key_enc,gemini_free_key_last4) "
+                f"(id,{enc_col},{last4_col}) "
                 "VALUES (1,%s,%s) ON CONFLICT (id) DO UPDATE SET "
-                "gemini_free_key_enc=EXCLUDED.gemini_free_key_enc, "
-                "gemini_free_key_last4="
-                "EXCLUDED.gemini_free_key_last4, updated_at=now()",
+                f"{enc_col}=EXCLUDED.{enc_col}, "
+                f"{last4_col}=EXCLUDED.{last4_col}, "
+                "updated_at=now()",
                 (enc, key[-4:]))
         return {"set": True, "last4": key[-4:], "readable": True}
 
-    def clear_free_key(self):
+    def _clear_key(self, which):
+        enc_col, last4_col = self._KEY_COLUMNS[which]
         self.ensure_tables()
         with self._connection() as conn:
             conn.execute(
-                "DELETE FROM public.podcast_secrets WHERE id=1")
+                "UPDATE public.podcast_secrets SET "
+                f"{enc_col}='', {last4_col}='', updated_at=now() "
+                "WHERE id=1")
         return {"set": False, "last4": "", "readable": False}
+
+    def free_key_status(self):
+        return self._key_status("free")
+
+    def free_key(self):
+        return self._key_value("free")
+
+    def save_free_key(self, key):
+        return self._save_key("free", key)
+
+    def clear_free_key(self):
+        return self._clear_key("free")
+
+    def paid_key_status(self):
+        return self._key_status("paid")
+
+    def paid_key(self):
+        return self._key_value("paid")
+
+    def save_paid_key(self, key):
+        return self._save_key("paid", key)
+
+    def clear_paid_key(self):
+        return self._clear_key("paid")
+
+    # paid fallback usage guard (FP183) ----------------------------
+    @staticmethod
+    def _usage_month():
+        from datetime import datetime, timezone
+        return datetime.now(timezone.utc).strftime("%Y-%m")
+
+    def paid_usage(self, month=None):
+        """Estimated paid usage this calendar month (UTC)."""
+        self.ensure_tables()
+        month = month or self._usage_month()
+        def read():
+            with self._connection() as conn:
+                return conn.execute(
+                    "SELECT minutes,est_gbp "
+                    "FROM public.podcast_paid_usage WHERE month=%s",
+                    (month,)).fetchone()
+        row = with_deadlock_retry(read)
+        return {"month": month,
+                "minutes": round(row[0], 1) if row else 0.0,
+                "est_gbp": round(row[1], 2) if row else 0.0,
+                "cap_gbp": PAID_MONTHLY_CAP_GBP}
+
+    def paid_fallback_allowed(self, est_seconds=0):
+        """Hard stop: no paid run that would take the month's
+        estimate to/past the £5 cap."""
+        usage = self.paid_usage()
+        projected = usage["est_gbp"] + estimate_paid_cost_gbp(
+            est_seconds)
+        return projected < PAID_MONTHLY_CAP_GBP or (
+            usage["est_gbp"] < PAID_MONTHLY_CAP_GBP
+            and not est_seconds)
+
+    def record_paid_usage(self, seconds):
+        self.ensure_tables()
+        minutes = max(0.0, float(seconds or 0)) / 60.0
+        est = estimate_paid_cost_gbp(seconds)
+        with self._connection() as conn:
+            conn.execute(
+                "INSERT INTO public.podcast_paid_usage "
+                "(month,minutes,est_gbp) VALUES (%s,%s,%s) "
+                "ON CONFLICT (month) DO UPDATE SET "
+                "minutes=public.podcast_paid_usage.minutes"
+                "+EXCLUDED.minutes, "
+                "est_gbp=public.podcast_paid_usage.est_gbp"
+                "+EXCLUDED.est_gbp, updated_at=now()",
+                (self._usage_month(), minutes, est))
+        return self.paid_usage()
 
     # settings --------------------------------------------------------
     def settings(self):

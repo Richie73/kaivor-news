@@ -533,7 +533,13 @@ function podHTML(){
  <div class="row"><input type="password" id="podFreeKey" placeholder="Paste free Gemini API key…" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="flex:1;margin:0" class="search">
  <button id="podFreeKeySave" class="primary" style="flex:0 0 96px">Save key</button></div>
  <div class="row" style="margin-top:8px"><button id="podFreeKeyTest">Test key</button>${podState&&podState.free_key_set?'<button id="podFreeKeyClear">Remove key</button>':''}</div>
- <p class="sub2" id="podFreeKeyMsg" style="margin:8px 0 0"></p></div>
+ <p class="sub2" id="podFreeKeyMsg" style="margin:8px 0 0"></p>
+ <p class="sub2" style="margin:14px 0 6px"><b>Paid Gemini key (fallback)</b> — ${podState&&podState.paid_key_set?('saved ✓ ending …'+esc(podState.paid_key_last4||'')):'not saved yet'}. The free key is always used first; this paid key is only a fallback if free transcription ultimately fails, or for episodes over 2 hours. Your AI Pro credits cover it (about 15p per hour of audio), auto-reload is off, and Kaivor stops paid fallback at an estimated £5 in a month. Paste it here (never in chat); it is stored encrypted.</p>
+ <div class="row"><input type="password" id="podPaidKey" placeholder="Paste paid Gemini API key…" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="flex:1;margin:0" class="search">
+ <button id="podPaidKeySave" class="primary" style="flex:0 0 96px">Save key</button></div>
+ <div class="row" style="margin-top:8px"><button id="podPaidKeyTest">Test key</button>${podState&&podState.paid_key_set?'<button id="podPaidKeyClear">Remove key</button>':''}</div>
+ <p class="sub2" id="podPaidKeyMsg" style="margin:8px 0 0"></p>
+ <p class="sub2" style="margin:8px 0 0">Estimated paid usage this month: £${podState&&podState.paid_usage?Number(podState.paid_usage.est_gbp||0).toFixed(2):'0.00'} of £5.00 cap${podState&&podState.paid_usage&&podState.paid_usage.minutes?' ('+Math.round(podState.paid_usage.minutes)+' minutes transcribed)':''}.</p></div>
  <h2>Import from Pocket Casts</h2>
  <p class="sub2">Pocket Casts → Settings → export OPML, then paste it here.</p>
  <textarea id="podOpml" rows="4" placeholder="Paste OPML…" style="width:100%;border-radius:12px;border:1px solid #26262e;background:#141418;color:#fff;padding:12px"></textarea>
@@ -545,7 +551,7 @@ function podDetailHTML(){
  const d=podDetail,p=podProcessing||{};
  const statusText={none:'Not processed yet — tap Find ads.',queued:'Queued…',
   transcribing:p.error||'Transcribing the episode…',detecting:'Finding the adverts…',
-  ready:'Adverts mapped ✓',failed:p.error||'Processing failed.',
+  ready:'Adverts mapped ✓'+(p.error?' '+p.error:''),failed:p.error||'Processing failed.',
   needs_free_key:p.error||'Free transcription not set up yet.',
   no_transcript:p.error||'No timed transcript available.'}[p.status||'none']||p.status;
  let spans='';
@@ -832,6 +838,21 @@ function podBind(){
   if(!confirm('Remove the saved free Gemini key?'))return;
   try{await podApi('/api/podcasts/free-key',{method:'DELETE'});
    toast('Key removed');podLoad()}catch(e){toast(e.message)}};
+ const pkSave=$('podPaidKeySave');if(pkSave)pkSave.onclick=async()=>{
+  const input=$('podPaidKey'),key=input.value.trim();
+  if(!key){toast('Paste the key first');return}
+  try{const d=await podApi('/api/podcasts/paid-key',{method:'PUT',body:JSON.stringify({key:key})});
+   input.value='';toast('Paid key saved ✓ ending …'+d.paid_key_last4);podLoad()}
+  catch(e){toast(e.message)}};
+ const pkTest=$('podPaidKeyTest');if(pkTest)pkTest.onclick=async()=>{
+  const msg=$('podPaidKeyMsg');if(msg)msg.textContent='Testing…';
+  try{const d=await podApi('/api/podcasts/paid-key/test',{method:'POST',body:'{}'});
+   if(msg)msg.textContent=d.message;toast(d.ok?'Paid key works ✓':'Paid key test failed')}
+  catch(e){if(msg)msg.textContent=e.message;toast(e.message)}};
+ const pkClear=$('podPaidKeyClear');if(pkClear)pkClear.onclick=async()=>{
+  if(!confirm('Remove the saved paid Gemini key?'))return;
+  try{await podApi('/api/podcasts/paid-key',{method:'DELETE'});
+   toast('Paid key removed');podLoad()}catch(e){toast(e.message)}};
  const opmlBtn=$('podOpmlBtn');if(opmlBtn)opmlBtn.onclick=async()=>{
   const text=$('podOpml').value.trim();if(!text){toast('Paste the OPML first');return}
   try{const d=await podApi('/api/podcasts/opml',{method:'POST',body:JSON.stringify({text:text})});

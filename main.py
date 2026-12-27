@@ -207,6 +207,9 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_podcasts_free_key_save",
     "api_podcasts_free_key_clear",
     "api_podcasts_free_key_test",
+    "api_podcasts_paid_key_save",
+    "api_podcasts_paid_key_clear",
+    "api_podcasts_paid_key_test",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -6278,9 +6281,11 @@ def api_investing_settings_save():
 # PIN-gated like Investing/Encore (mutations in
 # _GUARDED_MUTATION_ENDPOINTS, GETs check the session). Search is
 # iTunes (free/keyless), episodes from RSS, transcripts from the
-# feed first then Gemini Transcribe on a FREE-tier key only
-# (KAIVOR_PODCAST_GEMINI_FREE_KEY — never a paid key, so no silent
-# bills), ad detection one cached cheap text call + free heuristic.
+# feed first then Gemini Transcribe on a FREE-tier key first;
+# FP183 adds a paid-tier fallback key Richie pastes himself, used
+# only when free ultimately fails or the episode is over 2 hours,
+# with a £5/month estimated in-app hard stop (his AI Pro credits
+# cover it). Ad detection one cached cheap text call + heuristic.
 from podcast_store import podcast_store_or_none
 import podcasts as podcast_lib
 
@@ -6298,9 +6303,8 @@ def _podcast_store_or_503():
 
 
 def _podcast_free_key(store=None):
-    """DB-pasted key first, env slot second. Free tier only —
-    never a paid project key, so no silent bills. Server-side
-    only; the value is never returned to the client or logged."""
+    """DB-pasted key first, env slot second. Server-side only;
+    the value is never returned to the client or logged."""
     try:
         store = store or podcast_store_or_none()
         if store is not None:
@@ -6310,6 +6314,19 @@ def _podcast_free_key(store=None):
     except Exception:
         pass
     return podcast_lib.gemini_free_key()
+
+
+def _podcast_paid_key(store=None):
+    """FP183 fallback key, DB-pasted only (no env slot, so paid
+    transcription can only ever come from Richie pasting it).
+    Server-side only; never returned or logged."""
+    try:
+        store = store or podcast_store_or_none()
+        if store is not None:
+            return store.paid_key() or ""
+    except Exception:
+        pass
+    return ""
 
 
 def _podcast_unavailable():
@@ -6343,17 +6360,36 @@ def _run_podcast_pipeline(episode):
                 segments, source = \
                     podcast_lib.fetch_feed_transcript(
                         episode.get("transcripts") or [])
+            paid_used = False
             if not segments:
                 free_key = _podcast_free_key(store)
-                if not free_key:
+                paid_key = _podcast_paid_key(store)
+                if not free_key and not paid_key:
                     store.processing_set(
                         key, episode=episode, status="needs_free_key",
                         error="This show publishes no transcript, and "
-                              "free transcription is not set up yet. "
+                              "transcription is not set up yet. "
                               "Paste your free Gemini key in "
                               "Podcasts → Ad skipping, then tap "
                               "✂ Ads again.")
                     return
+                try:
+                    duration = float(episode.get("duration") or 0)
+                except (TypeError, ValueError):
+                    duration = 0.0
+                # FP183: free first, always. Paid fallback only
+                # when free ultimately fails, or straight away for
+                # episodes over 2 hours (free-tier retry sagas).
+                long_episode = duration > \
+                    podcast_lib.PAID_FALLBACK_MIN_SECONDS
+                attempts = []
+                if paid_key and (long_episode or not free_key):
+                    attempts.append((paid_key, True))
+                elif free_key:
+                    attempts.append((free_key, False))
+                    if paid_key:
+                        attempts.append((paid_key, True))
+
                 def _progress(message):
                     # Shown in the detail panel while transcribing;
                     # long episodes take several parts (FP182h).
@@ -6361,41 +6397,86 @@ def _run_podcast_pipeline(episode):
                         key, episode=episode, status="transcribing",
                         error=message)
 
-                copy_out = {}
-                try:
-                    segments = podcast_lib.transcribe_with_gemini_free(
-                        episode.get("audio_url") or "", key=free_key,
-                        progress=_progress, copy_out=copy_out)
-                    source = "gemini-free"
+                last_error = None
+                cap_blocked = False
+                for attempt_key, is_paid in attempts:
+                    if is_paid:
+                        try:
+                            allowed = store.paid_fallback_allowed(
+                                duration)
+                        except Exception:
+                            allowed = False
+                        if not allowed:
+                            cap_blocked = True
+                            continue
+                        _progress(
+                            "Long episode — transcribing with the "
+                            "paid fallback key (covered by your "
+                            "AI Pro credits)…"
+                            if long_episode and free_key else
+                            "Free transcription did not finish — "
+                            "trying the paid fallback key (covered "
+                            "by your AI Pro credits)…")
+                    copy_out = {}
+                    try:
+                        segments = podcast_lib.transcribe_with_gemini(
+                            episode.get("audio_url") or "",
+                            key=attempt_key, progress=_progress,
+                            copy_out=copy_out)
+                    except Exception as exc:
+                        # FP182h: stage + HTTP status to the server
+                        # log (never key/URL); plain message out.
+                        logging.getLogger("kaivor.podcasts").warning(
+                            "podcast pipeline %s failed stage=%s "
+                            "status=%s detail=%r episode=%r",
+                            "paid" if is_paid else "free",
+                            getattr(exc, "stage", ""),
+                            getattr(exc, "status", None),
+                            getattr(exc, "detail", ""),
+                            str(episode.get("title") or "")[:80])
+                        last_error = exc
+                        segments = []
+                        continue
+                    source = "gemini-paid" if is_paid else "gemini-free"
+                    paid_used = is_paid
                     # FP182o: pin playback to the exact stitched
                     # copy transcribed (dynamic ads vary per
                     # request; unpinned playback can contain
                     # adverts the transcript never had).
                     if copy_out.get("playback_url"):
                         episode = {**episode, **copy_out}
-                except RuntimeError as exc:
-                    # FP182h: stage + HTTP status to the server log
-                    # (never key/URL); plain message to Richie.
-                    logging.getLogger("kaivor.podcasts").warning(
-                        "podcast pipeline failed stage=%s status=%s "
-                        "detail=%r episode=%r",
-                        getattr(exc, "stage", ""),
-                        getattr(exc, "status", None),
-                        getattr(exc, "detail", ""),
-                        str(episode.get("title") or "")[:80])
+                    if is_paid:
+                        heard = duration or max(
+                            (seg.get("end") or 0
+                             for seg in segments), default=0)
+                        try:
+                            store.record_paid_usage(heard)
+                        except Exception:
+                            pass
+                    break
+                if not segments:
+                    if cap_blocked and last_error is None:
+                        message = (
+                            "Paid fallback paused: this month's "
+                            "estimated paid usage has reached the "
+                            "£5 safety cap. Free transcription "
+                            "still works — tap Skip ads to retry "
+                            "on the free key.")
+                    elif cap_blocked:
+                        message = (
+                            (str(last_error)[:220]
+                             if isinstance(last_error, RuntimeError)
+                             else "Transcription could not finish.")
+                            + " Paid fallback is paused at this "
+                              "month's £5 estimated safety cap.")
+                    elif isinstance(last_error, RuntimeError):
+                        message = str(last_error)[:300]
+                    else:
+                        message = ("Transcription could not finish. "
+                                   "Tap Skip ads to try again.")
                     store.processing_set(
                         key, episode=episode, status="failed",
-                        error=str(exc)[:300])
-                    return
-                except Exception as exc:
-                    logging.getLogger("kaivor.podcasts").warning(
-                        "podcast pipeline failed stage=unknown "
-                        "type=%s episode=%r", type(exc).__name__,
-                        str(episode.get("title") or "")[:80])
-                    store.processing_set(
-                        key, episode=episode, status="failed",
-                        error="Transcription could not finish. "
-                              "Tap Skip ads to try again.")
+                        error=message)
                     return
             segments = podcast_lib.group_segments(segments)
             if not segments or segments[0].get("start") is None:
@@ -6409,7 +6490,11 @@ def _run_podcast_pipeline(episode):
                                  status="detecting", source=source,
                                  transcript=segments)
             spans = podcast_lib.heuristic_spans(segments)
-            model_error = ""
+            notes = []
+            if paid_used or source == "gemini-paid":
+                notes.append(
+                    "Transcribed with the paid fallback key "
+                    "(covered by your AI Pro credits).")
             try:
                 spans = podcast_lib.merge_spans(
                     spans + podcast_lib.detect_ads_with_model(
@@ -6421,8 +6506,31 @@ def _run_podcast_pipeline(episode):
                     "podcast detect failed type=%s episode=%r",
                     type(exc).__name__,
                     str(episode.get("title") or "")[:80])
-                model_error = ("Ad detection model unavailable; "
-                               "keyword detection only this time.")
+                # FP183: detection stays on the free key; only if
+                # that fails may the paid key detect.
+                paid_key = _podcast_paid_key(store)
+                detected = False
+                if paid_key:
+                    try:
+                        spans = podcast_lib.merge_spans(
+                            spans
+                            + podcast_lib.detect_ads_with_model(
+                                segments,
+                                episode.get("show_title") or "",
+                                episode.get("title") or "",
+                                key=paid_key))
+                        detected = True
+                        notes.append(
+                            "Adverts detected with the paid "
+                            "fallback key after the free key "
+                            "failed.")
+                    except Exception:
+                        pass
+                if not detected:
+                    notes.append(
+                        "Ad detection model unavailable; "
+                        "keyword detection only this time.")
+            model_error = " ".join(notes)
             summary = current.get("summary") or ""
             if not summary:
                 try:
@@ -6479,6 +6587,19 @@ def api_podcasts_state():
         else "server" if env_key else "")
     state["free_transcription_ready"] = bool(
         key_status.get("readable") or env_key)
+    # FP183: paid fallback status + estimated usage (last4 only).
+    try:
+        paid_status = store.paid_key_status()
+        usage = store.paid_usage()
+    except Exception:
+        paid_status = {"set": False, "last4": "", "readable": False}
+        usage = {"month": "", "minutes": 0.0, "est_gbp": 0.0,
+                 "cap_gbp": 5.0}
+    state["paid_key_set"] = bool(paid_status.get("set"))
+    state["paid_key_last4"] = paid_status.get("last4") or ""
+    state["paid_transcription_ready"] = bool(
+        paid_status.get("readable"))
+    state["paid_usage"] = usage
     return jsonify({"success": True, **state})
 
 
@@ -6923,6 +7044,58 @@ def api_podcasts_free_key_test():
         return error
     ok, message = podcast_lib.test_gemini_free_key(
         _podcast_free_key(store))
+    return jsonify({"success": True, "ok": ok, "message": message})
+
+
+@app.route("/api/podcasts/paid-key", methods=["PUT"])
+def api_podcasts_paid_key_save():
+    """FP183: Richie pastes his paid-tier Gemini key over HTTPS
+    (PIN session). Stored encrypted; only set/last4 returned.
+    Used only as fallback: free key first, paid on ultimate free
+    failure or episodes over 2 hours, £5/month estimated cap."""
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    key = str((request.json or {}).get("key") or "").strip()
+    if not key:
+        return jsonify({"success": False,
+                        "error": "Paste the key first."}), 400
+    if len(key) < 20 or len(key) > 300 or any(
+            c.isspace() for c in key):
+        return jsonify({"success": False,
+                        "error": "That does not look like a whole "
+                                 "API key — copy it again from "
+                                 "AI Studio and paste it here."}), 400
+    try:
+        status = store.save_paid_key(key)
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True, "paid_key_set": True,
+                    "paid_key_last4": status["last4"],
+                    "paid_transcription_ready": True})
+
+
+@app.route("/api/podcasts/paid-key", methods=["DELETE"])
+def api_podcasts_paid_key_clear():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        store.clear_paid_key()
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True, "paid_key_set": False,
+                    "paid_key_last4": "",
+                    "paid_transcription_ready": False})
+
+
+@app.route("/api/podcasts/paid-key/test", methods=["POST"])
+def api_podcasts_paid_key_test():
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    ok, message = podcast_lib.test_gemini_paid_key(
+        _podcast_paid_key(store))
     return jsonify({"success": True, "ok": ok, "message": message})
 
 

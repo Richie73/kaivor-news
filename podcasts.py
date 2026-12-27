@@ -6,9 +6,12 @@ Cost design (Richie 25 Dec 2026: free or very, very cheap):
 - Transcript, in priority order:
   1. the show's published transcript from the feed (free);
   2. Gemini Transcribe 1 on a FREE-tier key
-     (KAIVOR_PODCAST_GEMINI_FREE_KEY) — never the paid project key,
-     so no silent transcription bills;
-  3. otherwise the job waits with a plain "needs free key" status.
+     (KAIVOR_PODCAST_GEMINI_FREE_KEY);
+  3. FP183: only if free transcription ultimately fails, or the
+     episode is over 2 hours, a paid-tier key Richie pasted as
+     fallback (his AI Pro Developer Program credits cover the
+     ~$0.19/hour; in-app £5/month estimated hard stop);
+  4. otherwise the job waits with a plain "needs free key" status.
 - Ad detection: one cheap text-model call over the timestamped
   transcript (existing OpenRouter route, fractions of a penny,
   cached per episode copy forever) merged with a free keyword
@@ -746,15 +749,32 @@ def gemini_free_key():
             or "").strip()
 
 
+# FP183: episodes longer than this go straight to the paid
+# fallback key (when saved) instead of a long free-tier retry
+# saga; shorter ones always try free first.
+PAID_FALLBACK_MIN_SECONDS = 2 * 3600
+
+
 def test_gemini_free_key(key, getter=None):
-    """One tiny free-tier call. Returns (ok, plain_message).
+    return _test_gemini_key(key, getter=getter, paid=False)
+
+
+def test_gemini_paid_key(key, getter=None):
+    return _test_gemini_key(key, getter=getter, paid=True)
+
+
+def _test_gemini_key(key, getter=None, paid=False):
+    """One tiny call. Returns (ok, plain_message).
 
     Never logs or echoes the key. A models-list read costs no
-    transcription quota.
+    transcription quota on either tier.
     """
     key = str(key or "").strip()
     if not key:
-        return False, "No key saved yet — paste your free key first."
+        return False, ("No paid key saved yet — paste your paid "
+                       "key first." if paid else
+                       "No key saved yet — paste your free key "
+                       "first.")
     get = getter or (lambda url, headers: requests.get(
         url, headers=headers, timeout=20))
     try:
@@ -766,15 +786,21 @@ def test_gemini_free_key(key, getter=None):
         return False, ("Could not reach Google to test the key. "
                        "Check the connection and try again.")
     if resp.status_code == 200:
-        return True, ("Key works ✓ Free transcription is ready — "
+        return True, ("Paid key works ✓ It will only be used as "
+                      "a fallback (free key first, or episodes "
+                      "over 2 hours)." if paid else
+                      "Key works ✓ Free transcription is ready — "
                       "tap ✂ Ads on an episode.")
     if resp.status_code in (400, 401, 403):
         return False, ("Google rejected that key. Check you copied "
-                       "the whole key from the free-tier project "
-                       "and paste it again.")
+                       "the whole key from the "
+                       + ("paid Gemini Project" if paid
+                          else "free-tier project")
+                       + " and paste it again.")
     if resp.status_code == 429:
-        return False, ("Key is valid but the free limit is hit "
-                       "for now — try again later.")
+        return False, ("Key is valid but the "
+                       + ("paid" if paid else "free")
+                       + " limit is hit for now — try again later.")
     return False, ("Google answered unexpectedly "
                    f"({resp.status_code}). Try Test key again "
                    "in a minute.")
@@ -1471,3 +1497,10 @@ def transcribe_with_gemini_free(audio_url, key=None, poll_seconds=8,
              "%d word segments", part, time_offset,
              len(all_segments))
     return group_segments(all_segments)
+
+
+def transcribe_with_gemini(audio_url, key=None, **kwargs):
+    """FP183: same chunked/pinned pipeline, any tier's key.
+    The caller decides free vs paid; this never picks a key
+    beyond the free env slot when none is passed."""
+    return transcribe_with_gemini_free(audio_url, key=key, **kwargs)

@@ -1,0 +1,8 @@
+FP183 — Encore Podcasts paid-Gemini fallback (27 Dec 2026, Richie: "Check my Pro credits and set it up").
+
+- Ad skipping panel gains a second masked paste field, "Paid Gemini key (fallback)", Save/Test/Remove, saved/not-saved + last 4 only, stored encrypted in public.podcast_secrets beside the free key (PIN-session guarded; clearing one key never wipes the other). Plain copy: free key first, paid only as fallback, AI Pro credits cover it, auto-reload off.
+- Pipeline: free key first as before. Paid fallback only when (a) free transcription ultimately fails after existing retries, or (b) episode is over 2 hours (straight to paid, avoiding long free-tier retry sagas). Detection/summary stay on the free key; if free detection fails, the paid key may detect. Paid key never used when free succeeded.
+- Spending guard: estimated paid usage tracked per calendar month in public.podcast_paid_usage at $0.19/hour of audio (~15p/hour); hard stop at £5 estimated in a month with a plain status message; estimated usage this month shown in the panel. Richie's AI Pro Developer Program credit (£7.57, exp 2 Dec 2027) covers it; £4 prepay, auto-reload OFF.
+- Honesty: status/progress says plainly when the paid fallback is used; ready note records it. No raw errors in UI.
+- SW fp183-v1. Bottom-nav glyphs, PIN letter keyboard unchanged.
+- Not proven until Richie pastes his paid key and a test episode runs.

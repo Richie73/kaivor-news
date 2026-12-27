@@ -53,11 +53,13 @@ def test_routes_guarded_and_key_never_returned():
 
 
 def test_pipeline_db_key_first_env_second_free_only():
+    # FP183: free still first; paid is fallback only.
     assert "key = store.free_key()" in MAIN
-    assert "key=free_key" in MAIN
-    assert "never a paid" in MAIN
+    assert "attempts.append((free_key, False))" in MAIN
+    assert "free first" in MAIN.lower()
     assert "public.podcast_secrets" in STORE
-    assert '"podcast_secrets")' in STORE  # RLS enable list
+    assert '"podcast_secrets",' in STORE  # RLS enable list
+    assert '"podcast_paid_usage")' in STORE  # FP183 usage table, RLS too
 
 
 def test_ui_paste_field_masked_and_sw_bumped():
@@ -66,5 +68,5 @@ def test_ui_paste_field_masked_and_sw_bumped():
     assert 'autocapitalize="none"' in ENCORE
     assert "never in chat" in ENCORE
     assert "Test key" in ENCORE
-    assert "fp182p-v1" in SW
+    assert "fp183-v1" in SW
     assert "🌅" in (ROOT / "templates/index.html").read_text()
