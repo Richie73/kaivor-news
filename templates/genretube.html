@@ -84,6 +84,49 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 .approw{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .approw a{display:flex;align-items:center;gap:8px;background:#141418;border:1px solid #26262e;border-radius:999px;padding:7px 13px 7px 7px;color:#fff;text-decoration:none;font-weight:700;font-size:.84rem}
 .approw .ai{flex-shrink:0;width:30px;height:30px;border-radius:50%;color:#000;display:grid;place-items:center;font-weight:900;font-size:.9rem}
+
+/* FP184-188 Encore Podcasts packs */
+.podgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:10px 0}
+.podtile{background:#141418;border:1px solid #26262e;border-radius:16px;overflow:hidden;color:#fff;text-align:left;padding:0;cursor:pointer;position:relative}
+.podtile img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#1f1f26}
+.podtile .pt{font-weight:700;font-size:.78rem;line-height:1.2;padding:8px 8px 2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.podtile .pm{color:#a1a1aa;font-size:.68rem;padding:0 8px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.podbadge{position:absolute;top:6px;left:6px;background:#f59e0b;color:#000;font-size:.62rem;font-weight:900;padding:2px 7px;border-radius:999px}
+.podcount{position:absolute;top:6px;right:6px;background:#fff;color:#000;font-size:.68rem;font-weight:900;min-width:22px;height:22px;border-radius:999px;display:grid;place-items:center;padding:0 6px}
+.podprog{height:5px;background:#26262e;border-radius:999px;overflow:hidden;margin-top:6px}
+.podprog i{display:block;height:100%;background:#7dd3fc;border-radius:999px}
+.podcont{display:flex;gap:10px;overflow-x:auto;padding:6px 0;scrollbar-width:none}
+.podcont .cc{flex:0 0 150px;background:#141418;border:1px solid #26262e;border-radius:16px;padding:10px;color:#fff;text-align:left;cursor:pointer}
+.podcont .cc img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:#1f1f26}
+.podcont .ct{font-weight:700;font-size:.8rem;line-height:1.25;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.folderchip{display:inline-flex;align-items:center;gap:7px}
+.folderchip img{width:20px;height:20px;border-radius:5px;object-fit:cover}
+#podMini{position:fixed;left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:11;background:rgba(24,24,30,.98);border:1px solid #33333d;border-radius:18px;padding:8px 10px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+#podMini img{width:46px;height:46px;border-radius:12px;object-fit:cover;background:#1f1f26;flex-shrink:0}
+#podMini .mt{flex:1;min-width:0}
+#podMini .mt b{display:block;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#podMini .mt span{color:#a1a1aa;font-size:.72rem}
+#podMini button{height:44px;min-width:48px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:800}
+#podMini button.primary{background:#fff;color:#000}
+#podNP{position:fixed;inset:0;z-index:30;overflow-y:auto;padding:18px 18px calc(30px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#1e293b,#000 62%)}
+#podNP .art{width:min(78vw,340px);aspect-ratio:1;object-fit:cover;border-radius:24px;display:block;margin:14px auto;box-shadow:0 18px 50px rgba(0,0,0,.6);background:#1f1f26}
+#podNP h1{font-size:1.25rem;text-align:center}
+#podNP .show{text-align:center;color:#d4d4d8;margin:0 0 14px}
+.spanbar{position:relative;height:26px;margin:8px 0 2px}
+.spanbar .track{position:absolute;left:0;right:0;top:11px;height:5px;background:#3f3f46;border-radius:999px}
+.spanbar .ad{position:absolute;top:9px;height:9px;background:#f59e0b;border-radius:999px;opacity:.95}
+.spanbar .chap{position:absolute;top:6px;width:2px;height:15px;background:#e4e4e7}
+.spanbar input{position:absolute;inset:0;width:100%;opacity:0;height:26px;margin:0}
+.npcontrols{display:flex;gap:10px;align-items:center;justify-content:center;margin:16px 0}
+.npcontrols button{height:58px;min-width:62px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:800;font-size:1rem}
+.npcontrols button.primary{background:#fff;color:#000;height:72px;min-width:84px;font-size:1.15rem}
+#podCar{position:fixed;inset:0;z-index:40;background:#000;padding:20px;display:flex;flex-direction:column;gap:16px}
+#podCar button{flex:1;border-radius:28px;border:none;background:#1f1f26;color:#fff;font-size:2rem;font-weight:900}
+#podCar button.primary{background:#fff;color:#000;font-size:2.6rem}
+.podline{margin:0 0 8px;line-height:1.45;padding:6px 8px;border-radius:10px}
+.podline.adline{background:rgba(245,158,11,.14)}
+.podline.now{background:rgba(125,211,252,.22);outline:1px solid rgba(125,211,252,.5)}
+.chip.on{background:#fff;color:#000}
 </style></head><body>
 <header><a href="/" style="color:#a1a1aa;text-decoration:none;font-size:1.2rem" aria-label="Back to Kaivor">‹</a><div class="logo"><i>▶</i> Encore</div><div class="sp"></div>
 <button class="icon" id="searchBtn" aria-label="Search">⌕</button>
@@ -421,6 +464,9 @@ podAudio.preload='metadata';podAudio.style.display='none';
 document.body.appendChild(podAudio);
 let podNow=null,podSkipped=new Set(),podUndo=null,podSleepTimer=null;
 let podLastSave=0,podPoll=null;
+let podNP=false,podCar=false,podTint='',podChapters=[];
+let podView=lsGet('pod_view','grid'),podFilter='all';
+let podDownloaded=new Set(lsGet('pod_downloaded',[]));
 async function podApi(path,opts){
  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
  const d=await r.json().catch(()=>({}));
@@ -449,7 +495,7 @@ function podEpisodeRow(ep){
  return `<div class="gig" style="align-items:flex-start">
  <img src="${esc(ep.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
  <div style="flex:1;min-width:0"><div class="gt">${esc(ep.title)}</div>
- <div class="gs">${esc(ep.show_title||'')} · ${podDate(ep.published)}${ep.duration?' · '+podFmt(ep.duration):''}${ep.played?' · Played':''}${ep.position>30&&!ep.played?' · '+podFmt(ep.position)+' in':''}</div>
+ <div class="gs">${esc(ep.show_title||'')} · ${podDate(ep.published)}${ep.duration?' · '+podFmt(ep.duration):''}${ep.played?' · Played':''}${ep.ad_ready?' · ✂ ad-ready':''}${podDownloaded.has(ep.key)?' · ⬇ downloaded':''}${ep.position>30&&!ep.played?' · '+podFmt(ep.position)+' in':''}</div>
  <div class="row" style="margin-top:8px">
  <button class="primary" data-pod-play="${esc(ep.key)}">▶ Play</button>
  <button data-pod-queue="${esc(ep.key)}">＋ Queue</button>
@@ -482,21 +528,65 @@ function podHTML(){
   <button class="chip" data-pod-sub="${i}">Subscribe</button></div>`).join('')
   :'<p class="sub2">No podcasts found for that search.</p>');
  }
+ // FP185 continue-listening shelf with progress
+ const continueList=((podState&&podState.history)||[])
+  .filter(h=>h.episode&&h.episode.key&&!h.played&&h.position>30).slice(0,10);
+ if(continueList.length)body+=`<h2>Continue listening</h2><div class="podcont">`
+  +continueList.map(h=>{const ep=h.episode,dur=ep.duration||0;
+   const pct=dur?Math.min(100,Math.round(h.position/dur*100)):0;
+   return `<button class="cc" data-pod-play="${esc(ep.key)}">
+   ${ep.artwork?`<img src="${esc(ep.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+   <div class="ct">${esc(ep.title||'')}</div>
+   <div class="gs">${esc(ep.show_title||'')} · ${podFmt(h.position)} in</div>
+   <div class="podprog"><i style="width:${pct}%"></i></div></button>`}).join('')+'</div>';
  body+=`<h2>Your subscriptions</h2>`;
- if(folders.length)body+=`<div class="chips"><button class="chip" data-pod-folder="">All</button>${folders.map(f=>`<button class="chip" data-pod-folder="${esc(f)}">${esc(f)}</button>`).join('')}</div>`;
+ if(folders.length)body+=`<div class="chips"><button class="chip ${podFolder===''?'on':''}" data-pod-folder="">All</button>${folders.map(f=>{
+   const covers=subs.filter(x=>x.folder===f&&x.artwork).slice(0,4);
+   return `<button class="chip folderchip ${podFolder===f?'on':''}" data-pod-folder="${esc(f)}">${covers.map(c=>`<img src="${esc(c.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`).join('')}${esc(f)}</button>`}).join('')}</div>`;
+ body+=`<div class="chips">
+  <button class="chip ${podView==='grid'?'on':''}" data-pod-view="grid">▦ Grid</button>
+  <button class="chip ${podView==='list'?'on':''}" data-pod-view="list">☰ List</button>
+  ${[['all','All'],['unplayed','Unplayed'],['adready','✂ Ad-ready'],['downloaded','⬇ Downloaded']].map(([v,l])=>`<button class="chip ${podFilter===v?'on':''}" data-pod-filter="${v}">${l}</button>`).join('')}
+ </div>`;
+ const unplayedBy=(podState&&podState.unplayed_by_show)||{};
+ const readyKeys=new Set((podState&&podState.ad_ready_keys)||[]);
+ const isNew=sub=>{const d=Date.parse(sub.latest_episode_at||'');return d&&Date.now()-d<7*864e5};
+ let shown=shownSubs;
+ if(podFilter==='unplayed')shown=shown.filter(x=>(unplayedBy[x.title]||0)>0);
  if(!subs.length)body+=`<p class="sub2">Nothing yet. Search above, paste a feed, or import from Pocket Casts below — Pocket Casts exports OPML from its settings.</p>`;
- else body+=shownSubs.map(sub=>{
+ else if(podView==='grid')body+='<div class="podgrid">'+shown.map(sub=>{
+   const n=unplayedBy[sub.title]||0;
+   return `<button class="podtile" data-pod-open-show="${esc(sub.feed_url)}">
+   ${isNew(sub)?'<span class="podbadge">NEW</span>':''}${n?`<span class="podcount">${n}</span>`:''}
+   ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:'<img alt="">'}
+   <div class="pt">${esc(sub.title||sub.feed_url)}</div>
+   <div class="pm">${sub.feed_status==='unreachable'?'⚠ unreachable':(sub.latest_episode_at?'Latest '+podDate(sub.latest_episode_at):esc(sub.author||''))}${sub.auto_prepare?' · ⏰ auto':''}</div></button>`}).join('')+'</div>'
+  +(shown.length?'':'<p class="sub2">No shows match that filter yet.</p>');
+ else body+=shown.map(sub=>{
    const dead=sub.feed_status==='unreachable';
+   const n=unplayedBy[sub.title]||0;
    const meta=dead?'<span class="warn">\u26a0 Feed unreachable'+(sub.feed_checked_at?' \u00b7 checked '+podDate(sub.feed_checked_at):'')+'</span>'
     :(sub.latest_episode_at?'Latest '+podDate(sub.latest_episode_at):esc(sub.author||''));
    return `
   <div class="podsub">${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=mono>\U0001f3a7</div>'">`:'<div class="mono">\U0001f3a7</div>'}
-  <div style="flex:1;min-width:0"><div class="gt">${esc(sub.title||sub.feed_url)}</div>
-  <div class="gs">${meta}${sub.folder?' \u00b7 \U0001f4c1 '+esc(sub.folder):''}</div></div>
+  <div style="flex:1;min-width:0"><div class="gt">${esc(sub.title||sub.feed_url)}${isNew(sub)?' <span class="podbadge" style="position:static">NEW</span>':''}${n?' <span class="podcount" style="position:static;display:inline-grid">'+n+'</span>':''}</div>
+  <div class="gs">${meta}${sub.folder?' \u00b7 \U0001f4c1 '+esc(sub.folder):''}${sub.auto_prepare?' \u00b7 \u23f0 auto-prepare on':''}</div></div>
   <div class="acts"><button class="primary" data-pod-open-show="${esc(sub.feed_url)}">Episodes</button>
-  <button class="more" data-pod-sub-more="${sub.id}" aria-label="More options">\u22ef</button></div></div>`}).join('');
+  <button class="more" data-pod-sub-more="${sub.id}" data-pod-auto="${sub.auto_prepare?'1':'0'}" aria-label="More options">\u22ef</button></div></div>`}).join('');
+ if(podFilter==='adready'||podFilter==='downloaded'){
+  const pool=[...((podState&&podState.queue)||[]),
+   ...((podState&&podState.history)||[]).map(h=>h.episode)].filter(Boolean);
+  const seenK=new Set();
+  const eps=pool.filter(ep=>{if(seenK.has(ep.key))return false;seenK.add(ep.key);
+   return podFilter==='adready'?readyKeys.has(ep.key):podDownloaded.has(ep.key)});
+  body+=`<h2>${podFilter==='adready'?'✂ Ad-ready episodes':'⬇ Downloaded episodes'}</h2>`
+   +(eps.length?eps.map(podEpisodeRow).join('')
+    :'<p class="sub2">None yet — process or download an episode and it will appear here.</p>');
+ }
  if(podShow){
+  const curSub=subs.find(x=>x.feed_url===podShow.feed_url);
   body+=`<h2>${esc(podShow.title||'Episodes')}</h2><p class="sub2">${esc(podShow.author||'')}</p>`
+   +(curSub?`<label class="check"><input type="checkbox" data-pod-auto-toggle="${curSub.id}" ${curSub.auto_prepare?'checked':''}> ⏰ Auto-prepare new episodes overnight (free key only — paid fallback stays manual)</label>`:'')
    +podEpisodes.map(podEpisodeRow).join('');
  }
  const queue=(podState&&podState.queue)||[];
@@ -523,6 +613,10 @@ function podHTML(){
   <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc((r.episode&&r.episode.title)||'')}</div>
   <div class="gs">${podFmt(r.start)} · ${esc(r.text||'')}</div></div></div>`).join('')
   :'<p class="sub2">No matches in processed transcripts yet.</p>';
+ body+=`<h2>Listening comfort</h2><div class="panel">
+ <label class="check"><input type="checkbox" id="podSetSilence" ${s.silence_trim?'checked':''}> Trim long silences (speeds through quiet gaps)</label>
+ <label class="check"><input type="checkbox" id="podSetVoice" ${s.voice_boost?'checked':''}> Voice boost (evens out quiet and loud voices)</label>
+ <p class="sub2" style="margin:0">Both off unless you switch them on. Speed is remembered per show; the sleep timer fades out gently; car mode lives on the player.</p></div>`;
  body+=`<h2>Ad skipping</h2><div class="panel">
  <label class="check"><input type="checkbox" id="podSetAds" ${s.skip_ads?'checked':''}> Skip adverts</label>
  <label class="check"><input type="checkbox" id="podSetPromo" ${s.skip_self_promo?'checked':''}> Skip self-promotion (Patreon, rate-and-review…)</label>
@@ -562,10 +656,11 @@ function podDetailHTML(){
   <div class="row" style="margin-top:8px"><button data-pod-span-confirm="${i}">✓ Real ad</button>
   <button data-pod-span-deny="${i}">✕ Not an ad</button></div></div></div>`).join('');
  let transcript='';
- if(p.transcript&&p.transcript.length)transcript=`<h2>Transcript</h2><p class="sub2">Tap a line to jump there</p>`
-  +p.transcript.slice(0,400).map(seg=>seg.start==null
-   ?`<p class="sub2">${esc(seg.text)}</p>`
-   :`<p style="margin:0 0 8px;line-height:1.45"><button class="chip" data-pod-seek="${seg.start}">${podFmt(seg.start)}</button> ${esc(seg.text)}</p>`).join('');
+ if(p.transcript&&p.transcript.length)transcript=`<h2>Transcript</h2><p class="sub2">Tap a line to jump there · amber lines are detected adverts · the line being heard highlights</p>`
+  +p.transcript.slice(0,400).map(seg=>{
+   if(seg.start==null)return `<p class="sub2">${esc(seg.text)}</p>`;
+   const spanIdx=(p.spans||[]).findIndex(sp=>sp.status!=='denied'&&seg.start>=sp.start&&seg.start<sp.end);
+   return `<p class="podline${spanIdx>=0?' adline':''}" data-start="${seg.start}"><button class="chip" data-pod-seek="${seg.start}">${podFmt(seg.start)}</button> ${esc(seg.text)}${spanIdx>=0?` <button class="chip" data-pod-span-deny="${spanIdx}">✕ wasn't an advert</button>`:''}</p>`}).join('');
  return `<div class="panel" id="podDetailPanel"><div class="big">${esc(d.title||'')}</div>
  <p class="sub2" style="margin:6px 0 0">${esc(d.show_title||'')} · ${statusText}</p>
  ${p.summary?`<p style="line-height:1.5;white-space:pre-wrap">${esc(p.summary)}</p>`:''}
@@ -575,48 +670,134 @@ function podDetailHTML(){
  <button id="podDetailClose">Close</button></div>
  ${spans}${transcript}</div>`;
 }
+function podSpanBarHTML(){
+ const dur=podAudio.duration||(podNow&&podNow.duration)||0;
+ const spans=(podProcessing&&podProcessing.spans)||[];
+ let marks='';
+ if(dur>0){
+  marks=spans.filter(sp=>sp.status!=='denied').map(sp=>
+   `<span class="ad" style="left:${Math.max(0,sp.start/dur*100)}%;width:${Math.max(.6,(sp.end-sp.start)/dur*100)}%" title="${esc(sp.kind)}"></span>`).join('')
+  +podChapters.map(c=>`<span class="chap" style="left:${Math.min(100,c.start/dur*100)}%"></span>`).join('');
+ }
+ return `<div class="spanbar"><div class="track"></div>${marks}
+ <input type="range" id="podSeek" min="0" max="${dur}" value="${podAudio.currentTime||0}" aria-label="Seek"></div>
+ <div style="display:flex;justify-content:space-between;color:#d4d4d8;font-size:.8rem">
+ <span id="podTime">${podFmt(podAudio.currentTime)}</span>
+ <span>${spans.length?'🟠 adverts marked · ':''}${podFmt(dur)}</span></div>`;
+}
 function podPlayerHTML(){
  if(!podNow)return '';
  const playing=!podAudio.paused;
- return `<div id="podPlayer" style="position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:11;background:rgba(16,16,20,.98);border-top:1px solid #26262e;padding:10px 14px">
- <div style="font-weight:700;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(podNow.title||'')}</div>
- <div style="color:#a1a1aa;font-size:.75rem">${esc(podNow.show_title||'')} · <span id="podTime">${podFmt(podAudio.currentTime)} / ${podFmt(podAudio.duration||podNow.duration||0)}</span>${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}</div>
- <input type="range" id="podSeek" min="0" max="${podAudio.duration||podNow.duration||0}" value="${podAudio.currentTime||0}" style="width:100%">
- <div class="row">
- <button id="podBack30">−30</button>
- <button id="podPlayPause" class="primary">${playing?'⏸ Pause':'▶ Play'}</button>
- <button id="podFwd30">+30</button>
- <button id="podSpeed">${podAudio.playbackRate}×</button>
- <button id="podSleep">🌙</button>
- <button id="podBookmark">🔖</button>
- <button id="podNext">⏭</button>
- </div></div>`;
+ let html=`<div id="podMini">
+ ${podNow.artwork?`<img src="${esc(podNow.artwork)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+ <div class="mt" id="podMiniOpen"><b>${esc(podNow.title||'')}</b>
+ <span>${esc(podNow.show_title||'')} · <span id="podMiniTime">${podFmt(podAudio.currentTime)}</span>${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}</span></div>
+ <button id="podBack30" aria-label="Back 30 seconds">−30</button>
+ <button id="podPlayPause" class="primary" aria-label="Play or pause">${playing?'⏸':'▶'}</button>
+ <button id="podExpand" aria-label="Now playing">⤢</button></div>`;
+ if(podCar){
+  html+=`<div id="podCar"><div style="text-align:center;font-weight:800">${esc(podNow.show_title||'')}</div>
+  <button id="podCarBack">−30</button>
+  <button id="podCarPlay" class="primary">${playing?'⏸ Pause':'▶ Play'}</button>
+  <button id="podCarFwd">+30</button>
+  <button id="podCarNext" style="flex:.55;font-size:1.3rem">⏭ Next</button>
+  <button id="podCarClose" style="flex:.45;font-size:1.1rem">✕ Exit car mode</button></div>`;
+ }else if(podNP){
+  const tint=podTint||'#1e293b';
+  html+=`<div id="podNP" style="background:linear-gradient(180deg,${tint},#000 62%)">
+  <div class="row"><button id="podNPClose">⌄ Close</button>
+  <button id="podCarBtn">🚗 Car mode</button></div>
+  ${podNow.artwork?`<img class="art" id="podNPArt" src="${esc(podNow.artwork)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+  <h1>${esc(podNow.title||'')}</h1><p class="show">${esc(podNow.show_title||'')}</p>
+  ${podSpanBarHTML()}
+  <div class="npcontrols">
+  <button id="podBack30NP">−30</button>
+  <button id="podPlayPauseNP" class="primary">${playing?'⏸ Pause':'▶ Play'}</button>
+  <button id="podFwd30">+30</button></div>
+  <div class="row">
+  <button id="podSpeed">${podAudio.playbackRate}× speed</button>
+  <button id="podSleep">🌙 Sleep</button>
+  <button id="podBookmark">🔖 Bookmark</button>
+  <button id="podNext">⏭ Next</button></div>
+  <p class="sub2" style="text-align:center;margin-top:14px">${podProcessing&&podProcessing.status==='ready'?'✂ Adverts mapped — amber marks will be skipped':'Adverts not mapped yet — tap ✂ Ads on the episode'}</p>
+  </div>`;
+ }
+ return html;
+}
+function podTintFromArtwork(url){
+ podTint='';
+ if(!url)return;
+ const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';
+ img.onload=()=>{try{
+  const c=document.createElement('canvas');c.width=c.height=16;
+  const x=c.getContext('2d');x.drawImage(img,0,0,16,16);
+  const d=x.getImageData(0,0,16,16).data;let r=0,g=0,b=0,n=0;
+  for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];n++}
+  r=Math.round(r/n*.55);g=Math.round(g/n*.55);b=Math.round(b/n*.55);
+  podTint=`rgb(${r},${g},${b})`;
+  const np=$('podNP');if(np)np.style.background=`linear-gradient(180deg,${podTint},#000 62%)`;
+ }catch(e){}};
+ img.src=url;
+}
+async function podLoadChapters(ep){
+ podChapters=[];
+ if(!ep||!ep.chapters_url)return;
+ try{const r=await fetch(ep.chapters_url);const d=await r.json();
+  podChapters=(d.chapters||[]).map(c=>({start:c.startTime||0,title:c.title||''}))
+   .filter(c=>c.start>0);
+  if(podNP)podRenderPlayer();
+ }catch(e){}
 }
 function podRenderPlayer(){
  let bar=document.getElementById('podPlayerWrap');
  if(!bar){bar=document.createElement('div');bar.id='podPlayerWrap';document.body.appendChild(bar)}
  bar.innerHTML=podPlayerHTML();
- document.body.style.paddingBottom=podNow?'190px':'78px';
- const pp=$('podPlayPause');if(pp)pp.onclick=()=>{podAudio.paused?podAudio.play():podAudio.pause()};
- const b=$('podBack30');if(b)b.onclick=()=>{podAudio.currentTime=Math.max(0,podAudio.currentTime-30)};
- const f=$('podFwd30');if(f)f.onclick=()=>{podAudio.currentTime+=30};
+ document.body.style.paddingBottom=podNow?'150px':'78px';
+ const toggle=()=>{podAudio.paused?podAudio.play():podAudio.pause()};
+ const back=()=>{podAudio.currentTime=Math.max(0,podAudio.currentTime-30)};
+ const fwd=()=>{podAudio.currentTime+=30};
+ [['podPlayPause',toggle],['podPlayPauseNP',toggle],['podCarPlay',toggle],
+  ['podBack30',back],['podBack30NP',back],['podCarBack',back],
+  ['podFwd30',fwd],['podCarFwd',fwd]].forEach(([id,fn])=>{
+  const el=$(id);if(el)el.onclick=fn});
+ const open=()=>{podNP=true;podRenderPlayer()};
+ const ex=$('podExpand');if(ex)ex.onclick=open;
+ const mo=$('podMiniOpen');if(mo)mo.onclick=open;
+ const close=$('podNPClose');if(close)close.onclick=()=>{podNP=false;podRenderPlayer()};
+ const car=$('podCarBtn');if(car)car.onclick=()=>{podCar=true;podRenderPlayer()};
+ const carClose=$('podCarClose');if(carClose)carClose.onclick=()=>{podCar=false;podRenderPlayer()};
  const seek=$('podSeek');if(seek)seek.onchange=()=>{podAudio.currentTime=parseFloat(seek.value)};
  const sp=$('podSpeed');if(sp)sp.onclick=async()=>{
   const speeds=[0.8,1,1.25,1.5,1.75,2,2.5,3];
   const next=speeds[(speeds.indexOf(podAudio.playbackRate)+1)%speeds.length]||1;
-  podAudio.playbackRate=next;podRenderPlayer();
-  try{await podApi('/api/podcasts/settings',{method:'PUT',body:JSON.stringify({speed:next})})}catch(e){}};
+  podAudio.playbackRate=next;podBaseRate=next;podRenderPlayer();
+  const s=podSettings();const showSpeeds=Object.assign({},s.show_speeds||{});
+  if(podNow&&podNow.show_title)showSpeeds[podNow.show_title]=next;
+  try{const d=await podApi('/api/podcasts/settings',{method:'PUT',
+   body:JSON.stringify({speed:next,show_speeds:showSpeeds})});
+   if(podState)podState.settings=d.settings}catch(e){}};
  const sl=$('podSleep');if(sl)sl.onclick=()=>{
-  if(podSleepTimer){clearTimeout(podSleepTimer);podSleepTimer=null;toast('Sleep timer off');return}
-  podSleepTimer=setTimeout(()=>{podAudio.pause();podSleepTimer=null;toast('Sleep timer: paused 🌙')},30*60*1000);
-  toast('Sleep timer: 30 minutes 🌙')};
+  if(podSleepTimer){clearTimeout(podSleepTimer);podSleepTimer=null;
+   clearInterval(podFadeTimer);podAudio.volume=1;toast('Sleep timer off');return}
+  toast('Sleep timer: 30 minutes 🌙 (fades out)');
+  podSleepTimer=setTimeout(()=>{
+   // FP187 gentle fade over the last 30 seconds
+   podFadeTimer=setInterval(()=>{
+    podAudio.volume=Math.max(0,podAudio.volume-0.05);
+    if(podAudio.volume<=0){clearInterval(podFadeTimer);
+     podAudio.pause();podAudio.volume=1;podSleepTimer=null;
+     toast('Sleep timer: paused 🌙')}
+   },1500);
+  },29.5*60*1000)};
  const bm=$('podBookmark');if(bm)bm.onclick=async()=>{
   const note=prompt('Bookmark note (optional)','')||'';
   try{await podApi('/api/podcasts/bookmarks',{method:'POST',
    body:JSON.stringify({episode:podNow,at_seconds:podAudio.currentTime,note:note})});
    toast('Bookmarked 🔖');podLoad()}catch(e){toast(e.message)}};
  const nx=$('podNext');if(nx)nx.onclick=()=>podPlayNext();
+ const cnx=$('podCarNext');if(cnx)cnx.onclick=()=>podPlayNext();
 }
+let podFadeTimer=null,podBaseRate=1;
 async function podSavePosition(played){
  if(!podNow)return;
  try{await podApi('/api/podcasts/episode-state',{method:'POST',
@@ -630,9 +811,58 @@ function podSpanEnabled(sp){
  if(sp.kind==='self_promo')return s.skip_self_promo;
  return s.skip_intro_outro;
 }
+
+// FP187 listening comfort: Web Audio chain, only built when a
+// toggle is on. Cross-origin audio without CORS would go silent
+// through Web Audio, so playback requests CORS first and falls
+// back to plain audio on error (see podPlay onerror).
+let podCtx=null,podAnalyser=null,podCompressor=null,podSilenceSince=0;
+function podComfortOn(){const s=podSettings();return !!(s.silence_trim||s.voice_boost)}
+function podSetupComfort(){
+ if(podCtx||!podComfortOn())return;
+ try{
+  podCtx=new (window.AudioContext||window.webkitAudioContext)();
+  const src=podCtx.createMediaElementSource(podAudio);
+  podAnalyser=podCtx.createAnalyser();podAnalyser.fftSize=512;
+  podCompressor=podCtx.createDynamicsCompressor();
+  podCompressor.threshold.value=-28;podCompressor.ratio.value=6;
+  const gain=podCtx.createGain();gain.gain.value=1.35;
+  src.connect(podAnalyser);
+  if(podSettings().voice_boost){podAnalyser.connect(podCompressor);
+   podCompressor.connect(gain);gain.connect(podCtx.destination)}
+  else podAnalyser.connect(podCtx.destination);
+ }catch(e){podCtx=null}
+}
+function podSilenceTick(){
+ const s=podSettings();
+ if(!s.silence_trim||!podAnalyser||podAudio.paused)return;
+ try{
+  const buf=new Uint8Array(podAnalyser.fftSize);
+  podAnalyser.getByteTimeDomainData(buf);
+  let peak=0;for(const v of buf)peak=Math.max(peak,Math.abs(v-128));
+  if(peak<4){ // near-silence: nudge rate up, conservative
+   if(!podSilenceSince)podSilenceSince=Date.now();
+   if(Date.now()-podSilenceSince>1200)
+    podAudio.playbackRate=Math.min(3,podBaseRate*2.2);
+  }else{podSilenceSince=0;podAudio.playbackRate=podBaseRate}
+ }catch(e){}
+}
+
 podAudio.addEventListener('timeupdate',()=>{
  const t=$('podTime');
- if(t)t.textContent=podFmt(podAudio.currentTime)+' / '+podFmt(podAudio.duration||0);
+ if(t)t.textContent=podFmt(podAudio.currentTime);
+ const mt=$('podMiniTime');if(mt)mt.textContent=podFmt(podAudio.currentTime);
+ podSilenceTick();
+ // FP188 karaoke: highlight the transcript line being heard
+ if(podDetail&&podNow&&podDetail.key===podNow.key){
+  const lines=document.querySelectorAll('.podline[data-start]');
+  let current=null;
+  lines.forEach(l=>{if(parseFloat(l.dataset.start)<=podAudio.currentTime)current=l});
+  lines.forEach(l=>l.classList.toggle('now',l===current));
+  if(current&&!podAudio.paused&&Date.now()-(podAudio._karaokeScroll||0)>4000){
+   podAudio._karaokeScroll=Date.now();
+   current.scrollIntoView({block:'nearest',behavior:'smooth'})}
+ }
  const seek=$('podSeek');if(seek&&document.activeElement!==seek){seek.max=podAudio.duration||0;seek.value=podAudio.currentTime}
  if(podProcessing&&podProcessing.spans){
   const now=podAudio.currentTime;
@@ -644,7 +874,7 @@ podAudio.addEventListener('timeupdate',()=>{
     toast('Skipped '+podFmt(sp.end-sp.start)+' of '+sp.kind.replace('_',' ')+' — tap player ⏮? Undo in Ads');
     const bar=document.getElementById('podPlayerWrap');
     if(bar){const u=document.createElement('button');u.textContent='Undo skip';
-     u.style.cssText='position:fixed;right:14px;bottom:calc(190px + env(safe-area-inset-bottom));z-index:21;background:#fff;color:#000;border:none;border-radius:999px;font-weight:800;padding:12px 18px';
+     u.style.cssText='position:fixed;right:14px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:21;background:#fff;color:#000;border:none;border-radius:999px;font-weight:800;padding:12px 18px';
      u.onclick=()=>{podAudio.currentTime=podUndo.at;podSkipped.delete(podUndo.id);u.remove()};
      bar.appendChild(u);setTimeout(()=>u.remove(),8000)}
     break;
@@ -689,13 +919,21 @@ async function podPlay(ep,fromSeconds){
   const hit=await cache.match(ep.audio_url);
   if(hit){src=URL.createObjectURL(await hit.blob());toast('Playing offline copy ⬇')}
  }catch(e){}
+ if(podComfortOn())podAudio.crossOrigin='anonymous';
  podAudio.src=src;
  // FP182p: pinned copies may be signed URLs that expire; fall
  // back to the plain enclosure once rather than not playing.
  podAudio.onerror=()=>{
+  if(podAudio.crossOrigin){podAudio.removeAttribute('crossorigin');
+   podAudio.src=src;podAudio.play().catch(()=>{});
+   toast('Comfort audio not supported by this show — playing plain');return}
   if(src!==ep.audio_url){src=ep.audio_url;podAudio.src=src;
    podAudio.play().catch(()=>{});toast('Pinned copy expired — playing standard copy (adverts may differ)')}};
- podAudio.playbackRate=podSettings().speed||1;
+ const _s=podSettings();
+ podBaseRate=(_s.show_speeds&&ep.show_title&&_s.show_speeds[ep.show_title])||_s.speed||1;
+ podAudio.playbackRate=podBaseRate;
+ podTintFromArtwork(ep.artwork);podLoadChapters(ep);podSetupComfort();
+ if(podCtx&&podCtx.state==='suspended')podCtx.resume().catch(()=>{});
  const resume=fromSeconds!=null?fromSeconds:(ep.position>30&&!ep.played?ep.position:0);
  podAudio.onloadedmetadata=()=>{if(resume>0)podAudio.currentTime=resume};
  podMediaSession(ep);
@@ -763,12 +1001,12 @@ function podBind(){
  document.querySelectorAll('[data-pod-open-show]').forEach(b=>b.onclick=async()=>{
   toast('Loading episodes…');
   try{const d=await podApi('/api/podcasts/feed?url='+encodeURIComponent(b.dataset.podOpenShow));
-   podShow=d.show;podEpisodes=d.episodes;render();window.scrollTo(0,0)}
+   podShow=Object.assign({},d.show,{feed_url:b.dataset.podOpenShow});podEpisodes=d.episodes;render();window.scrollTo(0,0)}
   catch(e){toast(e.message)}});
  // FP182e: Folder/Remove live behind the compact card's overflow.
  document.querySelectorAll('[data-pod-sub-more]').forEach(b=>b.onclick=()=>{
   const id=b.dataset.podSubMore;
-  b.outerHTML='<button data-pod-folder-set="'+id+'">Folder</button><button data-pod-unsub="'+id+'">Remove</button>';
+  b.outerHTML='<button data-pod-folder-set="'+id+'">Folder</button><button data-pod-auto-btn="'+id+'" data-on="'+(b.dataset.podAuto||'0')+'">'+(b.dataset.podAuto==='1'?'⏰ Auto on':'⏰ Auto off')+'</button><button data-pod-unsub="'+id+'">Remove</button>';
   bindPodSubActions();});
  const bindPodSubActions=()=>{
  document.querySelectorAll('[data-pod-unsub]').forEach(b=>b.onclick=async()=>{
@@ -776,6 +1014,21 @@ function podBind(){
   try{await podApi('/api/podcasts/subscriptions/'+b.dataset.podUnsub,{method:'DELETE'});podLoad()}
   catch(e){toast(e.message)}});
  document.querySelectorAll('[data-pod-folder]').forEach(b=>b.onclick=()=>{podFolder=b.dataset.podFolder;render()});
+ document.querySelectorAll('[data-pod-view]').forEach(b=>b.onclick=()=>{
+  podView=b.dataset.podView;lsSet('pod_view',podView);render()});
+ document.querySelectorAll('[data-pod-filter]').forEach(b=>b.onclick=()=>{
+  podFilter=b.dataset.podFilter;render()});
+ document.querySelectorAll('[data-pod-auto-btn]').forEach(b=>b.onclick=async()=>{
+  const on=b.dataset.on!=='1';
+  try{await podApi('/api/podcasts/subscriptions/'+b.dataset.podAutoBtn+'/auto-prepare',
+   {method:'PUT',body:JSON.stringify({enabled:on})});
+   toast(on?'⏰ Auto-prepare on (free key only)':'Auto-prepare off');podLoad()}
+  catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-auto-toggle]').forEach(el=>el.onchange=async()=>{
+  try{await podApi('/api/podcasts/subscriptions/'+el.dataset.podAutoToggle+'/auto-prepare',
+   {method:'PUT',body:JSON.stringify({enabled:el.checked})});
+   toast(el.checked?'⏰ Auto-prepare on (free key only)':'Auto-prepare off');podLoad()}
+  catch(e){toast(e.message);el.checked=!el.checked}});
  document.querySelectorAll('[data-pod-folder-set]').forEach(b=>b.onclick=async()=>{
   const folder=prompt('Folder name (blank for none)','');
   if(folder===null)return;
@@ -817,10 +1070,12 @@ function podBind(){
   catch(e){toast(e.message)}};
  const saveSettings=async()=>{
   const payload={skip_ads:$('podSetAds').checked,skip_self_promo:$('podSetPromo').checked,
-   skip_intro_outro:$('podSetIntro').checked,auto_process:$('podSetAuto').checked};
+   skip_intro_outro:$('podSetIntro').checked,auto_process:$('podSetAuto').checked,
+   silence_trim:$('podSetSilence')?$('podSetSilence').checked:false,
+   voice_boost:$('podSetVoice')?$('podSetVoice').checked:false};
   try{const d=await podApi('/api/podcasts/settings',{method:'PUT',body:JSON.stringify(payload)});
    if(podState)podState.settings=d.settings;toast('Saved ✓')}catch(e){toast(e.message)}};
- ['podSetAds','podSetPromo','podSetIntro','podSetAuto'].forEach(id=>{
+ ['podSetAds','podSetPromo','podSetIntro','podSetAuto','podSetSilence','podSetVoice'].forEach(id=>{
   const el=$(id);if(el)el.onchange=saveSettings});
 
  const fkSave=$('podFreeKeySave');if(fkSave)fkSave.onclick=async()=>{
@@ -862,8 +1117,19 @@ function podBind(){
  const closeBtn=$('podDetailClose');if(closeBtn)closeBtn.onclick=()=>{podDetail=null;render()};
  const dlBtn=$('podDownloadBtn');if(dlBtn)dlBtn.onclick=async()=>{
   if(!podDetail)return;toast('Downloading for offline…');
-  try{const cache=await caches.open('kaivor-podcasts');
-   await cache.add(podDetail.audio_url);toast('Saved offline ⬇ (phone storage)')}
+  try{
+   // FP184: download the pinned transcribed copy when there is
+   // one, stored under the episode key playback looks up, so
+   // offline adverts match the mapped spans.
+   let url=podDetail.audio_url,pinned=false;
+   try{const proc=await podApi('/api/podcasts/processing?key='+encodeURIComponent(podDetail.key));
+    if(proc&&proc.episode&&proc.episode.playback_url){url=proc.episode.playback_url;pinned=true}}catch(e){}
+   const resp=await fetch(url);
+   if(!resp.ok)throw new Error('download failed');
+   const cache=await caches.open('kaivor-podcasts');
+   await cache.put(podDetail.audio_url,resp);
+   podDownloaded.add(podDetail.key);lsSet('pod_downloaded',[...podDownloaded]);
+   toast(pinned?'Saved offline ⬇ (exact ad-mapped copy)':'Saved offline ⬇ (phone storage)')}
   catch(e){toast('Offline download failed — the show may block it.')}};
  document.querySelectorAll('[data-pod-seek]').forEach(b=>b.onclick=()=>{
   if(podNow&&podDetail&&podNow.key===podDetail.key){

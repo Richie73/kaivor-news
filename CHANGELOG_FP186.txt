@@ -1,0 +1,3 @@
+FP186 Auto-ready pack: per-show auto-prepare opt-in (default off),
+cron endpoint /api/cron/podcasts-auto-prepare (cron token only),
+max 3 episodes/run, FREE key only — paid fallback stays manual.

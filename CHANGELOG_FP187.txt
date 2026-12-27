@@ -1,0 +1,3 @@
+FP187 Listening comfort: silence trim + voice boost toggles
+(default off, CORS-guarded Web Audio with plain fallback),
+per-show speed memory, sleep-timer fade-out, car mode.

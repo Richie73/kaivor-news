@@ -1,0 +1,4 @@
+FP184 Player pack: persistent mini-player across Encore, Now
+Playing screen (big artwork, artwork-tinted background, seek bar
+with amber advert spans + chapter ticks), skip Undo above player.
+Offline downloads now fetch the pinned ad-mapped copy when present.

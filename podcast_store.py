@@ -24,6 +24,11 @@ DEFAULT_SETTINGS = {
     "skip_intro_outro": False,
     "speed": 1.0,
     "auto_process": True,
+    # FP187 listening comfort (both default off, Richie's toggle)
+    "silence_trim": False,
+    "voice_boost": False,
+    # FP187 per-show speed memory {show_title: speed}
+    "show_speeds": {},
 }
 PROCESS_STATUSES = (
     "queued", "transcribing", "detecting", "ready", "failed",
@@ -53,7 +58,7 @@ def clean_settings(data):
     data = data or {}
     out = dict(DEFAULT_SETTINGS)
     for key in ("skip_ads", "skip_self_promo", "skip_intro_outro",
-                "auto_process"):
+                "auto_process", "silence_trim", "voice_boost"):
         if key in data:
             out[key] = bool(data[key])
     try:
@@ -61,6 +66,16 @@ def clean_settings(data):
     except (TypeError, ValueError):
         speed = out["speed"]
     out["speed"] = max(0.5, min(3.0, round(speed, 2)))
+    speeds = {}
+    raw = data.get("show_speeds")
+    if isinstance(raw, dict):
+        for name, val in list(raw.items())[:100]:
+            try:
+                speeds[str(name)[:200]] = max(
+                    0.5, min(3.0, round(float(val), 2)))
+            except (TypeError, ValueError):
+                continue
+    out["show_speeds"] = speeds
     return out
 
 
@@ -236,6 +251,11 @@ class PodcastStore:
                 conn.execute(
                     "ALTER TABLE public.podcast_subscriptions "
                     f"ADD COLUMN IF NOT EXISTS {col} {ddl_type}")
+            # FP186: per-show auto-prepare opt-in, default OFF.
+            conn.execute(
+                "ALTER TABLE public.podcast_subscriptions "
+                "ADD COLUMN IF NOT EXISTS auto_prepare "
+                "BOOLEAN NOT NULL DEFAULT FALSE")
             # FP183: paid fallback key columns beside the free key.
             for col in ("gemini_paid_key_enc", "gemini_paid_key_last4"):
                 conn.execute(
@@ -259,7 +279,8 @@ class PodcastStore:
                 rows = conn.execute(
                     "SELECT id,feed_url,title,author,artwork,folder,"
                     "latest_episode_at,latest_episode_title,"
-                    "feed_status,feed_checked_at,feed_error "
+                    "feed_status,feed_checked_at,feed_error,"
+                    "auto_prepare "
                     "FROM public.podcast_subscriptions "
                     "ORDER BY lower(title)").fetchall()
             return [{"id": r[0], "feed_url": r[1], "title": r[2],
@@ -267,7 +288,8 @@ class PodcastStore:
                      "latest_episode_at": r[6],
                      "latest_episode_title": r[7],
                      "feed_status": r[8], "feed_checked_at": r[9],
-                     "feed_error": r[10]} for r in rows]
+                     "feed_error": r[10],
+                     "auto_prepare": bool(r[11])} for r in rows]
         return with_deadlock_retry(read)
 
     def add_subscription(self, data):
@@ -344,6 +366,16 @@ class PodcastStore:
             cur = conn.execute(
                 "UPDATE public.podcast_subscriptions SET folder=%s "
                 "WHERE id=%s", (str(folder or "")[:80], sub_id))
+            return cur.rowcount > 0
+
+    def set_auto_prepare(self, sub_id, enabled):
+        """FP186: opt a show in/out of overnight auto-prepare."""
+        self.ensure_tables()
+        with self._connection() as conn:
+            cur = conn.execute(
+                "UPDATE public.podcast_subscriptions "
+                "SET auto_prepare=%s WHERE id=%s",
+                (bool(enabled), sub_id))
             return cur.rowcount > 0
 
     # episode state / queue / bookmarks ----------------------------
@@ -550,6 +582,16 @@ class PodcastStore:
             "confirmed" if verdict == "confirm" else "denied")
         return self.processing_set(key, spans=spans)
 
+    def processing_ready_keys(self):
+        """FP185: keys with adverts mapped, for library filters."""
+        self.ensure_tables()
+        def read():
+            with self._connection() as conn:
+                return conn.execute(
+                    "SELECT episode_key FROM public.podcast_processing "
+                    "WHERE status='ready'").fetchall()
+        return [r[0] for r in with_deadlock_retry(read)]
+
     def search_transcripts(self, query, limit=30):
         self.ensure_tables()
         q = str(query or "").strip().lower()
@@ -730,12 +772,37 @@ class PodcastStore:
         return merged
 
     def state(self):
+        history = self.episode_states()
+        queue = self.queue_list()
+        # FP185: honest unplayed counts from what Kaivor knows
+        # (queued + started-but-unfinished), per show title.
+        unplayed = {}
+        seen = set()
+        for ep in queue:
+            show = (ep or {}).get("show_title") or ""
+            key = (ep or {}).get("key") or ""
+            if show and key not in seen:
+                seen.add(key)
+                unplayed[show] = unplayed.get(show, 0) + 1
+        for h in history:
+            ep = h.get("episode") or {}
+            show = ep.get("show_title") or ""
+            if show and not h.get("played") \
+                    and h.get("key") not in seen:
+                seen.add(h.get("key"))
+                unplayed[show] = unplayed.get(show, 0) + 1
+        try:
+            ready = self.processing_ready_keys()
+        except Exception:
+            ready = []
         return {
             "subscriptions": self.list_subscriptions(),
-            "queue": self.queue_list(),
-            "history": self.episode_states(),
+            "queue": queue,
+            "history": history,
             "bookmarks": self.bookmark_list(),
             "settings": self.settings(),
+            "ad_ready_keys": ready,
+            "unplayed_by_show": unplayed,
         }
 
 

@@ -1,0 +1,3 @@
+FP185 Library pack: artwork grid (list toggle kept), NEW badges,
+unplayed counts, continue-listening shelf with progress, filters
+(unplayed/ad-ready/downloaded), folder cover collages.

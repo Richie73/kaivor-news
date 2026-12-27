@@ -210,6 +210,7 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_podcasts_paid_key_save",
     "api_podcasts_paid_key_clear",
     "api_podcasts_paid_key_test",
+    "api_podcasts_auto_prepare",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -6334,7 +6335,7 @@ def _podcast_unavailable():
                     "error": "Podcasts are unavailable right now."}), 503
 
 
-def _run_podcast_pipeline(episode):
+def _run_podcast_pipeline(episode, free_only=False):
     """Transcribe + detect ads for one episode copy. Background
     thread, one at a time; status lives in the store so the
     client can poll it honestly. Never invents skip ranges."""
@@ -6363,7 +6364,10 @@ def _run_podcast_pipeline(episode):
             paid_used = False
             if not segments:
                 free_key = _podcast_free_key(store)
-                paid_key = _podcast_paid_key(store)
+                # FP186 auto-prepare is FREE-key only, always:
+                # paid fallback stays a manual tap/play decision
+                # so credits are never spent overnight unseen.
+                paid_key = "" if free_only else _podcast_paid_key(store)
                 if not free_key and not paid_key:
                     store.processing_set(
                         key, episode=episode, status="needs_free_key",
@@ -6508,7 +6512,7 @@ def _run_podcast_pipeline(episode):
                     str(episode.get("title") or "")[:80])
                 # FP183: detection stays on the free key; only if
                 # that fails may the paid key detect.
-                paid_key = _podcast_paid_key(store)
+                paid_key = "" if free_only else _podcast_paid_key(store)
                 detected = False
                 if paid_key:
                     try:
@@ -6648,10 +6652,15 @@ def api_podcasts_feed():
         states = store.episode_states([e["key"] for e in episodes])
     except Exception:
         states = {}
+    try:
+        ready_keys = set(store.processing_ready_keys())
+    except Exception:
+        ready_keys = set()
     for ep in episodes:
         st = states.get(ep["key"]) or {}
         ep["position"] = st.get("position") or 0
         ep["played"] = bool(st.get("played"))
+        ep["ad_ready"] = ep["key"] in ready_keys
     return jsonify({"success": True, "show": show,
                     "episodes": episodes})
 
@@ -6757,6 +6766,85 @@ def api_podcasts_folder(sub_id):
         return jsonify({"success": False,
                         "error": "No subscription with that id."}), 404
     return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/subscriptions/<int:sub_id>/auto-prepare",
+           methods=["PUT"])
+def api_podcasts_auto_prepare(sub_id):
+    """FP186: per-show opt-in for overnight auto-prepare."""
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        saved = store.set_auto_prepare(
+            sub_id, bool((request.json or {}).get("enabled")))
+    except Exception:
+        return _podcast_unavailable()
+    if not saved:
+        return jsonify({"success": False,
+                        "error": "No subscription with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/cron/podcasts-auto-prepare", methods=["POST"])
+def api_cron_podcasts_auto_prepare():
+    """FP186: prepare newest episode of opted-in shows, free key
+    only, max 3 per run, no duplicates. Cron-token only."""
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "unauthorized"}), 401
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    if not _podcast_free_key(store):
+        return jsonify({"success": True, "started": [],
+                        "note": "No free key saved; nothing prepared."})
+    try:
+        subs = [s for s in store.list_subscriptions()
+                if s.get("auto_prepare")]
+    except Exception:
+        return _podcast_unavailable()
+    started, skipped = [], []
+    for sub in subs:
+        if len(started) >= 3:
+            break
+        try:
+            _show, episodes = podcast_lib.fetch_feed(
+                sub["feed_url"], limit=3)
+        except Exception:
+            skipped.append({"show": sub["title"],
+                            "reason": "feed unreadable"})
+            continue
+        for ep in episodes:
+            key = ep.get("key") or ""
+            if not key or not ep.get("audio_url"):
+                continue
+            try:
+                current = store.processing_get(key)
+            except Exception:
+                current = None
+            if current and current.get("status") in (
+                    "ready", "queued", "transcribing", "detecting"):
+                continue
+            with _podcast_processing_guard:
+                if key in _podcast_processing_keys:
+                    continue
+                _podcast_processing_keys.add(key)
+            try:
+                store.processing_set(key, episode=ep,
+                                     status="queued", error="")
+            except Exception:
+                with _podcast_processing_guard:
+                    _podcast_processing_keys.discard(key)
+                continue
+            threading.Thread(
+                target=_run_podcast_pipeline, args=(ep, True),
+                daemon=True,
+                name="kaivor-podcast-auto-prepare").start()
+            started.append({"show": sub["title"],
+                            "episode": ep.get("title") or ""})
+            break
+    return jsonify({"success": True, "started": started,
+                    "skipped": skipped, "opted_in": len(subs)})
 
 
 @app.route("/api/podcasts/opml", methods=["POST"])
