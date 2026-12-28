@@ -79,4 +79,4 @@ def test_wiring():
     assert "resolve_audio_copy" in MAIN
     assert "copy_bytes" in MAIN
     assert "playback_url" in TEMPLATE
-    assert "fp205-v1" in SW
+    assert "fp206-v1" in SW

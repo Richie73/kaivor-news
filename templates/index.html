@@ -1758,7 +1758,7 @@
             -webkit-mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent);
             mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent); }
         #fp161-markets-track { display:flex; width:max-content; white-space:nowrap;
-            animation:fp162-ticker-scroll 42s linear infinite; will-change:transform; }
+            animation:fp162-ticker-scroll 110s linear infinite; will-change:transform; }
         .fp161-markets-group { display:flex; gap:14px; padding-right:14px; }
         @keyframes fp162-ticker-scroll {
             from { transform:translateX(0); }
@@ -1782,6 +1782,9 @@
         .fp161-mkt b { color:var(--text-bright); font-weight:700; }
         .fp161-up { color:var(--brand); font-weight:700; }
         .fp161-down { color:var(--red); font-weight:700; }
+        /* FP206: owned shares join the same ticker rotation */
+        .fp206-shares { display:contents; }
+        .fp206-shares-label { color:var(--brand); font-weight:700; }
         #fp161-markets-updated { flex:none; color:var(--faint);
             font-size:11px; white-space:nowrap; }
         #fp161-markets-updated.fp161-stale { color:var(--amber, #e8b04b);
@@ -1914,6 +1917,7 @@
             <span class="fp161-mkt">£→$ <b data-fp161-key="GBP_USD">{{ market.GBP_USD or '…' }}</b></span>
             <span class="fp161-mkt">£→€ <b data-fp161-key="GBP_EUR">{{ market.GBP_EUR or '…' }}</b></span>
             <span class="fp161-mkt">€→$ <b data-fp161-key="EUR_USD">{{ market.EUR_USD or '…' }}</b></span>
+            <span class="fp206-shares"></span>
           </div>
           <div class="fp161-markets-group" aria-hidden="true">
             <span class="fp161-mkt">Gold <b data-fp161-key="Gold">{{ market.Gold or market.gold or '…' }}</b></span>
@@ -1923,6 +1927,7 @@
             <span class="fp161-mkt">£→$ <b data-fp161-key="GBP_USD">{{ market.GBP_USD or '…' }}</b></span>
             <span class="fp161-mkt">£→€ <b data-fp161-key="GBP_EUR">{{ market.GBP_EUR or '…' }}</b></span>
             <span class="fp161-mkt">€→$ <b data-fp161-key="EUR_USD">{{ market.EUR_USD or '…' }}</b></span>
+            <span class="fp206-shares"></span>
           </div>
         </div>
         </div>
@@ -4130,6 +4135,35 @@ function renderFp161MarketsStrip(ticker, ageSeconds, lastUpdated) {
 }
 // FP161: Hub Markets card figures from the same payload, so the
 // Hub never shows a stale snapshot while Kaivor stays open.
+// FP206: Richie's owned share prices in the same ticker
+// rotation — ticker, price with its real currency, day
+// change. Prices only; no holding amounts on the homepage.
+function renderFp206Shares(shares) {
+    const symbols = {USD:'$', EUR:'€', GBP:'£', CAD:'C$'};
+    const rows = (shares || []).filter(r => r && r.ticker
+        && Number.isFinite(r.price));
+    document.querySelectorAll('.fp206-shares').forEach(el => {
+        if (!rows.length) { el.innerHTML = ''; return; }
+        el.innerHTML = '<span class="fp206-shares-label">Your shares</span>'
+            + rows.map(r => {
+                const sym = symbols[r.currency] || (r.currency ? r.currency + ' ' : '');
+                const price = sym + Number(r.price).toLocaleString('en-GB',
+                    {minimumFractionDigits:2, maximumFractionDigits:2});
+                let change = '';
+                if (Number.isFinite(r.day_change_pct)) {
+                    const up = r.day_change_pct >= 0;
+                    change = ' <span class="' + (up ? 'fp161-up' : 'fp161-down')
+                        + '">' + (up ? '▲' : '▼') + ' '
+                        + Math.abs(r.day_change_pct).toFixed(2) + '%</span>';
+                }
+                const kind = r.kind === 'live' ? ' · live' : '';
+                return '<span class="fp161-mkt" title="'
+                    + escapeHtml(r.label || '') + '">'
+                    + escapeHtml(r.ticker) + ' <b>' + escapeHtml(price)
+                    + '</b>' + change + kind + '</span>';
+            }).join('');
+    });
+}
 function renderHubMarkets(ticker, ageSeconds, lastUpdated) {
     const marketsEl = document.getElementById('hub-markets');
     if (!marketsEl) return;
@@ -4150,6 +4184,7 @@ async function updateFinanceTicker() {
         Object.entries(result.ticker || {}).forEach(([key, value]) => updateMarketValue(key, value));
         // FP161: home strip + Hub figures ride the same poll.
         renderFp161MarketsStrip(result.ticker || {}, result.age_seconds, result.last_updated);
+        renderFp206Shares(result.shares || []);
         renderHubMarkets(result.ticker || {}, result.age_seconds, result.last_updated);
         if (window.fp160LoadBriefLive && document.getElementById('fp160-brief-live')) {
             window.fp160LoadBriefLive();

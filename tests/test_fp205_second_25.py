@@ -121,7 +121,7 @@ def test_dashboard_copy_and_no_other_isa():
     for banned in ("standard ISA", "cash ISA", "£290", "Santander"):
         assert banned not in HTML
         assert banned not in STORE.split("FP205")[1].split("FP181")[0]
-    assert "FP205" in HTML and "fp205-v1" in SW
+    assert "FP206" in HTML and "fp206-v1" in SW
 
 
 def test_wiring_after_fp204():

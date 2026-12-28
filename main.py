@@ -86,6 +86,7 @@ from investing_store import (decision_view, fetch_company_news,
                              human_news_date, match_company_news,
                              news_is_junk,
                              fetch_history, fetch_live_prices,
+                             homepage_share_prices,
                              fetch_market_prices, fetch_prices,
                              investing_store_or_none, lookup_ticker,
                              market_view, merge_prices,
@@ -1897,9 +1898,19 @@ def api_ticker():
         last_updated = float(_finance_cache.get("last_updated") or 0)
     with _finance_refresh_lock:
         state = dict(_finance_refresh_state)
+    # FP206: Richie's owned share prices ride the same
+    # ticker payload (prices only, no holding amounts).
+    # Any failure leaves the existing ticker untouched.
+    try:
+        store = investing_store_or_none()
+        shares = homepage_share_prices(
+            store.finnhub_key() if store else "")
+    except Exception:
+        shares = []
     return jsonify({
         "success": True,
         "ticker": data,
+        "shares": shares,
         "last_updated": last_updated,
         "age_seconds": round(max(0, time.time() - last_updated), 1) if last_updated else None,
         "refresh": state,

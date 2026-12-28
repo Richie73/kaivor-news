@@ -2217,6 +2217,83 @@ def merge_prices(live, delayed):
     return merged
 
 
+# FP206: Richie's owned shares on the homepage ticker.
+# Prices/tickers only — never holding values or pot totals
+# (the homepage is not PIN-gated). ASML is his Amsterdam
+# line, so the delayed Yahoo symbol is ASML.AS (EUR) and it
+# is deliberately kept off the Finnhub US feed, whose ASML
+# quote is the Nasdaq USD line. The other eleven are US
+# listings: Finnhub live when his key is saved, Yahoo
+# delayed otherwise, merged with the FP199 sanity guard.
+OWNED_SHARE_TICKERS = (
+    "ASML", "AVGO", "MU", "SPCX", "NVDA", "AEM",
+    "GOOGL", "AAPL", "META", "AMZN", "MSFT", "WPM",
+)
+_homepage_share_cache = {"at": 0.0, "data": None, "key_last4": ""}
+
+
+def homepage_share_prices(api_key="", live_fetcher=None,
+                          delayed_fetcher=None, now=None):
+    """[{ticker, price, currency, day_change_pct, kind,
+    label}] for the 12 owned shares, cached 60 seconds.
+    Missing feed = missing row, never an invented price."""
+    import time as _time
+    now = _time.time() if now is None else now
+    last4 = (api_key or "")[-4:]
+    if (_homepage_share_cache["data"] is not None
+            and _homepage_share_cache["key_last4"] == last4
+            and now - _homepage_share_cache["at"]
+            < LIVE_CACHE_SECONDS):
+        return _homepage_share_cache["data"]
+    delayed = {}
+    try:
+        raw = fetch_market_prices(
+            ["ASML.AS"] + [t for t in OWNED_SHARE_TICKERS
+                           if t != "ASML"],
+            fetcher=delayed_fetcher, now=now)
+        for ticker, facts in (raw or {}).items():
+            delayed["ASML" if ticker == "ASML.AS"
+                    else ticker] = facts
+    except Exception:
+        delayed = {}
+    live = {}
+    if api_key:
+        fetch = live_fetcher or _finnhub_fetcher(api_key)
+        for ticker in OWNED_SHARE_TICKERS:
+            if ticker == "ASML":
+                continue  # Amsterdam EUR line, see above
+            try:
+                facts = parse_finnhub_quote(
+                    fetch(LIVE_SYMBOLS[ticker]), now)
+            except FinnhubError as exc:
+                if exc.status in (401, 403, 429):
+                    break
+                facts = None
+            except Exception:
+                facts = None
+            if facts:
+                live[ticker] = facts
+    merged = merge_prices(live, delayed)
+    rows = []
+    for ticker in OWNED_SHARE_TICKERS:
+        facts = merged.get(ticker) or {}
+        if not facts.get("price"):
+            continue
+        rows.append({
+            "ticker": ticker,
+            "price": facts["price"],
+            "currency": facts.get("currency") or "",
+            "day_change_pct": facts.get("day_change_pct"),
+            "kind": facts.get("kind") or "delayed",
+            "label": facts.get("label") or "",
+        })
+    if rows:
+        _homepage_share_cache["at"] = now
+        _homepage_share_cache["data"] = rows
+        _homepage_share_cache["key_last4"] = last4
+    return rows
+
+
 def test_finnhub_key(api_key, fetcher=None, now=None):
     """One quote call to validate the key. Plain words out."""
     import time as _time

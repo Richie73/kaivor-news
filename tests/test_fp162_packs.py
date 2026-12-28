@@ -250,7 +250,7 @@ def test_continuous_ticker_markup_and_motion_rules():
     html = _read("templates", "index.html")
     assert html.count('class="fp161-markets-group"') == 2
     assert "@keyframes fp162-ticker-scroll" in html
-    assert "animation:fp162-ticker-scroll 42s linear infinite" in html
+    assert "animation:fp162-ticker-scroll 110s linear infinite" in html
     assert "animation-play-state:paused" in html
     assert 'html[data-reduce-motion="1"] #fp161-markets-track' in html
     # Updated label outside the scrolling viewport.
