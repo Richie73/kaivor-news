@@ -344,12 +344,13 @@ GLOSSARY = [
 # once into an editable deposit tracker Richie can correct.
 # Richie corrected 28 Dec: the £290 went into his standard
 # (cash) ISA, NOT the stocks & shares ISA, so it is not
-# investing money. The £25 account is unconfirmed in the emails.
+# investing money. Richie confirmed 28 Dec the £25 on 24 Dec
+# WAS into the stocks & shares ISA.
 SEED_DEPOSITS = [
     ("2026-12-23", 290.0, "standard_isa",
      "Standard ISA — not the investing pot (Richie, 28 Dec)"),
-    ("2026-12-24", 25.0, "unconfirmed",
-     "Account to confirm — Trading 212 deposit email"),
+    ("2026-12-24", 25.0, "stocks_isa",
+     "Stocks & shares ISA (Richie confirmed 28 Dec)"),
 ]
 DEPOSIT_ACCOUNTS = {
     "stocks_isa": "Stocks & shares ISA",
@@ -1265,9 +1266,7 @@ class InvestingStore:
                 f"& shares ISA, £{invested:,.2f} invested so "
                 "far. The £290 paid in on 23 Dec went into "
                 "your standard ISA, so it is not counted as "
-                "investing money. £25 deposited 24 Dec "
-                "(account to confirm). Correct any of it "
-                "below."),
+                "investing money."),
             "bought_note": (
                 "Nothing bought yet. The pie does not exist in "
                 "Trading 212 yet." if not holdings else ""),

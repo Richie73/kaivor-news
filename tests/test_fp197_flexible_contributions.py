@@ -8,12 +8,12 @@ MAIN = (ROOT / "main.py").read_text()
 SW = (ROOT / "static/service-worker.js").read_text()
 
 def test_seed_deposits_are_email_deposits_not_invested():
-    # Richie 28 Dec: £290 was standard ISA, not investing money;
-    # £25 account unconfirmed in the emails.
+    # Richie 28 Dec: £290 standard ISA, not investing money;
+    # £25 on 24 Dec WAS stocks & shares ISA.
     assert inv.SEED_DEPOSITS[0][1:3] == (290.0, "standard_isa")
-    assert inv.SEED_DEPOSITS[1][1:3] == (25.0, "unconfirmed")
+    assert inv.SEED_DEPOSITS[1][1:3] == (25.0, "stocks_isa")
     assert sum(a for _, a, acct, _ in inv.SEED_DEPOSITS
-               if acct == "stocks_isa") == 0
+               if acct == "stocks_isa") == 25
 
 def test_no_invested_315_or_weekly_obligation_wording():
     assert "£315 invested" not in HTML

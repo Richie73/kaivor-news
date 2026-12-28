@@ -29,3 +29,6 @@ figure from? Also i may not invest £25 EVERY week"). SW fp197-v1.
   "account to confirm" (emails do not say). Deposits carry an
   account field: Stocks ISA / Standard ISA / Account to
   confirm / Other. Dashboard pot = stocks-ISA deposits only.
+- Richie confirmed 06:45: £25 on 24 Dec WAS stocks & shares
+  ISA. Investing pot deposited = £25, invested £0 stated,
+  £290 standard ISA separate and not counted.
