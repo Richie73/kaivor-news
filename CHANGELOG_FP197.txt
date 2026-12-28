@@ -23,3 +23,9 @@ figure from? Also i may not invest £25 EVERY week"). SW fp197-v1.
 - Tick fix (Richie screenshot 06:43): Next-step checklist showed
   literal \u2713 text; now a real ✓. Whole Investing UI audited,
   no literal backslash-u escapes remain; regression test added.
+- Account split (Richie correction 06:44): £290 on 23 Dec went
+  into his standard (cash) ISA, not stocks & shares, so it is
+  not counted in the investing pot. £25 on 24 Dec labelled
+  "account to confirm" (emails do not say). Deposits carry an
+  account field: Stocks ISA / Standard ISA / Account to
+  confirm / Other. Dashboard pot = stocks-ISA deposits only.

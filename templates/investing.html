@@ -133,6 +133,8 @@ a{color:var(--accent)}
 <input type="hidden" id="dId">
 <label for="dDate">Date</label><input id="dDate" type="date">
 <label for="dAmount">Amount (£)</label><input id="dAmount" type="number" min="0" step="0.01" inputmode="decimal">
+<label for="dAccount">Which account?</label>
+<select id="dAccount"><option value="stocks_isa">Stocks &amp; shares ISA (investing pot)</option><option value="standard_isa">Standard ISA (not investing)</option><option value="unconfirmed">Account to confirm</option><option value="other">Other</option></select>
 <label for="dSource">Where this figure came from</label><input id="dSource" maxlength="200" placeholder="e.g. Trading 212 email">
 <div class="row"><button class="btn" id="dCancel">Cancel</button><button class="btn primary" id="dSave">Save</button></div>
 </dialog>
@@ -433,8 +435,8 @@ function annualText(c){
 function moneyCardHtml(c){
  const deps=STATE.deposits||[];
  let h='<article class="card"><h2>Your money in</h2>'
-  +'<p class="meta">Deposited is cash paid into Trading 212. Invested is shares actually bought. They are not the same thing.</p>'
-  +deps.map(x=>'<div class="slice"><div><strong>'+money(x.amount)+'</strong><div class="meta">'+esc(x.date)+(x.source?' · '+esc(x.source):'')+'</div></div>'
+  +'<p class="meta">Only stocks &amp; shares ISA deposits count as your investing pot. Standard ISA money is listed but not counted. Invested means shares actually bought.</p>'
+  +deps.map(x=>'<div class="slice"><div><strong>'+money(x.amount)+'</strong><div class="meta">'+esc(x.date)+' · '+esc(x.account_label||'Account to confirm')+(x.source?' · '+esc(x.source):'')+'</div></div>'
     +'<span><button class="btn small" data-dep-edit="'+x.id+'">Edit</button> '
     +'<button class="btn small danger" data-dep-delete="'+x.id+'">Delete</button></span></div>').join('')
   +(deps.length?'':'<p class="meta">No deposits recorded.</p>')
@@ -468,6 +470,7 @@ function openDepositDlg(x){
  $('depositDlgTitle').textContent=x?'Edit deposit':'Add a deposit';
  $('dId').value=x?x.id:'';$('dDate').value=x?x.date:'';
  $('dAmount').value=x?x.amount:'';$('dSource').value=x?x.source:'';
+ $('dAccount').value=x?(x.account||'unconfirmed'):'stocks_isa';
  $('depositDlg').showModal();
 }
 function renderDashboard(){
@@ -479,7 +482,7 @@ function renderDashboard(){
  const weekly=planC.amount;
  if(d.plan_sentence)$('planSentence').textContent=d.plan_sentence;
  let h='<article class="card"><div class="grid">'
-  +'<div class="stat"><b>'+money(d.deposited||0)+'</b><span>deposited into Trading 212</span></div>'
+  +'<div class="stat"><b>'+money(d.deposited||0)+'</b><span>deposited into stocks ISA</span></div>'
   +'<div class="stat"><b>'+money(d.invested||0)+'</b><span>invested so far</span></div>'
   +'<div class="stat"><b>'+money(planC.amount)+'</b><span>'+esc(planC.frequency_label)+', when you choose</span></div>'
   +'<div class="stat"><b>'+pieChecked+' of 8</b><span>pie companies checked</span></div></div>'
@@ -731,7 +734,7 @@ function renderPortfolio(){
  let h='<button class="addbtn" id="addHolding">＋ Add something you own</button>';
  if(!holdings.length){
   const dep=(STATE.dashboard||{}).deposited||0;
-  h+='<div class="card empty"><strong>You own nothing yet, and that is fine.</strong><br>'+money(dep)+' deposited into Trading 212, £0 invested so far. When you buy something, type it in here. Nothing is fetched for you.</div>';
+  h+='<div class="card empty"><strong>You own nothing yet, and that is fine.</strong><br>'+money(dep)+' deposited into your stocks ISA, £0 invested so far. The £290 standard-ISA deposit is not investing money. When you buy something, type it in here. Nothing is fetched for you.</div>';
  }else{
   const gl=sum.gain_loss||0;
   h+='<article class="card"><div class="grid">'
@@ -784,7 +787,7 @@ $('hSave').onclick=async()=>{
 };
 $('dCancel').onclick=()=>$('depositDlg').close();
 $('dSave').onclick=async()=>{
- const body={date:$('dDate').value,amount:$('dAmount').value,source:$('dSource').value};
+ const body={date:$('dDate').value,amount:$('dAmount').value,account:$('dAccount').value,source:$('dSource').value};
  if(!body.date||!(Number(body.amount)>0)){toast('Give a date and an amount over £0.');return}
  try{
   if($('dId').value)await api('/api/investing/deposits/'+$('dId').value,'PUT',body);

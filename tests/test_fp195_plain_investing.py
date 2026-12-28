@@ -40,7 +40,7 @@ def test_every_seed_company_has_plain_line():
 
 def test_dashboard_facts_honest():
     # FP197: deposits seeded from Trading 212 emails, not invested.
-    assert sum(a for _, a, _ in inv.SEED_DEPOSITS) == 315
+    assert sum(a for _, a, _, _ in inv.SEED_DEPOSITS) == 315
 
 
 def test_suggestions_dated_sourced_no_promises():

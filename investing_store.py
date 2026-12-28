@@ -342,10 +342,21 @@ GLOSSARY = [
 # 212 deposit emails (£290 on 23 Dec + £25 on 24 Dec 2026);
 # purchases were unstated and nothing bought was stated. Seeded
 # once into an editable deposit tracker Richie can correct.
+# Richie corrected 28 Dec: the £290 went into his standard
+# (cash) ISA, NOT the stocks & shares ISA, so it is not
+# investing money. The £25 account is unconfirmed in the emails.
 SEED_DEPOSITS = [
-    ("2026-12-23", 290.0, "From Trading 212 deposit email"),
-    ("2026-12-24", 25.0, "From Trading 212 deposit email"),
+    ("2026-12-23", 290.0, "standard_isa",
+     "Standard ISA — not the investing pot (Richie, 28 Dec)"),
+    ("2026-12-24", 25.0, "unconfirmed",
+     "Account to confirm — Trading 212 deposit email"),
 ]
+DEPOSIT_ACCOUNTS = {
+    "stocks_isa": "Stocks & shares ISA",
+    "standard_isa": "Standard ISA",
+    "unconfirmed": "Account to confirm",
+    "other": "Other",
+}
 FP197_SEED_KEY = "fp197-deposits-seed-2026-12-28"
 CONTRIBUTION_FREQUENCIES = {
     "weekly": ("every week", 52, 52),
@@ -757,9 +768,14 @@ class InvestingStore:
                 id BIGSERIAL PRIMARY KEY,
                 deposited_on DATE NOT NULL,
                 amount NUMERIC NOT NULL DEFAULT 0,
-                source TEXT NOT NULL DEFAULT '',
+                account TEXT NOT NULL DEFAULT 'unconfirmed',
+                source TEXT NOT NULL DEFAULT '', 
                 created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+            conn.execute(
+                "ALTER TABLE public.investing_deposits "
+                "ADD COLUMN IF NOT EXISTS account TEXT "
+                "NOT NULL DEFAULT 'unconfirmed'")
             conn.execute(
                 "ALTER TABLE public.investing_deposits "
                 "ENABLE ROW LEVEL SECURITY")
@@ -767,11 +783,12 @@ class InvestingStore:
                 "SELECT sync_key FROM public.investing_sync_flags "
                 "WHERE sync_key=%s", (FP197_SEED_KEY,)).fetchone()
             if not seeded:
-                for day, amount, source in SEED_DEPOSITS:
+                for day, amount, account, source in SEED_DEPOSITS:
                     conn.execute(
                         "INSERT INTO public.investing_deposits "
-                        "(deposited_on,amount,source) VALUES (%s,%s,%s)",
-                        (day, amount, source))
+                        "(deposited_on,amount,account,source) "
+                        "VALUES (%s,%s,%s,%s)",
+                        (day, amount, account, source))
                 conn.execute(
                     "INSERT INTO public.investing_sync_flags "
                     "(sync_key) VALUES (%s) "
@@ -1094,13 +1111,17 @@ class InvestingStore:
                 "date": day.isoformat() if hasattr(day, "isoformat")
                 else str(day),
                 "amount": float(row[2] or 0),
-                "source": row[3] or ""}
+                "account": row[3] if row[3] in DEPOSIT_ACCOUNTS
+                else "unconfirmed",
+                "account_label": DEPOSIT_ACCOUNTS.get(
+                    row[3], "Account to confirm"),
+                "source": row[4] or ""}
 
     def list_deposits(self):
         self.ensure_tables()
         with self._connection() as conn:
             rows = conn.execute(
-                "SELECT id,deposited_on,amount,source "
+                "SELECT id,deposited_on,amount,account,source "
                 "FROM public.investing_deposits "
                 "ORDER BY deposited_on,id").fetchall()
         return [self._deposit(r) for r in rows]
@@ -1116,8 +1137,11 @@ class InvestingStore:
         amount = clean_money(data.get("amount"))
         if amount is None or amount <= 0:
             return None
-        return day.isoformat(), amount, clean_text(
-            data.get("source"), 200)
+        account = str(data.get("account") or "unconfirmed")
+        if account not in DEPOSIT_ACCOUNTS:
+            account = "unconfirmed"
+        return (day.isoformat(), amount, account,
+                clean_text(data.get("source"), 200))
 
     def add_deposit(self, data):
         cleaned = self._clean_deposit(data or {})
@@ -1127,7 +1151,8 @@ class InvestingStore:
         with self._connection() as conn:
             row = conn.execute(
                 "INSERT INTO public.investing_deposits "
-                "(deposited_on,amount,source) VALUES (%s,%s,%s) "
+                "(deposited_on,amount,account,source) "
+                "VALUES (%s,%s,%s,%s) "
                 "RETURNING id", cleaned).fetchone()
         return row[0] if row else None
 
@@ -1139,7 +1164,7 @@ class InvestingStore:
         with self._connection() as conn:
             row = conn.execute(
                 "UPDATE public.investing_deposits SET "
-                "deposited_on=%s,amount=%s,source=%s,"
+                "deposited_on=%s,amount=%s,account=%s,source=%s,"
                 "updated_at=now() WHERE id=%s RETURNING id",
                 (*cleaned, deposit_id)).fetchone()
         return bool(row)
@@ -1219,19 +1244,30 @@ class InvestingStore:
         holdings = self.list_holdings()
         settings = self.settings()
         deposits = self.list_deposits()
-        deposited = round(sum(d["amount"] for d in deposits), 2)
+        # Investing pot counts stocks-ISA deposits only. The
+        # £290 standard-ISA deposit is not investing money.
+        deposited = round(sum(d["amount"] for d in deposits
+                              if d["account"] == "stocks_isa"), 2)
+        standard = round(sum(d["amount"] for d in deposits
+                             if d["account"] == "standard_isa"), 2)
+        unconfirmed = round(sum(
+            d["amount"] for d in deposits
+            if d["account"] == "unconfirmed"), 2)
         invested = round(sum(h["paid_in"] for h in holdings), 2)
         plan = contribution_plan(settings)
         dashboard = {
             "deposited": deposited,
+            "standard_isa": standard,
+            "unconfirmed": unconfirmed,
             "invested": invested,
             "deposited_note": (
-                f"£{deposited:,.2f} deposited into Trading 212 "
-                f"(23–24 Dec 2026), £{invested:,.2f} invested "
-                "so far. Deposited is cash paid in, not shares "
-                "bought. Source: Trading 212 deposit emails "
-                "(£290 on 23 Dec + £25 on 24 Dec). Correct it "
-                "below if it is wrong."),
+                f"£{deposited:,.2f} deposited into your stocks "
+                f"& shares ISA, £{invested:,.2f} invested so "
+                "far. The £290 paid in on 23 Dec went into "
+                "your standard ISA, so it is not counted as "
+                "investing money. £25 deposited 24 Dec "
+                "(account to confirm). Correct any of it "
+                "below."),
             "bought_note": (
                 "Nothing bought yet. The pie does not exist in "
                 "Trading 212 yet." if not holdings else ""),

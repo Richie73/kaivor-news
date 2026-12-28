@@ -8,16 +8,18 @@ MAIN = (ROOT / "main.py").read_text()
 SW = (ROOT / "static/service-worker.js").read_text()
 
 def test_seed_deposits_are_email_deposits_not_invested():
-    assert inv.SEED_DEPOSITS == [
-        ("2026-12-23", 290.0, "From Trading 212 deposit email"),
-        ("2026-12-24", 25.0, "From Trading 212 deposit email")]
-    assert sum(a for _, a, _ in inv.SEED_DEPOSITS) == 315
+    # Richie 28 Dec: £290 was standard ISA, not investing money;
+    # £25 account unconfirmed in the emails.
+    assert inv.SEED_DEPOSITS[0][1:3] == (290.0, "standard_isa")
+    assert inv.SEED_DEPOSITS[1][1:3] == (25.0, "unconfirmed")
+    assert sum(a for _, a, acct, _ in inv.SEED_DEPOSITS
+               if acct == "stocks_isa") == 0
 
 def test_no_invested_315_or_weekly_obligation_wording():
     assert "£315 invested" not in HTML
     assert "Your £25 a week plan" not in HTML
     assert "planned every week" not in HTML
-    assert "deposited into Trading 212" in HTML
+    assert "deposited into stocks ISA" in HTML
     assert "invested so far" in HTML
     assert "You don" in HTML and "have to invest every week" in HTML
 
@@ -55,8 +57,12 @@ def test_decision_maths_example_from_plan():
 
 def test_deposit_validation():
     assert inv.InvestingStore._clean_deposit(
-        {"date":"2026-12-23","amount":"290","source":"email"}) == \
-        ("2026-12-23", 290.0, "email")
+        {"date":"2026-12-23","amount":"290",
+         "account":"standard_isa","source":"email"}) == \
+        ("2026-12-23", 290.0, "standard_isa", "email")
+    assert inv.InvestingStore._clean_deposit(
+        {"date":"2026-12-24","amount":25,"account":"bogus"})[2] \
+        == "unconfirmed"
     assert inv.InvestingStore._clean_deposit(
         {"date":"nope","amount":10}) is None
     assert inv.InvestingStore._clean_deposit(
