@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from db_ensure import advisory_lock_sql, ensure_once
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 from contextlib import contextmanager
@@ -701,6 +704,17 @@ class InvestingStore:
             conn.execute(
                 "ALTER TABLE public.investing_sync_flags "
                 "ENABLE ROW LEVEL SECURITY")
+            # FP196: Finnhub live-prices key, encrypted at rest
+            # (podcast_secrets pattern), RLS on, no policies.
+            conn.execute("""CREATE TABLE IF NOT EXISTS
+                public.investing_secrets (
+                id INT PRIMARY KEY,
+                finnhub_key_enc TEXT NOT NULL DEFAULT '',
+                finnhub_key_last4 TEXT NOT NULL DEFAULT '',
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+            conn.execute(
+                "ALTER TABLE public.investing_secrets "
+                "ENABLE ROW LEVEL SECURITY")
             for name, ticker, source, detail in SEED_COMPANIES:
                 conn.execute(
                     "INSERT INTO public.investing_companies "
@@ -1022,6 +1036,53 @@ class InvestingStore:
                 (json.dumps(settings),))
         return settings
 
+    # FP196 Finnhub key: encrypted, only set/not + last4 returned.
+    def finnhub_status(self):
+        self.ensure_tables()
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT finnhub_key_enc,finnhub_key_last4 "
+                "FROM public.investing_secrets WHERE id=1").fetchone()
+        if not row or not row[0]:
+            return {"set": False, "last4": "", "readable": False}
+        return {"set": True, "last4": row[1] or "",
+                "readable": bool(decrypt_investing_secret(row[0]))}
+
+    def finnhub_key(self):
+        """Decrypted key, server-side quote fetching only."""
+        self.ensure_tables()
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT finnhub_key_enc "
+                "FROM public.investing_secrets WHERE id=1").fetchone()
+        return decrypt_investing_secret(row[0]) if row else ""
+
+    def save_finnhub_key(self, key):
+        self.ensure_tables()
+        enc = encrypt_investing_secret(key)
+        with self._connection() as conn:
+            conn.execute(
+                "INSERT INTO public.investing_secrets "
+                "(id,finnhub_key_enc,finnhub_key_last4) "
+                "VALUES (1,%s,%s) ON CONFLICT (id) DO UPDATE SET "
+                "finnhub_key_enc=EXCLUDED.finnhub_key_enc, "
+                "finnhub_key_last4=EXCLUDED.finnhub_key_last4, "
+                "updated_at=now()", (enc, key[-4:]))
+        _live_cache["at"] = 0.0
+        _live_cache["data"] = None
+        return {"set": True, "last4": key[-4:], "readable": True}
+
+    def clear_finnhub_key(self):
+        self.ensure_tables()
+        with self._connection() as conn:
+            conn.execute(
+                "UPDATE public.investing_secrets SET "
+                "finnhub_key_enc='', finnhub_key_last4='', "
+                "updated_at=now() WHERE id=1")
+        _live_cache["at"] = 0.0
+        _live_cache["data"] = None
+        return {"set": False, "last4": "", "readable": False}
+
     def state(self):
         companies = self.list_companies()
         holdings = self.list_holdings()
@@ -1038,6 +1099,7 @@ class InvestingStore:
                          for t, m in GLOSSARY],
             "dashboard": DASHBOARD_FACTS,
             "suggestions": SUGGESTIONS,
+            "live_prices": self.finnhub_status(),
             "stages": list(STAGES),
             "summary": portfolio_summary(holdings),
             "simulator": simulator_table(
@@ -1337,3 +1399,219 @@ def fetch_history(ticker, range_key="1Y", fetcher=None, now=None):
         facts = dict(facts, ticker=ticker, range=range_key)
         _history_cache[key] = (now, facts)
     return facts
+
+
+# FP196 free live prices (Richie, 28 Dec 2026: "Set up free live
+# prices"). Finnhub free tier: live US quotes, 60 calls/min,
+# personal use. Richie pastes his own key into the PIN-gated
+# Investing panel; stored encrypted (HMAC keystream +
+# encrypt-then-MAC, key derived from KAIVOR_SESSION_SECRET, the
+# podcast_secrets pattern), never returned/logged/echoed beyond
+# last 4. Quotes cached 60s server-side (10 symbols = 10 calls a
+# minute at most, well inside the free limit). Any failure falls
+# back to the FP195 Yahoo delayed prices, honestly labelled.
+def _investing_cipher_key():
+    seed = (os.environ.get("KAIVOR_SESSION_SECRET") or "").strip()
+    if not seed:
+        return None
+    return hashlib.sha256(
+        ("kaivor-investing-finnhub-key|" + seed).encode()).digest()
+
+
+def encrypt_investing_secret(plain):
+    key = _investing_cipher_key()
+    if key is None:
+        raise RuntimeError("Secret storage is not configured.")
+    nonce = os.urandom(16)
+    data = plain.encode()
+    stream = b""
+    counter = 0
+    while len(stream) < len(data):
+        stream += hmac.new(key, nonce + counter.to_bytes(4, "big"),
+                           hashlib.sha256).digest()
+        counter += 1
+    cipher = bytes(a ^ b for a, b in zip(data, stream))
+    tag = hmac.new(key, b"tag|" + nonce + cipher,
+                   hashlib.sha256).digest()
+    return base64.b64encode(nonce + tag + cipher).decode()
+
+
+def decrypt_investing_secret(blob):
+    key = _investing_cipher_key()
+    if key is None or not blob:
+        return ""
+    try:
+        raw = base64.b64decode(blob)
+        nonce, tag, cipher = raw[:16], raw[16:48], raw[48:]
+        expect = hmac.new(key, b"tag|" + nonce + cipher,
+                          hashlib.sha256).digest()
+        if not hmac.compare_digest(tag, expect):
+            return ""
+        stream = b""
+        counter = 0
+        while len(stream) < len(cipher):
+            stream += hmac.new(
+                key, nonce + counter.to_bytes(4, "big"),
+                hashlib.sha256).digest()
+            counter += 1
+        return bytes(a ^ b for a, b in zip(cipher, stream)).decode()
+    except Exception:
+        return ""
+
+
+LIVE_SOURCE = "Finnhub (free tier, live US quotes)"
+LIVE_CACHE_SECONDS = 60
+_live_cache = {"at": 0.0, "data": None, "key_last4": ""}
+
+
+class FinnhubError(Exception):
+    def __init__(self, status):
+        super().__init__(f"finnhub {status}")
+        self.status = status
+
+
+def _finnhub_fetcher(api_key):
+    def fetch(symbol):
+        import requests
+        r = requests.get(
+            "https://finnhub.io/api/v1/quote",
+            params={"symbol": symbol},
+            headers={"X-Finnhub-Token": api_key},
+            timeout=(3, 6))
+        if r.status_code != 200:
+            raise FinnhubError(r.status_code)
+        return r.json()
+    return fetch
+
+
+def us_market_open(now_ts):
+    """US regular session Mon-Fri 09:30-16:00 New York time.
+    Public holidays are not modelled; a stale quote timestamp
+    during those hours is treated as closed by the caller."""
+    import datetime as _dt
+    try:
+        from zoneinfo import ZoneInfo
+        local = _dt.datetime.fromtimestamp(
+            now_ts, ZoneInfo("America/New_York"))
+    except Exception:
+        local = _dt.datetime.fromtimestamp(
+            now_ts, _dt.timezone.utc)
+    if local.weekday() >= 5:
+        return False
+    minutes = local.hour * 60 + local.minute
+    return 9 * 60 + 30 <= minutes < 16 * 60
+
+
+def parse_finnhub_quote(payload, now_ts):
+    """One symbol's live facts from a Finnhub /quote payload."""
+    try:
+        price = float(payload.get("c") or 0)
+        if price <= 0:
+            return None
+        stamp = int(payload.get("t") or 0)
+        import datetime as _dt
+        when = (_dt.datetime.fromtimestamp(stamp, _dt.timezone.utc)
+                if stamp else None)
+        fresh = bool(stamp) and (now_ts - stamp) < 20 * 60
+        live = us_market_open(now_ts) and fresh
+        day = payload.get("dp")
+        return {
+            "price": round(price, 2),
+            "currency": "USD",
+            "date": when.strftime("%d %b %Y") if when else "",
+            "time": when.strftime("%H:%M UTC") if when else "",
+            "day_change_pct": (round(float(day), 2)
+                               if day is not None else None),
+            "month_change_pct": None,
+            "source": LIVE_SOURCE,
+            "kind": "live" if live else "last",
+            "label": ("Live" if live else
+                      "Market closed · last price"
+                      + (f" {when.strftime('%d %b %H:%M UTC')}"
+                         if when else "")),
+        }
+    except Exception:
+        return None
+
+
+def fetch_live_prices(api_key, fetcher=None, now=None):
+    """Live quotes for allowlisted symbols, cached 60 seconds.
+
+    Returns {ticker: facts}, possibly empty; never raises. One
+    call per symbol per minute at most keeps us far inside the
+    free tier's 60 calls/minute.
+    """
+    import time as _time
+    if not api_key:
+        return {}
+    now = _time.time() if now is None else now
+    if (_live_cache["data"] is not None
+            and _live_cache["key_last4"] == api_key[-4:]
+            and now - _live_cache["at"] < LIVE_CACHE_SECONDS):
+        return _live_cache["data"]
+    fetch = fetcher or _finnhub_fetcher(api_key)
+    out = {}
+    for ticker, symbol in PRICE_SYMBOLS.items():
+        try:
+            facts = parse_finnhub_quote(fetch(symbol), now)
+        except FinnhubError as exc:
+            if exc.status in (401, 403, 429):
+                break  # key/rate problem: stop, fall back delayed
+            facts = None
+        except Exception:
+            facts = None
+        if facts:
+            out[ticker] = facts
+    if out:
+        _live_cache["at"] = now
+        _live_cache["data"] = out
+        _live_cache["key_last4"] = api_key[-4:]
+    return out
+
+
+def merge_prices(live, delayed):
+    """Live wins per ticker; delayed fills gaps, honestly labelled.
+    Month change (only the delayed feed has it) carries across."""
+    merged = {}
+    for ticker, facts in (delayed or {}).items():
+        merged[ticker] = dict(
+            facts, kind="delayed",
+            label="Delayed · " + (facts.get("date") or "end of day"))
+    for ticker, facts in (live or {}).items():
+        entry = dict(facts)
+        old = merged.get(ticker) or {}
+        if entry.get("month_change_pct") is None:
+            entry["month_change_pct"] = old.get("month_change_pct")
+        merged[ticker] = entry
+    return merged
+
+
+def test_finnhub_key(api_key, fetcher=None, now=None):
+    """One quote call to validate the key. Plain words out."""
+    import time as _time
+    if not api_key:
+        return False, ("No live-prices key saved yet. Paste your "
+                       "free Finnhub key first.")
+    fetch = fetcher or _finnhub_fetcher(api_key)
+    now = _time.time() if now is None else now
+    try:
+        facts = parse_finnhub_quote(fetch("NVDA"), now)
+    except FinnhubError as exc:
+        if exc.status in (401, 403):
+            return False, ("Finnhub rejected that key. Copy it "
+                           "again from finnhub.io and paste the "
+                           "whole thing.")
+        if exc.status == 429:
+            return False, ("Finnhub says slow down (free-tier "
+                           "rate limit). Wait a minute and test "
+                           "again.")
+        return False, ("Finnhub could not be reached just now. "
+                       "Prices stay on the delayed feed meanwhile.")
+    except Exception:
+        return False, ("Finnhub could not be reached just now. "
+                       "Prices stay on the delayed feed meanwhile.")
+    if facts:
+        return True, ("Live prices work ✓ Finnhub answered with a "
+                      "real Nvidia quote.")
+    return False, ("Finnhub answered but sent no price. Try "
+                   "again in a minute; delayed prices meanwhile.")

@@ -82,7 +82,9 @@ from fp170_packs import (
 )
 from fp170_store import fp170_store_or_none
 from genretube_store import genretube_store_or_none
-from investing_store import decision_view, fetch_history, fetch_prices, investing_store_or_none
+from investing_store import (decision_view, fetch_history, fetch_live_prices,
+                             fetch_prices, investing_store_or_none,
+                             merge_prices, test_finnhub_key)
 from genretube_seed import GENRES as GENRETUBE_GENRES
 from encore_hub import (
     DEFAULT_NEW_WEEK, LIBRIVOX as ENCORE_LIBRIVOX, MOODS as ENCORE_MOODS,
@@ -191,6 +193,9 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_investing_holding_update",
     "api_investing_holding_remove",
     "api_investing_settings_save",
+    "api_investing_live_key_save",
+    "api_investing_live_key_clear",
+    "api_investing_live_key_test",
     "api_podcasts_subscribe",
     "api_podcasts_unsubscribe",
     "api_podcasts_folder",
@@ -6294,7 +6299,10 @@ def api_investing_decision():
         return error
     try:
         state = store.state()
-        prices = fetch_prices()
+        # FP196: live Finnhub quotes when Richie's key is saved,
+        # Yahoo delayed filling gaps, each labelled honestly.
+        prices = merge_prices(
+            fetch_live_prices(store.finnhub_key()), fetch_prices())
         import datetime as _dt
         today = _dt.datetime.now(_dt.timezone.utc).strftime("%d %b %Y")
         view = decision_view(state["companies"], state["holdings"],
@@ -6346,6 +6354,78 @@ def api_investing_history(ticker):
                                  "right now."}), 503
     return jsonify({"success": True, "history": facts})
 
+
+# FP196 free live prices: Richie pastes his own Finnhub free-tier
+# key over HTTPS (PIN session, guarded mutations, no cron bypass).
+# Stored encrypted; only set/not-set + last 4 ever returned.
+@app.route("/api/investing/live-key", methods=["PUT"])
+def api_investing_live_key_save():
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    key = str((request.json or {}).get("key") or "").strip()
+    if not key:
+        return jsonify({"success": False,
+                        "error": "Paste the key first."}), 400
+    if len(key) < 10 or len(key) > 200 or any(
+            c.isspace() for c in key):
+        return jsonify({"success": False,
+                        "error": "That does not look like a whole "
+                                 "API key — copy it again from "
+                                 "finnhub.io and paste it here."}), 400
+    try:
+        status = store.save_finnhub_key(key)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    return jsonify({"success": True, "live_prices": status})
+
+
+@app.route("/api/investing/live-key", methods=["DELETE"])
+def api_investing_live_key_clear():
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        status = store.clear_finnhub_key()
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    return jsonify({"success": True, "live_prices": status})
+
+
+@app.route("/api/investing/live-key/test", methods=["POST"])
+def api_investing_live_key_test():
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        ok, message = test_finnhub_key(store.finnhub_key())
+    except Exception:
+        ok, message = False, ("Finnhub could not be reached just "
+                              "now. Prices stay on the delayed "
+                              "feed meanwhile.")
+    return jsonify({"success": True, "ok": ok, "message": message})
+
+
+@app.route("/api/investing/prices", methods=["GET"])
+def api_investing_prices():
+    """FP196 merged live/delayed prices for the 60s watchlist
+    refresh (PIN-gated; live cached 60s server-side)."""
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        prices = merge_prices(
+            fetch_live_prices(store.finnhub_key()), fetch_prices())
+        return jsonify({"success": True, "prices": prices,
+                        "live_prices": store.finnhub_status()})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Prices are unavailable right now."}), 503
 
 
 

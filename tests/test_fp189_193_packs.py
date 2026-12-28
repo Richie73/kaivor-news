@@ -10,7 +10,7 @@ SW = (ROOT / "static/service-worker.js").read_text()
 
 
 def test_sw_bumped():
-    assert "fp195-v1" in SW
+    assert "fp196-v1" in SW
 
 
 def test_discovery_pack():

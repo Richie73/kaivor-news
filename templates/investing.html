@@ -86,7 +86,7 @@ a{color:var(--accent)}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP195</div></header>
+<div class="ver">FP196</div></header>
 <main>
 <h1>Your £25 a week plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -99,7 +99,7 @@ a{color:var(--accent)}
 <button class="tab" data-tab="portfolio">What you own</button>
 </div>
 <section id="view"></section>
-<footer>Eddie's research, your decision. This app never logs into Trading 212 and never buys or sells anything. Figures in suggestions are dated and linked to their source; there are no live prices here.</footer>
+<footer>Eddie's research, your decision. This app never logs into Trading 212 and never buys or sells anything. Figures in suggestions are dated and linked to their source. Prices are labelled Live, Market closed or Delayed, with their date.</footer>
 </main>
 <div id="toast" role="status"></div>
 
@@ -200,7 +200,7 @@ function priceLine(ticker){
  const bits=[cur+pr.price.toLocaleString('en-GB',{minimumFractionDigits:2})];
  if(pr.month_change_pct!==null&&pr.month_change_pct!==undefined)
   bits.push((pr.month_change_pct>=0?'+':'')+pr.month_change_pct+'% in a month');
- return '<div class="meta">'+esc(bits.join(' · '))+' ('+esc(pr.date)+')</div>';
+ return '<div class="meta">'+esc(bits.join(' · '))+' · '+esc(pr.label||('Delayed · '+pr.date))+'</div>';
 }
 function decisionHtml(){
  if(!DECISION)return '<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Prices are not live right now, so no lean is shown rather than a made-up one. Pull down to retry in a bit.</p></article>';
@@ -228,9 +228,9 @@ function decisionHtml(){
      const c=(STATE.companies||[]).find(x=>x.ticker===t);
      return '<div class="slice"><div><strong>'+esc(c?c.name:t)+'</strong>'+priceLine(t)+'</div></div>';
    }).join('')
-   +'<p>Source: Yahoo Finance free chart feed, the same source as Kaivor markets. Prices can be delayed and are in the listing currency, not pounds. A price alone never decides; it is one fact beside the checks.</p></details>';
+   +'<p>Live prices come from Finnhub\'s free tier when your key is saved; anything labelled Delayed is the Yahoo Finance free chart feed. US listings in dollars, not pounds — ASML here is its New York dollar listing. A price alone never decides; it is one fact beside the checks.</p></details>';
  }else{
-  h+='<p class="meta">Prices are not live right now. The lean above uses your checks, pie shape and situation only.</p>';
+  h+='<p class="meta">Prices are unavailable right now. The lean above uses your checks, pie shape and situation only.</p>';
  }
  const mentions=d.news_mentions||{};
  const mTickers=Object.keys(mentions);
@@ -254,7 +254,8 @@ function tickerPriceHtml(c){
  const cls=day===null||day===undefined?'':(day>=0?'up':'down');
  const arrow=day===null||day===undefined?'':(day>=0?'▲ ':'▼ ');
  return cur+pr.price.toLocaleString('en-GB',{minimumFractionDigits:2})
-  +(day===null||day===undefined?'':' <span class="'+cls+'">'+arrow+Math.abs(day)+'% today</span>');
+  +(day===null||day===undefined?'':' <span class="'+cls+'">'+arrow+Math.abs(day)+'% today</span>')
+  +' <span class="meta" style="font-weight:600">· '+esc(pr.label||('Delayed · '+pr.date))+'</span>';
 }
 async function ensureDecision(){
  if(DECISION)return;
@@ -359,6 +360,61 @@ function drawChart(c,hist){
  });
 }
 
+function livePricesHtml(){
+ const lp=STATE.live_prices||{set:false,last4:''};
+ return '<article class="card" id="liveCard"><h2>Live prices</h2>'
+  +'<p class="meta">Free live US prices from Finnhub. Create a free account at '
+  +'<a href="https://finnhub.io" target="_blank" rel="noopener">finnhub.io</a>, '
+  +'copy your API key from its dashboard, and paste it here. The key stays in Kaivor, '
+  +'stored encrypted, and is only used to fetch prices for your watchlist. '
+  +'Personal use, which is exactly this. Without a key, prices stay on the delayed feed, labelled as such.</p>'
+  +'<p class="meta" id="liveStatus"><strong>'+(lp.set
+     ?'Key saved ✓ ending …'+esc(lp.last4)+'. Live prices switch on when the US market is open; outside hours you get the last price, labelled Market closed.'
+     :'No key saved yet — prices are delayed.')+'</strong></p>'
+  +'<label for="liveKey">Finnhub API key</label>'
+  +'<input id="liveKey" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Paste your free Finnhub key">'
+  +'<div class="row"><button class="btn primary" id="liveSave">Save key</button>'
+  +'<button class="btn" id="liveTest">Test</button>'
+  +(lp.set?'<button class="btn danger" id="liveRemove">Remove</button>':'')
+  +'</div></article>';
+}
+function bindLivePrices(){
+ const save=$('liveSave');if(!save)return;
+ save.onclick=async()=>{
+  const key=$('liveKey').value.trim();
+  if(!key){toast('Paste the key first.');return}
+  try{
+   const d=await api('/api/investing/live-key','PUT',{key});
+   STATE.live_prices=d.live_prices;$('liveKey').value='';
+   toast('Key saved. Tap Test to check it works.');render();
+  }catch(e){toast(e.message)}};
+ $('liveTest').onclick=async()=>{
+  try{const d=await api('/api/investing/live-key/test','POST',{});
+   toast(d.message);
+   if(d.ok){DECISION=null;loadDecision()}
+  }catch(e){toast(e.message)}};
+ const rm=$('liveRemove');
+ if(rm)rm.onclick=async()=>{
+  if(!confirm('Remove the Finnhub key? Prices go back to delayed.'))return;
+  try{const d=await api('/api/investing/live-key','DELETE');
+   STATE.live_prices=d.live_prices;DECISION=null;toast('Key removed. Prices are delayed again.');render();
+  }catch(e){toast(e.message)}};
+}
+// FP196: refresh watchlist prices every 60s while the screen is
+// open and visible; server caches live quotes 60s, so this never
+// hammers Finnhub's free limit, and hidden tabs do nothing.
+setInterval(async()=>{
+ if(document.hidden||TAB!=='watchlist'||CHART_ID!==null||OPEN_ID!==null)return;
+ try{
+  const d=await api('/api/investing/prices');
+  if(!DECISION)DECISION={prices:{}};
+  DECISION.prices=d.prices;
+  document.querySelectorAll('[data-px]').forEach(el=>{
+   const c=(STATE.companies||[]).find(x=>x.ticker===el.dataset.px);
+   if(c)el.innerHTML=tickerPriceHtml(c);
+  });
+ }catch(e){}
+},60000);
 function renderDashboard(){
  const d=STATE.dashboard||{}, plan=STATE.pie_plan||[];
  const companies=STATE.companies||[];
@@ -401,8 +457,10 @@ function renderDashboard(){
   +(next?'<p style="line-height:1.5"><strong>'+esc(next[0])+'</strong></p>':'')
   +steps.map(x=>'<div class="step'+(x[1]?' done':'')+'"><span class="box">'+(x[1]?'\\u2713':'')+'</span><span>'+esc(x[0])+'</span></div>').join('')
   +'</article>';
+ h+=livePricesHtml();
  h+=glossaryHtml();
  $('view').innerHTML=h;
+ bindLivePrices();
  $('dashWatch').onclick=()=>setTab('watchlist');
  $('dashSuggest').onclick=()=>setTab('suggestions');
  if(DECISION){const el=$('decisionCard');if(el)el.outerHTML=decisionHtml()}
@@ -448,7 +506,7 @@ function companyCard(c){
  return '<article class="card'+(c.archived?' archived':'')+'">'
   +'<h2>'+esc(c.name)+(c.ticker?' <span class="meta">'+esc(c.ticker)+'</span>':'')+'</h2>'
   +(what?'<p class="meta" style="margin-top:4px">'+esc(what)+'</p>':'')
-  +'<div class="px" style="font-weight:800;margin:6px 0">'+tickerPriceHtml(c)+'</div>'
+  +'<div class="px" data-px="'+esc(c.ticker)+'" style="font-weight:800;margin:6px 0">'+tickerPriceHtml(c)+'</div>'
   +'<span class="pill">'+esc(statusWord(c))+'</span>'
   +(c.source?'<span class="pill">'+esc(c.source.replace(' hunting ground',''))+'</span>':'')
   +(c.next_question?'<p class="meta" style="margin-top:10px"><strong>Next:</strong> '+esc(c.next_question)+'</p>':'')
@@ -463,7 +521,9 @@ function renderWatchlist(){
  const all=STATE.companies||[];
  const shown=all.filter(c=>SHOW_ARCHIVED?c.archived:!c.archived);
  const archivedCount=all.filter(c=>c.archived).length;
- let h='<p class="meta" style="margin:0 0 12px">Companies you are keeping an eye on. On the list means researched or to research; nothing here is bought.</p>'
+ const lp=STATE.live_prices||{};
+ let h='<p class="meta" style="margin:0 0 12px">Companies you are keeping an eye on. On the list means researched or to research; nothing here is bought. '
+  +(lp.set?'Prices refresh every minute while this screen is open.':'Prices are delayed — add your free Finnhub key on the Dashboard for live prices.')+'</p>'
   +'<button class="addbtn" id="addCompany">＋ Add a company to research</button>';
  if(!shown.length){
   h+='<div class="card empty">'+(SHOW_ARCHIVED?'Nothing archived.':'No companies yet. Add one you want Eddie to check.')+'</div>';

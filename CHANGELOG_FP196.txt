@@ -1,0 +1,26 @@
+FP196 Free live prices for Investing (Richie, 28 Dec 2026: "Set up
+free live prices"). SW fp196-v1.
+- "Live prices" panel on the Investing dashboard: masked Finnhub
+  API key paste field, Save/Test/Remove, status saved/not + last 4
+  only. Plain copy: free account at finnhub.io, key stays in
+  Kaivor, live US quotes, personal use.
+- Key stored encrypted in public.investing_secrets (RLS on, no
+  policies; HMAC keystream + encrypt-then-MAC, key derived from
+  KAIVOR_SESSION_SECRET, the podcast_secrets pattern). Never
+  returned, logged or echoed beyond last 4. Endpoints PIN-guarded
+  (guarded mutations), no cron bypass.
+- Server-side Finnhub /quote per allowlisted symbol (NVDA AVGO
+  ASML MSFT GOOGL AEM WPM MU NEM SNPS), cached 60s: at most 10
+  calls/minute, well inside the free tier's 60/minute. Key sent
+  as X-Finnhub-Token header, never in a URL.
+- Honest labels per price: "Live" only when the US market is
+  open and the quote is fresh; otherwise "Market closed · last
+  price <date time>", or "Delayed · <date>" from the FP195 Yahoo
+  feed when no key is saved or Finnhub fails. Nothing invented.
+  ASML is its New York dollar listing; prices in dollars, not
+  pounds. Charts stay delayed/end-of-day history.
+- Watchlist refreshes prices every 60s while open and visible
+  (hidden tab does nothing); dashboard decision prices use the
+  same merged live/delayed feed.
+- Test endpoint: one quote call, plain errors (key rejected /
+  rate limited / unreachable), no raw errors in the UI.

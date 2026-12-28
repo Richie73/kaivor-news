@@ -113,7 +113,7 @@ def test_entry_point_hub_only_glyphs_untouched():
     assert 'href="/investing"' in INDEX
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in INDEX
-    assert "fp195-v1" in SW
+    assert "fp196-v1" in SW
     assert "url.pathname === '/investing'" in SW
 
 
@@ -125,7 +125,7 @@ def test_no_advice_or_trading_copy():
     assert "could get back less than you put in" in TPL
     assert "never add up to a buy verdict" in TPL
     assert "never logs into Trading 212 and never buys or sells" in TPL
-    assert "FP195" in TPL
+    assert "FP196" in TPL
     assert "prefers-color-scheme:light" in TPL  # FP195 dark chart theme is default
 
 
