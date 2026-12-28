@@ -81,4 +81,4 @@ def test_upload_failed_state_is_staged_error(monkeypatch):
 
 
 def test_sw_version():
-    assert "fp203-v1" in SW
+    assert "fp204-v1" in SW

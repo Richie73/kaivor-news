@@ -85,8 +85,8 @@ def test_template_plain_english():
                  "Checked", "Partly checked", "Not checked yet",
                  "never add up to a buy verdict"):
         assert text in HTML, text
-    assert "FP202" in HTML
-    assert "fp203-v1" in SW
+    assert "FP204" in HTML
+    assert "fp204-v1" in SW
 
 
 def test_glossary_terms():

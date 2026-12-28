@@ -104,7 +104,7 @@ a{color:var(--accent)}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP202</div></header>
+<div class="ver">FP204</div></header>
 <main>
 <h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -577,7 +577,7 @@ function renderDashboard(){
  if(d.plan_sentence)$('planSentence').textContent=d.plan_sentence;
  let h='<section class="hero"><div class="lbl">Your investing pot</div>'
   +'<div class="big">'+money(d.deposited||0)+'</div>'
-  +'<p class="meta" style="margin:4px 0 0">deposited into your stocks &amp; shares ISA · <strong>'+money(d.invested||0)+' invested so far</strong></p>'
+  +'<p class="meta" style="margin:4px 0 0">deposited into your stocks &amp; shares ISA · <strong>'+money(d.invested||0)+' invested</strong>'+(d.holdings_count?' across '+d.holdings_count+' holdings · worth '+money(d.current_value||0)+' at your last figures':' so far')+'</p>'
   +'<p class="meta">'+money(planC.amount)+' '+esc(planC.frequency_label)+', when you choose · '+pieChecked+' of 7 pie companies checked</p>'
   +(d.bought_note?'<p class="meta"><strong>'+esc(d.bought_note)+'</strong></p>':'')
   +'</section>';
@@ -585,7 +585,7 @@ function renderDashboard(){
  h+=moneyCardHtml(planC);
  h+='<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Checking prices and your checks…</p></article>';
  h+='<article class="card"><h2>Your pie plan</h2>'
-  +'<p class="meta">How each '+money(weekly)+' contribution would split, whenever you make one. Finalised 28 Dec 2026: you chose Alphabet for the 15% slice; Microsoft is first reserve on the watchlist. Not built in Trading 212 yet, nothing bought.</p>'
+  +'<p class="meta">How each '+money(weekly)+' contribution would split, whenever you make one. Finalised 28 Dec 2026: you chose Alphabet for the 15% slice; Microsoft is first reserve on the watchlist. Your first £25 went into 9 holdings of your own choosing (see Portfolio); this plan is for future contributions.</p>'
   +plan.map(x=>{
     const c=byTicker[x.ticker];
     const what=c?plainWhat(c):'';
@@ -601,9 +601,9 @@ function renderDashboard(){
   ['ASML checks done', !!(byTicker.ASML&&byTicker.ASML.checks_done>=6)],
   ['Microsoft and Alphabet checks done', !!(byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)],
   ['Alphabet chosen for the 15% slice (28 Dec 2026); Microsoft is first reserve', true],
-  ['Confirm each company shows in your Trading 212 ISA, and in what currency', false],
+  ['First £25 bought: 9 holdings, £20 tech + £5 metals counterweight (28 Dec 2026)', true],
   ['Decide your sell rule: why would you sell?', false],
-  ['Build the pie in Trading 212 yourself', false],
+  ['Next contribution: split it by the pie plan, or top up what you own', false],
  ];
  const next=steps.find(x=>!x[1]);
  h+='<article class="card nextcard"><h2>Next step</h2>'
@@ -838,7 +838,7 @@ function companyCard(c){
  return '<div><button class="wlrow" data-chart="'+c.id+'">'
   +'<span><span class="sym">'+esc(c.ticker||c.name)+'</span>'
   +'<div class="nm">'+esc(c.name)+(what?' · '+esc(what):'')+'</div>'
-  +'<span class="pill">'+esc(statusWord(c))+'</span></span>'
+  +'<span class="pill">'+esc(statusWord(c))+'</span>'+(((STATE.holdings||[]).some(x=>x.ticker&&x.ticker===c.ticker))?'<span class="pill">You own this</span>':'')+'</span>'
   +sparkSvg(c)
   +'<span class="right"><span class="pxv" data-px="'+esc(c.ticker)+'">'+priceOnly(c)+'</span>'
   +'<div>'+changePill(c)+'</div>'
@@ -854,7 +854,7 @@ function renderWatchlist(){
  const shown=all.filter(c=>(SHOW_ARCHIVED?c.archived:!c.archived)&&matchesFilter(c));
  const archivedCount=all.filter(c=>c.archived).length;
  const lp=STATE.live_prices||{};
- let h='<p class="meta" style="margin:0 0 12px">Companies you are keeping an eye on. On the list means researched or to research; nothing here is bought. '
+ let h='<p class="meta" style="margin:0 0 12px">Companies you are keeping an eye on. “You own this” marks your actual holdings; the rest are research ideas, not bought. '
   +(lp.set?'Prices refresh every minute while this screen is open.':'Prices are delayed — add your free Finnhub key on the Dashboard for live prices.')+'</p>'
   +filterHtml('wlFilter')
   +'<button class="addbtn" id="addCompany">＋ Add a company to research</button>';

@@ -102,4 +102,4 @@ def test_sector_browser_and_aliases():
 
 def test_wiring_and_sw():
     assert "self._apply_fp203_sync(conn)" in STORE
-    assert "fp203-v1" in SW
+    assert "fp204-v1" in SW

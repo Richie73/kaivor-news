@@ -29,8 +29,8 @@ def test_template_search_and_unavailable():
     assert "chartFilter" in TPL and "wlFilter" in TPL
     assert "price unavailable" in TPL
     assert "retryPrices" in TPL
-    assert "FP202" in TPL
-    assert "fp203-v1" in SW
+    assert "FP204" in TPL
+    assert "fp204-v1" in SW
     assert "\\u2" not in TPL
 
 def test_focus_sets_cover_new():

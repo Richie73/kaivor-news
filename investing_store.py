@@ -191,6 +191,59 @@ def plan_fp203_sync(existing):
     return plan
 
 
+# FP204 (28 Dec 2026): Richie asked to update Investing to
+# reflect his actual current stocks (Trading 212 screenshot
+# 16:23 that day). £25 deposited, £25 invested, £0 cash left,
+# 9 holdings: £20 tech + £3 AEM / £2 WPM metals counterweight
+# (80/20). One-time insert-only sync on first authenticated
+# access; a holding he already entered himself (matched by
+# ticker or name) is never duplicated or overwritten. Values
+# are the screenshot figures, dated in the notes; owning a
+# name is a fact, not a recommendation, and no sell-reason is
+# synced for anyone.
+FP204_SYNC_KEY = "fp204-actual-holdings-2026-12-28"
+_FP204_NOTE = ("Bought in Trading 212 stocks & shares ISA; "
+               "figure from Richie's screenshot 28 Dec 2026.")
+FP204_HOLDINGS = [
+    {"name": "SpaceX", "ticker": "SPCX", "paid_in": 3.39,
+     "current_value": 3.40,
+     "notes": _FP204_NOTE + " +£0.01 (+0.29%) then."},
+    {"name": "Nvidia", "ticker": "NVDA", "paid_in": 3.20,
+     "current_value": 3.20, "notes": _FP204_NOTE},
+    {"name": "Agnico Eagle Mines", "ticker": "AEM",
+     "paid_in": 3.00, "current_value": 3.00,
+     "notes": _FP204_NOTE + " Metals counterweight."},
+    {"name": "Alphabet (Class A)", "ticker": "GOOGL",
+     "paid_in": 3.00, "current_value": 3.00,
+     "notes": _FP204_NOTE},
+    {"name": "Apple", "ticker": "AAPL", "paid_in": 3.00,
+     "current_value": 3.00, "notes": _FP204_NOTE},
+    {"name": "Meta Platforms", "ticker": "META",
+     "paid_in": 2.80, "current_value": 2.80,
+     "notes": _FP204_NOTE},
+    {"name": "Amazon", "ticker": "AMZN", "paid_in": 2.60,
+     "current_value": 2.60, "notes": _FP204_NOTE},
+    {"name": "Microsoft", "ticker": "MSFT", "paid_in": 2.00,
+     "current_value": 2.00, "notes": _FP204_NOTE},
+    {"name": "Wheaton Precious Metals", "ticker": "WPM",
+     "paid_in": 2.00, "current_value": 2.00,
+     "notes": _FP204_NOTE + " Metals counterweight."},
+]
+
+
+def plan_fp204_holdings_sync(existing):
+    """Holdings FP204 may insert: those not already present,
+    matched by ticker (case-insensitive) or exact name, so a
+    manually entered holding is never duplicated/overwritten."""
+    have_tickers = {(h.get("ticker") or "").strip().upper()
+                    for h in existing or []}
+    have_names = {(h.get("name") or "").strip().lower()
+                  for h in existing or []}
+    return [dict(h) for h in FP204_HOLDINGS
+            if h["ticker"].upper() not in have_tickers
+            and h["name"].lower() not in have_names]
+
+
 # FP181: one-time sync of the research recorded in Richie's Muse
 # Space Investment Tool on 24 Dec 2026 (hypothetical pie shape he
 # accepted as a working shape, first-pass scorecards). Applied once
@@ -942,6 +995,7 @@ class InvestingStore:
             self._apply_fp195_sync(conn)
             self._apply_fp199_sync(conn)
             self._apply_fp203_sync(conn)
+            self._apply_fp204_sync(conn)
 
     @staticmethod
     def _apply_fp181_sync(conn):
@@ -1108,6 +1162,32 @@ class InvestingStore:
         return True
 
     @staticmethod
+    def _apply_fp204_sync(conn):
+        """Insert Richie's actual 9 holdings once; never
+        duplicate or overwrite a holding he entered himself."""
+        applied = conn.execute(
+            "SELECT sync_key FROM public.investing_sync_flags "
+            "WHERE sync_key=%s", (FP204_SYNC_KEY,)).fetchone()
+        if applied:
+            return False
+        rows = conn.execute(
+            "SELECT name,ticker FROM public.investing_holdings"
+        ).fetchall()
+        existing = [{"name": r[0], "ticker": r[1]} for r in rows]
+        for h in plan_fp204_holdings_sync(existing):
+            conn.execute(
+                "INSERT INTO public.investing_holdings "
+                "(name,ticker,paid_in,current_value,weekly,notes) "
+                "VALUES (%s,%s,%s,%s,0,%s)",
+                (h["name"], h["ticker"], h["paid_in"],
+                 h["current_value"], h["notes"]))
+        conn.execute(
+            "INSERT INTO public.investing_sync_flags (sync_key) "
+            "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
+            (FP204_SYNC_KEY,))
+        return True
+
+    @staticmethod
     def _company(row, checks):
         done = sum(1 for c in checks.values() if c["rating"])
         return {
@@ -1230,7 +1310,8 @@ class InvestingStore:
         with self._connection() as conn:
             rows = conn.execute(
                 f"SELECT {self._HOLDING_COLS} "
-                "FROM public.investing_holdings ORDER BY name").fetchall()
+                "FROM public.investing_holdings "
+                "ORDER BY current_value DESC, name").fetchall()
         holdings = [self._holding(r) for r in rows]
         total = sum(h["current_value"] for h in holdings)
         for h in holdings:
@@ -1445,24 +1526,42 @@ class InvestingStore:
         deposited = round(sum(d["amount"] for d in deposits
                               if d["account"] == "stocks_isa"), 2)
         invested = round(sum(h["paid_in"] for h in holdings), 2)
+        current_value = round(
+            sum(h["current_value"] for h in holdings), 2)
         plan = contribution_plan(settings)
         dashboard = {
             "deposited": deposited,
             "invested": invested,
+            "current_value": current_value,
+            "gain_loss": round(current_value - invested, 2),
+            "holdings_count": len(holdings),
+            "cash_left": round(deposited - invested, 2),
             "deposited_note": (
                 f"£{deposited:,.2f} deposited into your stocks "
-                f"& shares ISA, £{invested:,.2f} invested so "
-                "far."),
+                f"& shares ISA, £{invested:,.2f} invested"
+                + (f" across {len(holdings)} holdings, worth "
+                   f"£{current_value:,.2f} at your last figures."
+                   if holdings else " so far.")),
             "bought_note": (
                 "Nothing bought yet. The pie does not exist in "
-                "Trading 212 yet." if not holdings else ""),
+                "Trading 212 yet." if not holdings else
+                f"You own {len(holdings)} holdings "
+                f"(£{invested:,.2f} invested, "
+                f"£{max(deposited - invested, 0):,.2f} cash "
+                "left). Figures are the ones you gave Eddie; "
+                "update them any time in Portfolio."),
             "plan_sentence": (
                 f"About £{plan['amount']:g} {plan['frequency_label']} "
                 "into your Trading 212 ISA when you choose — you "
-                "don't have to invest every week. Spread across "
-                "seven companies you chose to research: AI and "
-                "tech for growth, gold firms as a steadier leg. "
-                "Long-term pot, money you are happy to lose."),
+                "don't have to invest every week. "
+                + (f"Your first £{invested:,.0f} is in: "
+                   f"{len(holdings)} holdings, mostly AI and "
+                   "tech with gold firms as a steadier leg. "
+                   if holdings else
+                   "Spread across seven companies you chose to "
+                   "research: AI and tech for growth, gold firms "
+                   "as a steadier leg. ")
+                + "Long-term pot, money you are happy to lose."),
         }
         return {
             "companies": companies,
