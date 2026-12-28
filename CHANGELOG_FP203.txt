@@ -1,0 +1,15 @@
+FP203 (28 Dec 2026): MP Materials (MP) added to Investing watchlist.
+
+Richie approved adding MP after the Trump/China chip-bill rare-earths
+headline, synced from his Muse Space Investment Tool. Idea stage,
+empty scorecard, NOT in the pie, no buy/sell copy.
+
+- One-time insert-only sync (investing_sync_flags, FP181 pattern) on
+  first authenticated Investing access; if MP already exists, only
+  empty/default fields gap-fill and Richie's edits win. No duplicate.
+- MP was not previously in watchlist seeds or the sector browser.
+- Price symbol MP mapped (Yahoo verified 28 Dec 2026, $42.25 close),
+  plain-English line, news/name aliases, Materials & mining sector
+  browser entry.
+- Service worker fp203-v1. Drive-by: FP179 seed-count test corrected
+  31 -> 32 (FP201 SPCX seed; was failing at FP202 head).

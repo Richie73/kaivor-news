@@ -86,7 +86,7 @@ def test_template_plain_english():
                  "never add up to a buy verdict"):
         assert text in HTML, text
     assert "FP202" in HTML
-    assert "fp202-v1" in SW
+    assert "fp203-v1" in SW
 
 
 def test_glossary_terms():

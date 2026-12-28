@@ -24,7 +24,7 @@ READING = (ROOT / "reading_web.py").read_text()
 
 
 def test_seed_is_exactly_the_15_candidates():
-    assert len(SEED_COMPANIES) == 31  # FP200 widened universe
+    assert len(SEED_COMPANIES) == 32  # FP200 widened + FP201 SPCX; FP203 MP syncs, not seeded
     names = [c[0] for c in SEED_COMPANIES]
     assert names[:15] == [
         "Nvidia", "Broadcom", "TSMC", "ASML", "Samsung Electronics",
@@ -116,7 +116,7 @@ def test_entry_point_hub_only_glyphs_untouched():
     assert 'href="/investing"' in INDEX
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in INDEX
-    assert "fp201-v1" in SW
+    assert "fp203-v1" in SW
     assert "url.pathname === '/investing'" in SW
 
 

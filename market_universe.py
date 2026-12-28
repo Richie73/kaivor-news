@@ -297,5 +297,6 @@ MARKET = {
         ('AAL.L', 'Anglo American', 'Mining (UK)'),
         ('ANTO.L', 'Antofagasta', 'Copper miner (UK)'),
         ('FRES.L', 'Fresnillo', 'Silver miner (UK)'),
+        ('MP', 'MP Materials', 'Rare-earth mine and magnets (US)'),
     ],
 }

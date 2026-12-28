@@ -21,7 +21,7 @@ def test_five_tabs_plain_english():
                  "take, company by company",
                  "Price alerts", "3%+ daily moves"):
         assert text in HTML, text
-    assert "FP202" in HTML and "fp202-v1" in SW
+    assert "FP202" in HTML and "fp203-v1" in SW
 
 
 def test_no_other_account_details_anywhere_visible():

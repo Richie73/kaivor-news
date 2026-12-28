@@ -147,6 +147,50 @@ DEFAULT_SETTINGS = {
     "price_alert_pct": 3.0,
 }
 
+# FP203 (28 Dec 2026): Richie approved adding MP Materials to
+# the watchlist after the Trump/China chip-bill rare-earths
+# headline (synced from his Muse Space Investment Tool). Idea
+# stage, empty scorecard, NOT in the pie. One-time insert-only
+# sync on first authenticated access; if MP already exists
+# (e.g. he added it himself via search), only empty/default
+# fields are gap-filled and his edits win. Yahoo symbol MP
+# verified returning data 28 Dec 2026 ($42.25 close).
+FP203_SYNC_KEY = "fp203-mp-materials-2026-12-28"
+FP203_COMPANY = {
+    "name": "MP Materials",
+    "ticker": "MP",
+    "stage": "idea",
+    "source": "Rare earths headline 28 Dec 2026",
+    "next_question": "Check Trading 212 ISA availability, then "
+    "scorecard: magnet ramp, Pentagon price floor, cash burn, "
+    "valuation after headline spike.",
+    "notes": "Research candidate only, not a recommendation. "
+    "Rare-earth mine-to-magnet (Mountain Pass, California; "
+    "magnets Texas). Q3 2026 revenue $147.7m +176% YoY, still "
+    "net loss $20.7m, cash $1.34bn vs debt $936m. Added 28 Dec "
+    "2026 after Trump/China chip-bill headline; outside "
+    "original hunting grounds, politics-driven.",
+}
+
+
+def plan_fp203_sync(existing):
+    """FP203 plan: None existing -> insert exact row. Existing
+    row dict -> only fields still empty or at generic defaults
+    (his edits win); {} means nothing to change."""
+    if existing is None:
+        return dict(FP203_COMPANY)
+    defaults = {
+        "source": ("", "Added by search", "Search"),
+        "next_question": ("", _NEXT),
+        "notes": ("",),
+    }
+    plan = {}
+    for field, empty_values in defaults.items():
+        if (existing.get(field) or "") in empty_values:
+            plan[field] = FP203_COMPANY[field]
+    return plan
+
+
 # FP181: one-time sync of the research recorded in Richie's Muse
 # Space Investment Tool on 24 Dec 2026 (hypothetical pie shape he
 # accepted as a working shape, first-pass scorecards). Applied once
@@ -382,6 +426,7 @@ PLAIN_WHAT = {
     "LLY": "Makes the weight-loss drugs everyone wants.",
     "V": "Takes a cut of card payments worldwide.",
     "SPCX": "Elon Musk's rockets and Starlink satellites. Floated June 2026.",
+    "MP": "Mines rare earths in California and makes magnets in Texas. Politics-driven.",
 }
 # FP198: Eddie's take, one plain line per company for Insights.
 # Research opinion only, dated by the checks it rests on.
@@ -896,6 +941,7 @@ class InvestingStore:
             self._apply_fp181_sync(conn)
             self._apply_fp195_sync(conn)
             self._apply_fp199_sync(conn)
+            self._apply_fp203_sync(conn)
 
     @staticmethod
     def _apply_fp181_sync(conn):
@@ -1017,6 +1063,48 @@ class InvestingStore:
             "INSERT INTO public.investing_sync_flags (sync_key) "
             "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
             (FP199_SYNC_KEY,))
+        return True
+
+    @staticmethod
+    def _apply_fp203_sync(conn):
+        """Add MP Materials once; never duplicate, never
+        overwrite Richie's edits."""
+        applied = conn.execute(
+            "SELECT sync_key FROM public.investing_sync_flags "
+            "WHERE sync_key=%s", (FP203_SYNC_KEY,)).fetchone()
+        if applied:
+            return False
+        row = conn.execute(
+            "SELECT id,source,next_question,notes "
+            "FROM public.investing_companies "
+            "WHERE ticker=%s OR name=%s",
+            (FP203_COMPANY["ticker"],
+             FP203_COMPANY["name"])).fetchone()
+        if row is None:
+            plan = plan_fp203_sync(None)
+            conn.execute(
+                "INSERT INTO public.investing_companies "
+                "(name,ticker,stage,source,next_question,notes) "
+                "VALUES (%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT (name) DO NOTHING",
+                (plan["name"], plan["ticker"], plan["stage"],
+                 plan["source"], plan["next_question"],
+                 plan["notes"]))
+        else:
+            plan = plan_fp203_sync(
+                {"source": row[1], "next_question": row[2],
+                 "notes": row[3]})
+            if plan:
+                assignments = ", ".join(f"{k}=%s" for k in plan)
+                conn.execute(
+                    f"UPDATE public.investing_companies "
+                    f"SET {assignments}, updated_at=now() "
+                    f"WHERE id=%s",
+                    (*plan.values(), row[0]))
+        conn.execute(
+            "INSERT INTO public.investing_sync_flags (sync_key) "
+            "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
+            (FP203_SYNC_KEY,))
         return True
 
     @staticmethod
@@ -1428,7 +1516,7 @@ PRICE_SYMBOLS = {
     "AMD": "AMD", "META": "META", "AAPL": "AAPL", "ORCL": "ORCL",
     "PLTR": "PLTR", "AMAT": "AMAT", "LRCX": "LRCX", "GOLD": "GOLD",
     "KGC": "KGC", "AU": "AU", "HL": "HL", "BRK.B": "BRK-B",
-    "COST": "COST", "LLY": "LLY", "V": "V", "SPCX": "SPCX",
+    "COST": "COST", "LLY": "LLY", "V": "V", "SPCX": "SPCX", "MP": "MP",
 }
 # Finnhub free tier is US quotes: Samsung (Korea) stays on the
 # delayed Yahoo feed, labelled as such. Berkshire uses the
@@ -2119,6 +2207,7 @@ NEWS_ALIASES = {
     "BRK.B": ("berkshire",), "COST": ("costco",),
     "LLY": ("eli lilly", "lilly"), "V": ("visa",),
     "SPCX": ("spacex", "space exploration technologies"),
+    "MP": ("mp materials",),
     "TSLA": ("tesla",),
 }
 
@@ -2424,7 +2513,7 @@ def fetch_market_prices(tickers, fetcher=None, now=None):
 # SPCX) and got "no price found". Name-to-ticker aliases plus
 # fuzzy name search over the sector universe + seeds.
 NAME_ALIASES = {
-    "SPACEX": "SPCX", "TESLA": "TSLA", "APPLE": "AAPL",
+    "SPACEX": "SPCX", "MPMATERIALS": "MP", "MP MATERIALS": "MP", "TESLA": "TSLA", "APPLE": "AAPL",
     "GOOGLE": "GOOGL", "ALPHABET": "GOOGL", "AMAZON": "AMZN",
     "MICROSOFT": "MSFT", "NVIDIA": "NVDA", "META": "META",
     "FACEBOOK": "META", "NETFLIX": "NFLX", "DISNEY": "DIS",
