@@ -16,7 +16,7 @@ def test_pie_finalised_alphabet():
     assert "Alphabet chosen for the 15% slice" in HTML
     assert "first reserve" in HTML
     assert "of 7 pie companies checked" in HTML
-    assert "FP200" in HTML and "fp200-v1" in SW
+    assert "FP201" in HTML and "fp201-v1" in SW
 
 
 def test_microsoft_reserve_recommendation():

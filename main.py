@@ -6438,9 +6438,11 @@ def api_investing_market_lookup():
     if facts is None:
         return jsonify({"success": False,
                         "error": "No price found for " + ticker
-                                 + ". Check the ticker — UK "
-                                 "shares usually end .L, like "
-                                 "TSCO.L."}), 404
+                                 + " — check the ticker. Some "
+                                 "companies (like SpaceX) are "
+                                 "private and not on the stock "
+                                 "market. UK shares usually end "
+                                 ".L, like TSCO.L."}), 404
     return jsonify({"success": True, "lookup": facts})
 
 

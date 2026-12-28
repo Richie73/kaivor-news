@@ -1,0 +1,9 @@
+FP201 (28 Dec 2026): sector search bug fix. Root cause: Charts search
+box (FILTER) was passed as q= to the whole-market endpoint, so typing
+SPACEX emptied the Technology sector list (29 -> showing 0 of 0).
+Sector list now has its own "Search this sector" box (MKT_FILTER) with
+Clear search buttons (including in the empty state); chart/watchlist
+filter and ticker lookup no longer touch it. Default sector shows all
+companies. Ticker lookup text/result persist across re-renders, Add
+button rebinds. Lookup failure message now explains private companies
+(like SpaceX) are not on the stock market. SW fp201-v1.

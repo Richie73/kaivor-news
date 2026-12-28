@@ -104,7 +104,7 @@ a{color:var(--accent)}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP200</div></header>
+<div class="ver">FP201</div></header>
 <main>
 <h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -162,7 +162,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money=v=>'£'+Number(v||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money0=v=>'£'+Math.round(Number(v||0)).toLocaleString('en-GB');
-let STATE=null, TAB='dashboard', FILTER='', PRICES_TRIED=false, MARKET=null, MKT_SECTOR='', MKT_PRICES={}, MKT_TRIED=false, OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null, INSIGHT_SUB=null, NEWS=null, ALERTED={}, REC_RISK='higher', REC_FOCUS='both';
+let STATE=null, TAB='dashboard', FILTER='', PRICES_TRIED=false, MARKET=null, MKT_SECTOR='', MKT_FILTER='', ANY_TICKER='', ANY_RESULT='', ANY_LOOKUP=null, MKT_PRICES={}, MKT_TRIED=false, OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null, INSIGHT_SUB=null, NEWS=null, ALERTED={}, REC_RISK='higher', REC_FOCUS='both';
 const CHECK_ORDER=['sells','growth','cash','debt','priced_in','kill_risk','sell_reason'];
 const CHECK_HINTS={
  sells:'What does it sell, and who pays for it? If you cannot explain it, it is not understood yet.',
@@ -625,7 +625,7 @@ function filterHtml(id){
 }
 function bindFilter(id){
  const el=$(id);if(!el)return;
- el.oninput=()=>{FILTER=el.value;const pos=el.selectionStart;if(id==='chartFilter'){MARKET=null;MKT_TRIED=false}render();const n=$(id);if(n){n.focus();n.setSelectionRange(pos,pos)}};
+ el.oninput=()=>{FILTER=el.value;const pos=el.selectionStart;render();const n=$(id);if(n){n.focus();n.setSelectionRange(pos,pos)}};
 }
 function matchesFilter(c){
  const q=FILTER.trim().toLowerCase();
@@ -639,6 +639,8 @@ function marketHtml(){
   +MARKET.sectors.map(x=>'<button class="tab'+(MKT_SECTOR===x.name?' on':'')+'" data-sector="'+esc(x.name)+'">'+esc(x.name)+' ('+x.count+')</button>').join('')+'</div>';
  const sec=MARKET.sectors.find(x=>x.name===MKT_SECTOR);
  if(sec)h+='<p class="meta" style="margin:0 0 10px"><strong>'+esc(sec.name)+':</strong> '+esc(sec.what)+'</p>';
+ h+='<div class="row" style="margin:0 0 12px;align-items:center"><input id="mktFilter" type="search" placeholder="Search this sector…" value="'+esc(MKT_FILTER)+'" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Search this sector" style="flex:1;margin:0">'
+  +(MKT_FILTER?'<button class="btn small" id="mktClear">Clear search</button>':'')+'</div>';
  const mine={};(STATE.companies||[]).forEach(c=>{if(c.ticker)mine[c.ticker]=c});
  h+=MARKET.companies.map(c=>{
   const pr=MKT_PRICES[c.ticker]||(DECISION&&DECISION.prices||{})[c.ticker];
@@ -650,15 +652,15 @@ function marketHtml(){
    +(owned?'<span class="pill">In your watchlist</span>':'<button class="btn small" data-mkt-add="'+esc(c.ticker)+'">＋ Watch</button>')
    +'</span></div>';
  }).join('');
- if(!MARKET.companies.length)h+='<div class="card empty">No company matches. Try the ticker search below — UK shares usually end .L, like TSCO.L.</div>';
+ if(!MARKET.companies.length)h+='<div class="card empty">No company in this sector matches “'+esc(MKT_FILTER)+'”. <button class="btn small" id="mktClear2">Clear search</button> Or try the ticker search below — UK shares usually end .L, like TSCO.L.</div>';
  h+='<article class="card"><h2>Search any ticker</h2><p class="meta">Type any market symbol. If a real price comes back, you can add it to your watchlist. UK shares usually end .L (TSCO.L), Korea .KS.</p>'
-  +'<label for="anyTicker">Ticker</label><input id="anyTicker" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="e.g. TSCO.L">'
-  +'<div class="row"><button class="btn primary" id="anyLookup">Look it up</button></div><div id="anyResult"></div></article>';
+  +'<label for="anyTicker">Ticker</label><input id="anyTicker" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="e.g. TSCO.L" value="'+esc(ANY_TICKER)+'">'
+  +'<div class="row"><button class="btn primary" id="anyLookup">Look it up</button></div><div id="anyResult">'+ANY_RESULT+'</div></article>';
  return h;
 }
 async function loadMarket(){
  try{
-  const d=await api('/api/investing/market?sector='+encodeURIComponent(MKT_SECTOR)+'&q='+encodeURIComponent(FILTER));
+  const d=await api('/api/investing/market?sector='+encodeURIComponent(MKT_SECTOR)+'&q='+encodeURIComponent(MKT_FILTER));
   MARKET=d.market;
   const tickers=MARKET.companies.map(c=>c.ticker).filter(t=>!MKT_PRICES[t]);
   if(tickers.length){
@@ -667,9 +669,18 @@ async function loadMarket(){
   }
  }catch(e){}
  MKT_TRIED=true;
- if(TAB==='charts'&&CHART_ID===null)render();
+ if(TAB==='charts'&&CHART_ID===null){render();if(MKT_FOCUS){const n=$('mktFilter');if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(e){}}}}
 }
+let MKT_TIMER=null, MKT_FOCUS=false;
+function reloadMarket(){MKT_TRIED=false;loadMarket()}
 function bindMarket(){
+ const mf=$('mktFilter');
+ if(mf)mf.oninput=()=>{MKT_FILTER=mf.value;MKT_FOCUS=true;clearTimeout(MKT_TIMER);MKT_TIMER=setTimeout(()=>{const pos=mf.selectionStart;reloadMarket();const n=$('mktFilter');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}},350)};
+ ['mktClear','mktClear2'].forEach(id=>{const b=$(id);if(b)b.onclick=()=>{MKT_FILTER='';reloadMarket()}});
+ const at=$('anyTicker');if(at)at.oninput=()=>{ANY_TICKER=at.value};
+ const aa=$('anyAdd');if(aa&&ANY_LOOKUP)aa.onclick=async()=>{const x=ANY_LOOKUP;
+  try{await api('/api/investing/companies','POST',{name:x.name,ticker:x.ticker,stage:'idea',source:'Ticker search',next_question:'Work through the seven scorecard checks.',notes:'Idea from ticker search, not checked yet. '+(x.what||'')});
+   toast(x.name+' added to your watchlist.');await load();}catch(e){toast(e.message)}};
  document.querySelectorAll('[data-sector]').forEach(b=>b.onclick=()=>{MKT_SECTOR=b.dataset.sector;MARKET=null;MKT_TRIED=false;render();loadMarket()});
  document.querySelectorAll('[data-mkt-add]').forEach(b=>b.onclick=async()=>{
   const c=(MARKET.companies||[]).find(x=>x.ticker===b.dataset.mktAdd);if(!c)return;
@@ -678,18 +689,19 @@ function bindMarket(){
  const lk=$('anyLookup');
  if(lk)lk.onclick=async()=>{
   const t=$('anyTicker').value.trim().toUpperCase();if(!t){toast('Type a ticker first.');return}
-  $('anyResult').innerHTML='<p class="meta">Looking up '+esc(t)+'…</p>';
+  ANY_TICKER=t;ANY_RESULT='<p class="meta">Looking up '+esc(t)+'…</p>';$('anyResult').innerHTML=ANY_RESULT;
   try{
    const d=await api('/api/investing/market/lookup?ticker='+encodeURIComponent(t));
-   const x=d.lookup,pr=x.price;
-   $('anyResult').innerHTML='<p style="line-height:1.5"><strong>'+esc(x.name)+' ('+esc(x.ticker)+')</strong> '
+   const x=d.lookup,pr=x.price;ANY_LOOKUP=x;
+   ANY_RESULT='<p style="line-height:1.5"><strong>'+esc(x.name)+' ('+esc(x.ticker)+')</strong> '
     +curSym(pr.currency)+pr.price.toLocaleString('en-GB',{minimumFractionDigits:2})
     +' <span class="meta">'+esc(pr.label||'')+(x.what?' · '+esc(x.what):'')+'</span></p>'
     +'<div class="row"><button class="btn primary" id="anyAdd">＋ Add to watchlist</button></div>';
+   $('anyResult').innerHTML=ANY_RESULT;
    $('anyAdd').onclick=async()=>{
     try{await api('/api/investing/companies','POST',{name:x.name,ticker:x.ticker,stage:'idea',source:'Ticker search',next_question:'Work through the seven scorecard checks.',notes:'Idea from ticker search, not checked yet. '+(x.what||'')});
      toast(x.name+' added to your watchlist.');await load();}catch(e){toast(e.message)}};
-  }catch(e){$('anyResult').innerHTML='<p class="meta">'+esc(e.message)+'</p>'}
+  }catch(e){ANY_RESULT='<p class="meta">'+esc(e.message)+'</p>';$('anyResult').innerHTML=ANY_RESULT}
  };
 }
 function renderChartsTab(){
