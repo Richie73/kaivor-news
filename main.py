@@ -83,6 +83,8 @@ from fp170_packs import (
 from fp170_store import fp170_store_or_none
 from genretube_store import genretube_store_or_none
 from investing_store import (decision_view, fetch_company_news,
+                             human_news_date, match_company_news,
+                             news_is_junk,
                              fetch_history, fetch_live_prices,
                              fetch_market_prices, fetch_prices,
                              investing_store_or_none, lookup_ticker,
@@ -6381,7 +6383,9 @@ def api_investing_decision():
             for a in articles:
                 title = str(a.get("title") or "")
                 link = a.get("link") or a.get("url")
-                if name.split()[0].lower() in title.lower() and link:
+                if link and match_company_news(
+                        title, ticker, name,
+                        a.get("source") or ""):
                     hits.append({"title": title,
                                  "url": link,
                                  "source": a.get("source") or ""})
@@ -6587,10 +6591,14 @@ def api_investing_news():
         items = []
         finnhub_items = fetch_company_news(store.finnhub_key())
         for item in finnhub_items:
+            if news_is_junk(item.get("title"),
+                            item.get("source")):
+                continue
             item = dict(item)
             item["company"] = names.get(item["ticker"],
                                          item["ticker"])
             item["via"] = "Finnhub"
+            item["date"] = human_news_date(item.get("ts"))
             items.append(item)
         seen = {i["url"] for i in items}
         with _news_lock:
@@ -6602,12 +6610,15 @@ def api_investing_news():
                 link = a.get("link") or a.get("url")
                 if not link or link in seen:
                     continue
-                if name.split()[0].lower() in title.lower():
+                if match_company_news(
+                        title, ticker, name,
+                        a.get("source") or ""):
                     items.append({
                         "ticker": ticker, "company": name,
                         "title": title, "url": link,
                         "source": a.get("source") or "Kaivor feed",
-                        "date": str(a.get("published") or ""),
+                        "date": human_news_date(
+                            a.get("published_ts") or 0),
                         "ts": a.get("published_ts") or 0,
                         "summary": "", "via": "Kaivor news"})
                     seen.add(link)

@@ -1,0 +1,13 @@
+FP202 Investing News relevance (28 Dec 2026 screenshot)
+- Root cause: Kaivor-feed matcher used first word of company name
+  as substring; "Pan" matched panel/Japanese, tagging Pan
+  American Silver on a monitor-panel and an anime story.
+- Whole-word full name / distinctive alias / ticker match only,
+  company as headline subject (match in first 60%), generic
+  words (Pan/Silver/Gold) never match alone. Same matcher now
+  used for decision news mentions.
+- Junk excluded: deals/shopping/firmware/update posts;
+  HotUKDeals excluded entirely from investing news. Finnhub
+  company news preferred, junk-filtered; honest empty state.
+- Dates human: Today 07:19 / Yesterday 21:04 / 24 Dec
+  (Europe/London), no raw ISO timestamps.

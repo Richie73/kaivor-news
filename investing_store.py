@@ -2086,6 +2086,114 @@ def fetch_company_news(api_key, fetcher=None, now=None):
     return out
 
 
+# FP202: Investing News relevance. Root cause of 28 Dec garbage:
+# route matched name.split()[0] as substring, so "Pan" (Pan
+# American Silver) matched "panel" and "Japanese". Now: whole-word
+# full name / distinctive alias / ticker, company near the front
+# of the headline (subject, not passing mention), junk excluded.
+NEWS_EXCLUDE_SOURCES = ("hotukdeals",)
+NEWS_JUNK = (
+    "firmware", "% off", "voucher", "coupon", "discount code",
+    "trending picks", "amazon haul", "price drop", "deal of",
+    "black friday", "rolling out to", "update rolling out",
+    "how to watch", "best deals", "save \u00a3", "now \u00a3",
+)
+# Distinctive aliases only; generic first words (Pan, American,
+# Silver, Gold) never match alone.
+NEWS_ALIASES = {
+    "NVDA": ("nvidia",), "GOOGL": ("alphabet", "google"),
+    "AVGO": ("broadcom",), "ASML": ("asml",),
+    "MU": ("micron",), "MSFT": ("microsoft",),
+    "AEM": ("agnico",), "WPM": ("wheaton",),
+    "NEM": ("newmont",), "PAAS": ("pan american silver",),
+    "AMZN": ("amazon",), "TSM": ("tsmc", "taiwan semiconductor"),
+    "B": ("barrick",), "FNV": ("franco-nevada", "franco nevada"),
+    "005930": ("samsung electronics", "samsung"),
+    "SNPS": ("synopsys",), "AMD": ("advanced micro devices",),
+    "META": ("meta platforms", "facebook", "instagram"),
+    "AAPL": ("apple",), "ORCL": ("oracle",),
+    "PLTR": ("palantir",), "AMAT": ("applied materials",),
+    "LRCX": ("lam research",), "GOLD": ("barrick gold",),
+    "KGC": ("kinross",), "AU": ("anglogold",),
+    "HL": ("hecla",), "BRK-B": ("berkshire",),
+    "BRK.B": ("berkshire",), "COST": ("costco",),
+    "LLY": ("eli lilly", "lilly"), "V": ("visa",),
+    "SPCX": ("spacex", "space exploration technologies"),
+    "TSLA": ("tesla",),
+}
+
+
+def _whole_word(haystack, phrase):
+    import re as _re
+    m = _re.search(r"(?<![a-z0-9])" + _re.escape(phrase) +
+                   r"(?![a-z0-9])", haystack)
+    return m.start() if m else -1
+
+
+def news_is_junk(title, source=""):
+    src = str(source or "").lower().replace(" ", "")
+    if any(x in src for x in NEWS_EXCLUDE_SOURCES):
+        return True
+    t = str(title or "").lower()
+    return any(j in t for j in NEWS_JUNK)
+
+
+def match_company_news(title, ticker, name, source=""):
+    """High-confidence Kaivor-feed match: whole-word name/alias/
+    ticker in the headline, company as subject (match starts in
+    first 60% of title), junk/deals excluded."""
+    title = str(title or "").strip()
+    if not title or news_is_junk(title, source):
+        return False
+    low = title.lower()
+    phrases = list(NEWS_ALIASES.get(ticker, ()))
+    full = str(name or "").strip().lower()
+    if full and full not in phrases:
+        phrases.append(full)
+    # Distinctive single-word full names (Nvidia, Micron...) ok;
+    # multi-word names must match in full, never first word alone.
+    limit = max(40, int(len(low) * 0.6))
+    for phrase in phrases:
+        pos = _whole_word(low, phrase)
+        if 0 <= pos <= limit:
+            return True
+    # Ticker as printed code, e.g. (NVDA) / NVDA: , len>=3 only
+    # so B/V/AU never match stray letters.
+    if ticker and len(ticker) >= 3:
+        import re as _re
+        m = _re.search(r"(?<![A-Z0-9])" + _re.escape(ticker) +
+                       r"(?![A-Z0-9])", title)
+        if m and m.start() <= limit:
+            return True
+    return False
+
+
+def human_news_date(ts, now=None):
+    """'Today 07:19' / 'Yesterday 21:04' / '24 Dec' (London)."""
+    import datetime as _dt
+    try:
+        ts = int(ts)
+    except Exception:
+        return ""
+    if ts <= 0:
+        return ""
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("Europe/London")
+    except Exception:
+        tz = _dt.timezone.utc
+    when = _dt.datetime.fromtimestamp(ts, tz)
+    today = (_dt.datetime.fromtimestamp(now, tz).date()
+             if now else _dt.datetime.now(tz).date())
+    if when.date() == today:
+        return "Today " + when.strftime("%H:%M")
+    if when.date() == today - _dt.timedelta(days=1):
+        return "Yesterday " + when.strftime("%H:%M")
+    if when.year == today.year:
+        return when.strftime("%d %b").lstrip("0")
+    return when.strftime("%d %b %Y").lstrip("0")
+
+
 # FP198 AI recommendations: deterministic rules over Richie's
 # own scorecards + prices + news presence. No live model call
 # per view, no return promises. Eddie-authored takes above;
