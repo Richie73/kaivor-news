@@ -82,7 +82,7 @@ from fp170_packs import (
 )
 from fp170_store import fp170_store_or_none
 from genretube_store import genretube_store_or_none
-from investing_store import investing_store_or_none
+from investing_store import decision_view, fetch_prices, investing_store_or_none
 from genretube_seed import GENRES as GENRETUBE_GENRES
 from encore_hub import (
     DEFAULT_NEW_WEEK, LIBRIVOX as ENCORE_LIBRIVOX, MOODS as ENCORE_MOODS,
@@ -6276,6 +6276,60 @@ def api_investing_settings_save():
         return jsonify({"success": False,
                         "error": "Investing is unavailable right now."}), 503
     return jsonify({"success": True, "settings": settings})
+
+
+@app.route("/api/investing/decision", methods=["GET"])
+def api_investing_decision():
+    """FP195: pie-or-single-stock decision view (PIN-gated).
+
+    Prices from the free Yahoo chart feed Kaivor markets already
+    use; news mentions from Kaivor's own ingested feed cache.
+    Either may be empty; the UI says so plainly.
+    """
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        state = store.state()
+        prices = fetch_prices()
+        import datetime as _dt
+        today = _dt.datetime.now(_dt.timezone.utc).strftime("%d %b %Y")
+        view = decision_view(state["companies"], state["holdings"],
+                             prices,
+                             weekly=state["settings"]["weekly"],
+                             today=today)
+        names = {}
+        for c in state["companies"]:
+            if c.get("ticker"):
+                names[c["ticker"]] = c["name"]
+        mentions = {}
+        with _news_lock:
+            articles = list(_news_cache.get("articles") or [])
+        for ticker, name in names.items():
+            hits = []
+            for a in articles:
+                title = str(a.get("title") or "")
+                link = a.get("link") or a.get("url")
+                if name.split()[0].lower() in title.lower() and link:
+                    hits.append({"title": title,
+                                 "url": link,
+                                 "source": a.get("source") or ""})
+                if len(hits) >= 2:
+                    break
+            if hits:
+                mentions[ticker] = hits
+        view["news_mentions"] = mentions
+        view["weekly_scan_note"] = (
+            "Eddie's Wednesday scan looks for new research "
+            "candidates and feeds the Suggestions tab. It stays "
+            "quiet unless something genuinely fits.")
+        return jsonify({"success": True, "decision": view})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
 
 
 

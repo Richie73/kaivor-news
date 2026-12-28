@@ -25,15 +25,19 @@ CHECK_KEYS = (
     "kill_risk",
     "sell_reason",
 )
+# FP195: plain-English questions (Richie, 28 Dec 2026: "I don't
+# understand it"). Same check keys, so saved ratings/notes carry over.
 CHECK_LABELS = {
-    "sells": "What it sells, and to whom",
-    "growth": "Growth over several years",
-    "cash": "Real cash generation",
-    "debt": "Debt",
-    "priced_in": "What's already priced in",
-    "kill_risk": "What could kill the idea",
-    "sell_reason": "Why I would sell",
+    "sells": "Does it sell something real?",
+    "growth": "Is it growing?",
+    "cash": "Does it make real cash?",
+    "debt": "Too much debt?",
+    "priced_in": "Is it already expensive?",
+    "kill_risk": "What could kill it?",
+    "sell_reason": "Why would I sell?",
 }
+RATING_WORDS = {"strong": "Strong", "mixed": "OK",
+                "concern": "Weak", "": "Not checked yet"}
 
 _NEXT = (
     "Check Trading 212 ISA availability, then work through the "
@@ -286,6 +290,170 @@ FP181_COMPANIES = {
         },
     },
 }
+
+# FP195 (28 Dec 2026): plain-English dashboard content. One line
+# per company on what it actually does, the accepted hypothetical
+# pie shape with pound slices of Richie's £25/week, a glossary,
+# and dated research suggestions. Research ideas only: Eddie's
+# research, Richie's decision, no return promises, no prices.
+PLAIN_WHAT = {
+    "NVDA": "Makes the AI chips everyone is queueing for.",
+    "AVGO": "Makes custom AI chips and networking kit for the big cloud firms.",
+    "TSM": "Builds chips designed by other companies. Based in Taiwan.",
+    "ASML": "Makes the only machines that can print the most advanced chips.",
+    "005930": "Memory chips, phones and TVs. South Korean giant.",
+    "MSFT": "Windows, Office and the Azure cloud businesses rent.",
+    "GOOGL": "Google search, YouTube and a fast-growing cloud business.",
+    "AMZN": "Amazon shops plus the AWS cloud businesses rent.",
+    "MU": "Makes the memory chips AI machines need.",
+    "NEM": "World's biggest gold miner.",
+    "AEM": "Gold miner in safer countries: Canada, Australia, Finland.",
+    "WPM": "Doesn't dig: pays miners upfront, buys their gold cheap.",
+    "FNV": "Doesn't dig: takes a cut of other firms' mines.",
+    "B": "Big gold miner, some mines in riskier countries.",
+    "PAAS": "Silver and gold miner, mostly in the Americas.",
+    "SNPS": "Software engineers use to design chips. Now owns Ansys simulation software too.",
+}
+# Accepted hypothetical shape (24 Dec 2026), not yet built in
+# Trading 212. Microsoft-or-Alphabet is one slot, still to choose.
+PIE_PLAN = [
+    {"ticker": "NVDA", "name": "Nvidia", "pct": 20},
+    {"ticker": "AVGO", "name": "Broadcom", "pct": 15},
+    {"ticker": "ASML", "name": "ASML", "pct": 15},
+    {"ticker": "MSFT/GOOGL", "name": "Microsoft or Alphabet", "pct": 15},
+    {"ticker": "AEM", "name": "Agnico Eagle Mines", "pct": 15},
+    {"ticker": "WPM", "name": "Wheaton Precious Metals", "pct": 10},
+    {"ticker": "MU", "name": "Micron", "pct": 10},
+]
+GLOSSARY = [
+    ("Pie", "Trading 212 lets you split your £25 a week across several companies automatically, like slices of a pie. You build it in Trading 212; this app just plans it."),
+    ("Slice", "One company's share of the pie. A 20% slice of £25 is £5 a week."),
+    ("ISA", "A tax-free wrapper. Gains and dividends inside a stocks and shares ISA are not taxed. Yours is with Trading 212."),
+    ("Scorecard", "Seven plain questions asked about a company before you'd buy. It never adds up to a buy verdict."),
+    ("Watchlist", "Companies you're keeping an eye on. Being on the list means nothing is bought."),
+    ("Ticker", "The short code for a company on the stock market, like NVDA for Nvidia."),
+]
+DASHBOARD_FACTS = {
+    "weekly": 25,
+    "deposited": 315,
+    "deposited_note": "£290 on 23 Dec + £25 on 24 Dec 2026, into Trading 212.",
+    "bought_note": "Nothing bought yet. The pie does not exist in Trading 212 yet.",
+    "plan_sentence": "£25 a week into your Trading 212 ISA, spread across seven companies you chose to research: AI and tech for growth, gold firms as a steadier leg. Long-term pot, money you are happy to lose.",
+}
+# Dated research suggestions (28 Dec 2026). Figures checked live
+# that day against company results reporting; source links kept.
+SUGGESTIONS = [
+    {
+        "id": "asml-checked",
+        "title": "ASML: checks now done",
+        "date": "28 Dec 2026",
+        "what": PLAIN_WHAT["ASML"],
+        "why": "It fits your tech/AI hunting ground as the bottleneck of the whole chip industry: record sales of €11.7bn in Q3 2026, up 55% on a year earlier, and it says planned supply for 2027 and 2028 still won't meet customer demand.",
+        "risk": "Only a handful of giant customers, and export rules keep its best machines out of China. A chip-spending pause hits it hard.",
+        "next": "Confirm which ASML listing your Trading 212 ISA shows (Amsterdam in euros or New York in dollars) and any currency charge.",
+        "ticker": "ASML",
+        "sources": [
+            ("ASML Q3 2026 results summary", "https://thebenchmarque.com/articles/2026-12-10-asml-q3-2026-high-na-euv-exe5200-monopoly-audit"),
+        ],
+    },
+    {
+        "id": "microsoft-vs-alphabet",
+        "title": "Microsoft or Alphabet: pick one for the 15% slice",
+        "date": "28 Dec 2026",
+        "what": "Both rent cloud computing to businesses and sell AI. Microsoft is the steadier office-software giant; Alphabet is Google search and YouTube plus the faster-growing cloud.",
+        "why": "Latest quarter (to Sep 2026): Microsoft revenue $92.3bn, up 19%, Azure cloud up 48%. Alphabet revenue $127.6bn, up 25%, Google Cloud up 103% to $30.7bn. Alphabet is growing faster; Microsoft looks steadier.",
+        "risk": "Both are spending enormous sums building AI data centres. If AI demand slows, that spending hurts. Alphabet also faces search competition and regulators; Microsoft leans heavily on OpenAI.",
+        "next": "Read both scorecards, then choose. There is no wrong answer here, just steady (Microsoft) versus faster-growing (Alphabet).",
+        "ticker": "MSFT",
+        "sources": [
+            ("Microsoft Q1 FY27 results", "https://www.unite.ai/microsoft-posts-19-revenue-growth-as-azure-revenue-jumps-48/"),
+            ("Alphabet Q3 2026 results", "https://capital.com/en-gb/analysis/alphabet-third-quarter-2026-earnings-review"),
+        ],
+    },
+    {
+        "id": "synopsys",
+        "title": "Synopsys: worth adding to your watchlist?",
+        "date": "28 Dec 2026",
+        "what": PLAIN_WHAT["SNPS"],
+        "why": "It was on all four bank 'best companies for 2027' lists checked on 25 Dec. Revenue $9.77bn in its year to Oct 2026, up 39% after buying Ansys, with about $14bn of orders booked ahead. Every AI chip starts life in software like this.",
+        "risk": "The Ansys deal was huge ($34.9bn), profit on paper fell 41% to $790m, and there is a lot of deal debt and goodwill to work through. Export rules on chip software are a live threat.",
+        "next": "Add it to the watchlist below if you like the sound of it, then Eddie runs the seven checks. It is not in your pie plan unless you put it there.",
+        "ticker": "SNPS",
+        "add_name": "Synopsys",
+        "sources": [
+            ("Synopsys FY2026 results", "https://tickersage.com/analysis/synopsys-ansys-year-one-earnings-cash/"),
+        ],
+    },
+    {
+        "id": "newmont-backup",
+        "title": "Newmont: the spare gold leg",
+        "date": "28 Dec 2026",
+        "what": PLAIN_WHAT["NEM"],
+        "why": "Already checked on 24 Dec and the cheapest of the gold firms compared then. It is your ready-made backup if Agnico or Wheaton ever fails a check.",
+        "risk": "Same gold-price risk as the others, plus mines in more countries to go wrong.",
+        "next": "Nothing now. It stays on the watchlist as the substitute.",
+        "ticker": "NEM",
+        "sources": [],
+    },
+]
+
+# FP195 sync: first-pass checks for ASML, Microsoft and Alphabet
+# (checked live 28 Dec 2026), gap-fill only. Notes/next update
+# only where still exactly the FP181 text; checks insert only
+# where absent/empty; sell_reason never synced (Richie's call).
+FP195_SYNC_KEY = "fp195-plain-english-2026-12-28"
+FP195_COMPANIES = {
+    "ASML": {
+        "next_question": "Confirm which listing your Trading 212 ISA shows (Amsterdam/euros or New York/dollars). Hypothetical 15% pie slice, pending your final decision.",
+        "notes": "Research idea only, not a recommendation. " + PLAIN_WHAT["ASML"] + " First-pass checks done 28 Dec 2026 from Q3 2026 results.",
+        "checks": {
+            "sells": ("strong", "Only maker of EUV machines that print the most advanced chips, plus service on machines already installed (€3.3bn of Q3 2026 sales)."),
+            "growth": ("strong", "Record Q3 2026 sales €11.7bn, up 55% on a year earlier; full-year 2026 guided to €44-45bn; supply for 2027-28 still short of demand."),
+            "cash": ("strong", "€11.4bn free cash flow in Q3 2026 alone (customer downpayments help); cash and short-term investments €12.7bn."),
+            "debt": ("strong", "Cash pile far outweighs borrowings; pays dividends and buys back shares (€4.1bn bought back in Q3)."),
+            "priced_in": ("mixed", "Everyone knows it is a monopoly, so the price expects years of strong growth. Any chip-spending pause would hurt."),
+            "kill_risk": ("mixed", "Few giant customers (top four about 61% of sales), EUV banned from China, and a chip cycle downturn."),
+        },
+    },
+    "MSFT": {
+        "next_question": "Choose Microsoft or Alphabet for the hypothetical 15% pie slice, then confirm the Trading 212 ISA listing.",
+        "notes": "Research idea only, not a recommendation. " + PLAIN_WHAT["MSFT"] + " First-pass checks done 28 Dec 2026 from quarter to Sep 2026.",
+        "checks": {
+            "sells": ("strong", "Azure cloud, Microsoft 365/Office, Windows, LinkedIn, Xbox. Cloud is now the biggest earner."),
+            "growth": ("strong", "Revenue $92.3bn in quarter to Sep 2026, up 19%; Azure up 48%, guided 49-50% next quarter."),
+            "cash": ("mixed", "Hugely profitable (operating income $45.9bn in the quarter) but spending about $170bn in 2026 building AI data centres, which squeezes spare cash."),
+            "debt": ("strong", "One of the strongest balance sheets in tech; borrowing is not a worry."),
+            "priced_in": ("mixed", "Priced as a safe giant. Growth is strong, so disappointment would come from AI spending not paying back."),
+            "kill_risk": ("mixed", "Heavy reliance on OpenAI (about 11% of revenue), AI demand slowing, regulators, big outages."),
+        },
+    },
+    "GOOGL": {
+        "next_question": "Choose Alphabet or Microsoft for the hypothetical 15% pie slice, then confirm the Trading 212 ISA listing.",
+        "notes": "Research idea only, not a recommendation. " + PLAIN_WHAT["GOOGL"] + " First-pass checks done 28 Dec 2026 from Q3 2026 results.",
+        "checks": {
+            "sells": ("strong", "Google search and YouTube adverts, subscriptions, and Google Cloud renting AI computing."),
+            "growth": ("strong", "Revenue $127.6bn in Q3 2026, up 25%; Google Cloud up 103% to $30.7bn."),
+            "cash": ("mixed", "Still very profitable (operating income $40.6bn) but spent $51.4bn in one quarter on AI kit; spare cash went negative that quarter."),
+            "debt": ("strong", "Vast cash generation over years; debt is not the worry, spending discipline is."),
+            "priced_in": ("mixed", "Faster growth than Microsoft, but the price now expects the cloud boom to continue."),
+            "kill_risk": ("mixed", "AI chatbots eating search, regulators trying to break it up, and the huge AI spending bill."),
+        },
+    },
+}
+
+
+def plan_fp195_company_sync(current, ticker):
+    """Fields FP195 may set: only where still at the FP181 text."""
+    sync = FP195_COMPANIES.get(ticker)
+    prior = FP181_COMPANIES.get(ticker)
+    if sync is None or prior is None:
+        return {}
+    plan = {}
+    for field in ("next_question", "notes"):
+        if current.get(field) == prior[field]:
+            plan[field] = sync[field]
+    return plan
+
 
 
 def seeded_defaults(ticker):
@@ -547,6 +715,7 @@ class InvestingStore:
             # this transaction under the advisory lock; the flag
             # makes it one-time across instances and restarts.
             self._apply_fp181_sync(conn)
+            self._apply_fp195_sync(conn)
 
     @staticmethod
     def _apply_fp181_sync(conn):
@@ -604,6 +773,48 @@ class InvestingStore:
             "INSERT INTO public.investing_sync_flags (sync_key) "
             "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
             (FP181_SYNC_KEY,))
+        return True
+
+
+    @staticmethod
+    def _apply_fp195_sync(conn):
+        applied = conn.execute(
+            "SELECT sync_key FROM public.investing_sync_flags "
+            "WHERE sync_key=%s", (FP195_SYNC_KEY,)).fetchone()
+        if applied:
+            return False
+        rows = conn.execute(
+            "SELECT id,ticker,next_question,notes "
+            "FROM public.investing_companies").fetchall()
+        for company_id, ticker, next_q, notes in rows:
+            sync = FP195_COMPANIES.get(ticker)
+            if sync is None:
+                continue
+            plan = plan_fp195_company_sync(
+                {"next_question": next_q, "notes": notes}, ticker)
+            if plan:
+                assignments = ", ".join(f"{k}=%s" for k in plan)
+                conn.execute(
+                    f"UPDATE public.investing_companies "
+                    f"SET {assignments}, updated_at=now() "
+                    f"WHERE id=%s",
+                    (*plan.values(), company_id))
+            for check_key, (rating, check_notes) in \
+                    sync["checks"].items():
+                conn.execute(
+                    "INSERT INTO public.investing_checks "
+                    "(company_id,check_key,rating,notes) "
+                    "VALUES (%s,%s,%s,%s) "
+                    "ON CONFLICT (company_id,check_key) DO UPDATE "
+                    "SET rating=EXCLUDED.rating, "
+                    "notes=EXCLUDED.notes, updated_at=now() "
+                    "WHERE public.investing_checks.rating='' "
+                    "AND public.investing_checks.notes=''",
+                    (company_id, check_key, rating, check_notes))
+        conn.execute(
+            "INSERT INTO public.investing_sync_flags (sync_key) "
+            "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
+            (FP195_SYNC_KEY,))
         return True
 
     @staticmethod
@@ -820,6 +1031,13 @@ class InvestingStore:
             "holdings": holdings,
             "settings": settings,
             "check_labels": CHECK_LABELS,
+            "rating_words": RATING_WORDS,
+            "plain_what": PLAIN_WHAT,
+            "pie_plan": PIE_PLAN,
+            "glossary": [{"term": t, "meaning": m}
+                         for t, m in GLOSSARY],
+            "dashboard": DASHBOARD_FACTS,
+            "suggestions": SUGGESTIONS,
             "stages": list(STAGES),
             "summary": portfolio_summary(holdings),
             "simulator": simulator_table(
@@ -835,3 +1053,196 @@ def investing_store_or_none():
         return InvestingStore(url)
     except ValueError:
         return None
+
+
+# FP195 decision view: "Pie or single stock right now?"
+# Prices come from the same free Yahoo chart endpoint Kaivor's
+# markets strip already uses in production (no key, no account).
+# Every price carries source + market date; if the fetch fails
+# the UI says prices are not live rather than inventing numbers.
+PRICE_SYMBOLS = {
+    "NVDA": "NVDA", "AVGO": "AVGO", "ASML": "ASML", "MSFT": "MSFT",
+    "GOOGL": "GOOGL", "AEM": "AEM", "WPM": "WPM", "MU": "MU",
+    "NEM": "NEM", "SNPS": "SNPS",
+}
+PRICE_SOURCE = "Yahoo Finance (free chart feed, same source as Kaivor markets)"
+_price_cache = {"at": 0.0, "data": None}
+PRICE_CACHE_SECONDS = 900
+
+
+def parse_yahoo_chart(payload):
+    """One symbol's price facts from a Yahoo chart payload, or None."""
+    try:
+        result = payload["chart"]["result"][0]
+        meta = result.get("meta") or {}
+        price = meta.get("regularMarketPrice")
+        if price is None:
+            return None
+        stamps = result.get("timestamp") or []
+        closes = ((result.get("indicators") or {}).get("quote")
+                  or [{}])[0].get("close") or []
+        series = [(t, c) for t, c in zip(stamps, closes)
+                  if c is not None]
+        month_change = None
+        if len(series) >= 2 and series[0][1]:
+            month_change = round(
+                (float(price) / float(series[0][1]) - 1) * 100, 1)
+        import datetime as _dt
+        market_time = meta.get("regularMarketTime")
+        date = (_dt.datetime.fromtimestamp(
+            market_time, _dt.timezone.utc).strftime("%d %b %Y")
+            if market_time else "")
+        prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+        day_change = None
+        if prev:
+            day_change = round((float(price) / float(prev) - 1) * 100, 2)
+        return {
+            "price": round(float(price), 2),
+            "currency": meta.get("currency") or "",
+            "date": date,
+            "day_change_pct": day_change,
+            "month_change_pct": month_change,
+            "source": PRICE_SOURCE,
+        }
+    except Exception:
+        return None
+
+
+def fetch_prices(fetcher=None, now=None):
+    """Prices for pie/watchlist symbols, cached 15 minutes.
+
+    fetcher(symbol) -> payload dict or None. Default uses requests
+    against the fixed Yahoo host with a fixed symbol allowlist.
+    Returns {ticker: facts} possibly empty; never raises.
+    """
+    import time as _time
+    now = _time.time() if now is None else now
+    if (_price_cache["data"] is not None
+            and now - _price_cache["at"] < PRICE_CACHE_SECONDS):
+        return _price_cache["data"]
+    if fetcher is None:
+        def fetcher(symbol):
+            import requests
+            url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+                   f"{symbol}?range=1mo&interval=1d")
+            r = requests.get(
+                url, headers={"User-Agent": "Mozilla/5.0 Kaivor-News"},
+                timeout=(3, 6))
+            r.raise_for_status()
+            return r.json()
+    out = {}
+    for ticker, symbol in PRICE_SYMBOLS.items():
+        try:
+            facts = parse_yahoo_chart(fetcher(symbol))
+        except Exception:
+            facts = None
+        if facts:
+            out[ticker] = facts
+    if out:
+        _price_cache["at"] = now
+        _price_cache["data"] = out
+    return out
+
+
+def concentration_maths(weekly=25.0, weeks=52):
+    """Worked £ examples: one stock vs the pie, same money."""
+    pot = round(weekly * weeks, 2)
+    largest = max(x["pct"] for x in PIE_PLAN)
+    smallest = min(x["pct"] for x in PIE_PLAN)
+    return {
+        "pot_after_year": pot,
+        "weekly": weekly,
+        "fall_pct": 30,
+        "single_stock_fall_loss": round(pot * 0.30, 2),
+        "pie_largest_fall_loss": round(pot * largest / 100 * 0.30, 2),
+        "pie_largest_pct": largest,
+        "pie_smallest_fall_loss": round(pot * smallest / 100 * 0.30, 2),
+        "pie_smallest_pct": smallest,
+        "single_stock_double_gain": pot,
+        "pie_largest_double_gain": round(pot * largest / 100, 2),
+    }
+
+
+def decision_view(companies, holdings, prices, weekly=25.0,
+                  today="28 Dec 2026"):
+    """Plain-English lean: pie or single stock right now?
+
+    Deterministic from data we actually have: checks done, pie
+    shape, holdings, prices (may be empty). A lean with reasons,
+    never an instruction; what would change it is spelled out.
+    """
+    by_ticker = {c.get("ticker"): c for c in companies
+                 if not c.get("archived")}
+    pie_tickers = ["NVDA", "AVGO", "ASML", "MSFT", "GOOGL",
+                   "AEM", "WPM", "MU"]
+    checked = [t for t in pie_tickers
+               if (by_ticker.get(t) or {}).get("checks_done", 0) >= 6]
+    unchecked = [t for t in pie_tickers if t not in checked]
+    sell_rule_set = any(
+        ((c.get("checks") or {}).get("sell_reason") or {}).get("rating")
+        for c in companies)
+    maths = concentration_maths(weekly)
+    reasons = []
+    if not holdings:
+        reasons.append(
+            "You have bought nothing yet, so the first move sets "
+            "the shape. A pie spreads that first £25 across seven "
+            "companies instead of betting it on one.")
+    reasons.append(
+        f"At £{weekly:g} a week, one bad company hurts much less "
+        f"in a pie: after a year (£{maths['pot_after_year']:,.0f} "
+        f"paid in), a 30% fall in your only stock loses "
+        f"£{maths['single_stock_fall_loss']:,.0f}; the same fall "
+        f"in the pie's biggest slice ({maths['pie_largest_pct']}%) "
+        f"loses £{maths['pie_largest_fall_loss']:,.0f}.")
+    if unchecked:
+        names = ", ".join(
+            (by_ticker.get(t) or {}).get("name", t) for t in unchecked)
+        reasons.append(
+            f"Checks are still missing for {names}, so no single "
+            "company has earned the whole £25 yet.")
+    else:
+        reasons.append(
+            f"All {len(checked)} pie companies have had their "
+            "checks, which is exactly what the pie plan needed.")
+    if not sell_rule_set:
+        reasons.append(
+            "Your sell rule is still blank. A pie is easier to "
+            "hold calmly while that gets decided.")
+    reasons.append(
+        "You are happy to take risk for growth, and the pie "
+        "keeps that: AI and tech for growth, gold firms as the "
+        "steadier leg. Risky is fine; all-in-one is a different "
+        "thing.")
+    change = [
+        "One company passes all seven checks strongly AND its "
+        "price has dipped for a reason that looks temporary, "
+        "not broken.",
+        "You confirm the company shows in your Trading 212 ISA "
+        "and you are happy with its currency.",
+        "Your sell rule is written down, so a fall has a plan "
+        "attached instead of a panic.",
+        "The single stock would be a top-up beside the pie, "
+        "not instead of it, sized so a 30% fall is annoying, "
+        "not damaging.",
+    ]
+    return {
+        "date": today,
+        "lean": "pie",
+        "headline": "Right now: the pie.",
+        "reasons": reasons,
+        "what_would_change": change,
+        "single_stock_when": (
+            "A single stock makes sense when you have checked it "
+            "properly, you can say in one sentence why it should "
+            "win, and losing 30% of that money would not change "
+            "your plans. It is a conviction bet: bigger wins, "
+            "bigger falls, all riding on one firm's luck."),
+        "maths": maths,
+        "checked_count": len(checked),
+        "checked_total": len(pie_tickers),
+        "prices_live": bool(prices),
+        "prices": prices or {},
+        "framing": "Eddie's research, your decision. Dated "
+                   + today + "; the lean moves when the facts do.",
+    }

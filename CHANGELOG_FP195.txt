@@ -1,0 +1,24 @@
+FP195 Plain-English Investing rebuild (Richie, 28 Dec 2026: "I don't understand it").
+SW fp195-v1.
+- Dashboard first: "Your £25 a week plan", £315 deposited / nothing bought,
+  pie plan with £ slices and one-line what each company does, progress,
+  one Next step card with checklist, glossary ("What does this mean?").
+- Watchlist grouped "In your pie plan" / "Also watching", status in words
+  (Checked ✓ / Partly checked / Not checked yet / Idea).
+- Scorecards: seven plain questions, Strong/OK/Weak words, notes preserved,
+  never a buy verdict. Same check keys, so saved answers carry over.
+- Suggestions tab: dated research ideas with why/risk/next check and source
+  links; ASML checked, Microsoft vs Alphabet, Synopsys add-to-watchlist,
+  Newmont backup. Eddie's research, Richie's decision; no return promises.
+- FP195 gap-fill sync: first-pass checks for ASML, Microsoft, Alphabet
+  (verified live 28 Dec 2026); never overwrites Richie's edits;
+  sell-reason stays blank for him.
+- Simulator renamed "What £25 a week could grow to" (guess, not promise);
+  portfolio renamed "What you own" with honest empty state.
+- Decision view "Pie or single stock right now?" (Richie follow-up 06:23):
+  dated lean with reasons from checks/pie/situation, concentration maths in
+  £ (£1,300/yr; 30% fall = £390 single vs £78 biggest pie slice), when a
+  single stock makes sense, what would change the lean. Prices from free
+  Yahoo chart feed (same source as Kaivor markets), source+date on every
+  price, honest "prices are not live right now" on failure. News mentions
+  from Kaivor's ingested feeds. Wednesday scan feeds Suggestions.

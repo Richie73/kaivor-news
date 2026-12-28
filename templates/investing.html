@@ -59,39 +59,54 @@ th:first-child,td:first-child{text-align:left}
 .empty{text-align:center;padding:28px 16px;color:var(--muted);line-height:1.5}
 .archived{opacity:.55}
 footer{color:var(--muted);font-size:.78rem;line-height:1.5;padding:18px 4px}
+.slice{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.slice:last-child{border-bottom:none}
+.slice b{white-space:nowrap}
+.nextcard{border-color:var(--accent)}
+.step{display:flex;gap:10px;padding:8px 0;line-height:1.45}
+.step .box{flex-shrink:0;width:24px;height:24px;border-radius:8px;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800}
+.step.done .box{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.word{font-weight:800}
+.word.strong{color:var(--good)}.word.concern{color:var(--bad)}
+details.gloss{margin-top:10px}
+details.gloss summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+details.gloss p{margin:6px 0;line-height:1.5;color:var(--muted);font-size:.9rem}
+a{color:var(--accent)}
 @media (max-width:420px){.grid{grid-template-columns:1fr 1fr}h1{font-size:1.32rem}}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP179 · v1.0</div></header>
+<div class="ver">FP195</div></header>
 <main>
-<h1>Research, not tips</h1>
-<p class="sub">Your watchlist, seven-check scorecards, £25-a-week simulator and manual portfolio tracker. Decisions stay yours.</p>
-<p class="risk"><strong>Risk notice:</strong> investment values can fall as well as rise, and you could get back less than you put in. Nothing here is personal investment advice or a recommendation to buy, sell or hold anything.</p>
+<h1>Your £25 a week plan</h1>
+<p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
+<p class="risk"><strong>Honest warning:</strong> shares can fall as well as rise, and you could get back less than you put in. Suggestions here are research ideas, not guaranteed advice and not a promise of profit.</p>
 <div class="tabs" role="tablist">
-<button class="tab on" data-tab="watchlist">Watchlist</button>
-<button class="tab" data-tab="simulator">Simulator</button>
-<button class="tab" data-tab="portfolio">Portfolio</button>
+<button class="tab on" data-tab="dashboard">Dashboard</button>
+<button class="tab" data-tab="watchlist">Watchlist</button>
+<button class="tab" data-tab="suggestions">Suggestions</button>
+<button class="tab" data-tab="simulator">What it could grow to</button>
+<button class="tab" data-tab="portfolio">What you own</button>
 </div>
 <section id="view"></section>
-<footer>Research candidates only. No live prices, no Trading 212 login and no trading in this tool — holdings and values are what you type in. Scorecard ratings record your research; they never add up to a recommendation.</footer>
+<footer>Eddie's research, your decision. This app never logs into Trading 212 and never buys or sells anything. Figures in suggestions are dated and linked to their source; there are no live prices here.</footer>
 </main>
 <div id="toast" role="status"></div>
 
-<dialog id="companyDlg"><h3 id="companyDlgTitle">Add candidate</h3>
-<p class="meta">A name for research. Adding it here is not a recommendation.</p>
+<dialog id="companyDlg"><h3 id="companyDlgTitle">Add a company</h3>
+<p class="meta">A company to research. Adding it here buys nothing.</p>
 <input type="hidden" id="cId">
 <label for="cName">Company</label><input id="cName" maxlength="120" autocomplete="off">
-<label for="cTicker">Ticker</label><input id="cTicker" maxlength="20" autocomplete="off">
-<label for="cStage">Stage</label>
-<select id="cStage"><option value="idea">Idea</option><option value="researching">Researching</option><option value="watching">Watching</option><option value="parked">Parked</option></select>
+<label for="cTicker">Ticker (its stock-market code)</label><input id="cTicker" maxlength="20" autocomplete="off">
+<label for="cStage">Where is it up to?</label>
+<select id="cStage"><option value="idea">Just an idea</option><option value="researching">Being checked</option><option value="watching">Watching</option><option value="parked">Parked</option></select>
 <label for="cSource">Where you found it</label><input id="cSource" maxlength="120">
-<label for="cNext">Next question</label><textarea id="cNext" maxlength="500"></textarea>
+<label for="cNext">Next thing to check</label><textarea id="cNext" maxlength="500"></textarea>
 <label for="cNotes">Notes</label><textarea id="cNotes" maxlength="2000"></textarea>
 <div class="row"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cSave">Save</button></div>
 </dialog>
 
-<dialog id="holdingDlg"><h3 id="holdingDlgTitle">Add holding</h3>
+<dialog id="holdingDlg"><h3 id="holdingDlgTitle">Add something you own</h3>
 <p class="meta">Type in your own figures. Nothing is fetched from Trading 212.</p>
 <input type="hidden" id="hId">
 <label for="hName">Company</label><input id="hName" maxlength="120" autocomplete="off">
@@ -108,17 +123,31 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money=v=>'£'+Number(v||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money0=v=>'£'+Math.round(Number(v||0)).toLocaleString('en-GB');
-let STATE=null, TAB='watchlist', OPEN_ID=null, SHOW_ARCHIVED=false;
+let STATE=null, TAB='dashboard', OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null;
 const CHECK_ORDER=['sells','growth','cash','debt','priced_in','kill_risk','sell_reason'];
 const CHECK_HINTS={
- sells:'Two sentences. If you cannot explain it, you do not understand it yet.',
- growth:'Revenue and profit over several years, not one good quarter.',
- cash:'Profit on paper and cash in the bank are different animals.',
- debt:'Debt is what turns a bad year into a dead company.',
- priced_in:'A great company can still disappoint if perfection is already expected.',
- kill_risk:'Competition, regulation, one big customer, fashion moving on.',
- sell_reason:'Decide now, while calm — not mid-panic.'};
-const RATING_LABELS=[['strong','Looks strong'],['mixed','Mixed'],['concern','Concern'],['','Not checked']];
+ sells:'What does it sell, and who pays for it? If you cannot explain it, it is not understood yet.',
+ growth:'Sales and profit over several years, not one good three months.',
+ cash:'Profit on paper and cash in the bank are different animals. Cash is what pays bills.',
+ debt:'Borrowing is what turns a bad year into a dead company.',
+ priced_in:'A great company can still disappoint if the price already expects perfection.',
+ kill_risk:'Rivals, regulators, one big customer leaving, fashion moving on.',
+ sell_reason:'Decide now, while calm, not mid-panic. This one is yours to write.'};
+const RATING_LABELS=[['strong','Strong'],['mixed','OK'],['concern','Weak'],['','Not checked yet']];
+const PIE_TICKERS=['NVDA','AVGO','ASML','MSFT','GOOGL','AEM','WPM','MU'];
+function plainWhat(c){return (STATE.plain_what||{})[c.ticker]||''}
+function statusWord(c){
+ if(c.checks_done>=6)return 'Checked \u2713';
+ if(c.checks_done>0)return 'Partly checked';
+ return c.stage==='idea'?'Idea':'Not checked yet';
+}
+function glossaryHtml(){
+ const g=STATE.glossary||[];
+ if(!g.length)return '';
+ return '<article class="card"><details class="gloss"><summary>What does this mean?</summary>'
+  +g.map(x=>'<p><strong>'+esc(x.term)+':</strong> '+esc(x.meaning)+'</p>').join('')
+  +'</details></article>';
+}
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2400)}
 async function api(path,method,body){
  const r=await fetch(path,{method:method||'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
@@ -138,28 +167,190 @@ function render(){
  if(OPEN_ID!==null)return renderScorecard();
  if(TAB==='simulator')return renderSimulator();
  if(TAB==='portfolio')return renderPortfolio();
- return renderWatchlist();
+ if(TAB==='suggestions')return renderSuggestions();
+ if(TAB==='watchlist')return renderWatchlist();
+ return renderDashboard();
 }
+
+
+async function loadDecision(){
+ try{
+  const d=await api('/api/investing/decision');
+  DECISION=d.decision;
+ }catch(e){DECISION=null}
+ const el=$('decisionCard');
+ if(el)el.outerHTML=decisionHtml();
+ bindDecision();
+}
+function priceLine(ticker){
+ const pr=(DECISION&&DECISION.prices||{})[ticker];
+ if(!pr)return '';
+ const cur=pr.currency==='USD'?'$':(pr.currency==='GBP'?'£':pr.currency+' ');
+ const bits=[cur+pr.price.toLocaleString('en-GB',{minimumFractionDigits:2})];
+ if(pr.month_change_pct!==null&&pr.month_change_pct!==undefined)
+  bits.push((pr.month_change_pct>=0?'+':'')+pr.month_change_pct+'% in a month');
+ return '<div class="meta">'+esc(bits.join(' · '))+' ('+esc(pr.date)+')</div>';
+}
+function decisionHtml(){
+ if(!DECISION)return '<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Prices are not live right now, so no lean is shown rather than a made-up one. Pull down to retry in a bit.</p></article>';
+ const d=DECISION,m=d.maths||{};
+ let h='<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2>'
+  +'<p style="font-size:1.15rem;margin:6px 0"><strong>'+esc(d.headline)+'</strong></p>'
+  +'<p class="meta">'+esc(d.framing)+'</p>'
+  +'<details class="gloss"><summary>Why? Show the working</summary>'
+  +(d.reasons||[]).map(r=>'<p>'+esc(r)+'</p>').join('')
+  +'<p><strong>The maths, in pounds:</strong> '+money(m.weekly)+' a week for a year is '+money0(m.pot_after_year)+' paid in. '
+  +'If your one stock fell '+m.fall_pct+'%, you would be down '+money0(m.single_stock_fall_loss)+'. '
+  +'In the pie, the biggest slice is '+m.pie_largest_pct+'%, so the same fall costs '+money0(m.pie_largest_fall_loss)+'; '
+  +'a '+m.pie_smallest_pct+'% slice falling costs '+money0(m.pie_smallest_fall_loss)+'. '
+  +'The other way: if one stock doubled, all-in gains '+money0(m.single_stock_double_gain)+', '
+  +'the pie\'s biggest slice doubling gains '+money0(m.pie_largest_double_gain)+'.</p>'
+  +'<p><strong>When a single stock does make sense:</strong> '+esc(d.single_stock_when)+'</p>'
+  +'<p><strong>What would change the lean:</strong></p>'
+  +(d.what_would_change||[]).map(r=>'<p>• '+esc(r)+'</p>').join('')
+  +'</details>';
+ // Prices
+ const tickers=Object.keys(d.prices||{});
+ if(d.prices_live&&tickers.length){
+  h+='<details class="gloss"><summary>Latest prices (with dates)</summary>'
+   +tickers.map(t=>{
+     const c=(STATE.companies||[]).find(x=>x.ticker===t);
+     return '<div class="slice"><div><strong>'+esc(c?c.name:t)+'</strong>'+priceLine(t)+'</div></div>';
+   }).join('')
+   +'<p>Source: Yahoo Finance free chart feed, the same source as Kaivor markets. Prices can be delayed and are in the listing currency, not pounds. A price alone never decides; it is one fact beside the checks.</p></details>';
+ }else{
+  h+='<p class="meta">Prices are not live right now. The lean above uses your checks, pie shape and situation only.</p>';
+ }
+ const mentions=d.news_mentions||{};
+ const mTickers=Object.keys(mentions);
+ if(mTickers.length){
+  h+='<details class="gloss"><summary>In Kaivor\'s news right now</summary>'
+   +mTickers.map(t=>mentions[t].map(a=>'<p><a href="'+esc(a.url)+'" target="_blank" rel="noopener">'+esc(a.title)+'</a>'+(a.source?' <span class="meta">('+esc(a.source)+')</span>':'')+'</p>').join('')).join('')
+   +'</details>';
+ }
+ if(d.weekly_scan_note)h+='<p class="meta" style="margin-top:10px">'+esc(d.weekly_scan_note)+'</p>';
+ h+='</article>';
+ return h;
+}
+function bindDecision(){}
+
+function renderDashboard(){
+ const d=STATE.dashboard||{}, plan=STATE.pie_plan||[];
+ const companies=STATE.companies||[];
+ const byTicker={};companies.forEach(c=>{byTicker[c.ticker]=c});
+ const pieChecked=PIE_TICKERS.filter(t=>byTicker[t]&&byTicker[t].checks_done>=6).length;
+ const weekly=(STATE.settings||{}).weekly||d.weekly||25;
+ if(d.plan_sentence)$('planSentence').textContent=d.plan_sentence;
+ let h='<article class="card"><div class="grid">'
+  +'<div class="stat"><b>'+money(d.deposited||0)+'</b><span>paid into Trading 212</span></div>'
+  +'<div class="stat"><b>'+money(weekly)+'</b><span>planned every week</span></div>'
+  +'<div class="stat"><b>'+pieChecked+' of 8</b><span>pie companies checked</span></div>'
+  +'<div class="stat"><b>£0</b><span>bought so far</span></div></div>'
+  +(d.deposited_note?'<p class="meta" style="margin-top:12px">'+esc(d.deposited_note)+'</p>':'')
+  +(d.bought_note?'<p class="meta"><strong>'+esc(d.bought_note)+'</strong></p>':'')
+  +'</article>';
+ h+='<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Checking prices and your checks…</p></article>';
+ h+='<article class="card"><h2>Your pie plan</h2>'
+  +'<p class="meta">How your '+money(weekly)+' a week would split. This is the shape you agreed on 24 Dec; it is not built in Trading 212 yet.</p>'
+  +plan.map(x=>{
+    const c=byTicker[x.ticker];
+    const what=c?plainWhat(c):(x.ticker==='MSFT/GOOGL'?'One slot, still to choose between the two.':'');
+    const st=c?statusWord(c):(x.ticker==='MSFT/GOOGL'?((byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)?'Both checked \\u2713':'Not checked yet'):'');
+    return '<div class="slice"><div><strong>'+esc(x.name)+'</strong>'
+     +(what?'<div class="meta">'+esc(what)+'</div>':'')
+     +(st?'<span class="pill">'+esc(st)+'</span>':'')
+     +'</div><b>'+money(weekly*x.pct/100)+'<div class="meta" style="text-align:right">'+x.pct+'% a week</div></b></div>';
+  }).join('')
+  +'<div class="row"><button class="btn primary" id="dashWatch">See the watchlist</button>'
+  +'<button class="btn" id="dashSuggest">Eddie\'s suggestions</button></div></article>';
+ const steps=[
+  ['ASML checks done', !!(byTicker.ASML&&byTicker.ASML.checks_done>=6)],
+  ['Microsoft and Alphabet checks done', !!(byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)],
+  ['Choose Microsoft or Alphabet for the 15% slice', false],
+  ['Confirm each company shows in your Trading 212 ISA, and in what currency', false],
+  ['Decide your sell rule: why would you sell?', false],
+  ['Build the pie in Trading 212 yourself', false],
+ ];
+ const next=steps.find(x=>!x[1]);
+ h+='<article class="card nextcard"><h2>Next step</h2>'
+  +(next?'<p style="line-height:1.5"><strong>'+esc(next[0])+'</strong></p>':'')
+  +steps.map(x=>'<div class="step'+(x[1]?' done':'')+'"><span class="box">'+(x[1]?'\\u2713':'')+'</span><span>'+esc(x[0])+'</span></div>').join('')
+  +'</article>';
+ h+=glossaryHtml();
+ $('view').innerHTML=h;
+ $('dashWatch').onclick=()=>setTab('watchlist');
+ $('dashSuggest').onclick=()=>setTab('suggestions');
+ if(DECISION){const el=$('decisionCard');if(el)el.outerHTML=decisionHtml()}
+ else loadDecision();
+}
+function renderSuggestions(){
+ const list=STATE.suggestions||[];
+ const companies=STATE.companies||[];
+ let h='<p class="meta" style="margin:0 0 12px">Eddie\'s research, your decision. Ideas worth looking at, with the risks said out loud. Nothing here is a promise that a share will go up.</p>';
+ h+=list.map(x=>{
+  const exists=companies.some(c=>c.ticker===x.ticker&&!c.archived);
+  return '<article class="card"><h2>'+esc(x.title)+'</h2>'
+   +'<span class="pill">Checked '+esc(x.date)+'</span>'
+   +(x.what?'<p class="meta" style="margin-top:10px">'+esc(x.what)+'</p>':'')
+   +'<p style="line-height:1.55"><strong>Why it might fit you:</strong> '+esc(x.why)+'</p>'
+   +'<p style="line-height:1.55"><strong>Main risk:</strong> '+esc(x.risk)+'</p>'
+   +'<p style="line-height:1.55"><strong>Next check:</strong> '+esc(x.next)+'</p>'
+   +((x.sources||[]).map(src=>'<p class="meta">Source: <a href="'+esc(src[1])+'" target="_blank" rel="noopener">'+esc(src[0])+'</a></p>').join(''))
+   +'<div class="row">'
+   +(x.add_name&&!exists?'<button class="btn primary" data-add-suggest="'+esc(x.id)+'">Add '+esc(x.add_name)+' to watchlist</button>':'')
+   +(exists&&x.ticker?'<button class="btn" data-open-ticker="'+esc(x.ticker)+'">Open its checks</button>':'')
+   +'</div></article>';
+ }).join('');
+ h+=glossaryHtml();
+ $('view').innerHTML=h;
+ document.querySelectorAll('[data-open-ticker]').forEach(b=>b.onclick=()=>{
+  const c=companies.find(y=>y.ticker===b.dataset.openTicker);
+  if(c){OPEN_ID=c.id;render();window.scrollTo(0,0)}});
+ document.querySelectorAll('[data-add-suggest]').forEach(b=>b.onclick=async()=>{
+  const x=list.find(y=>y.id===b.dataset.addSuggest);
+  if(!x)return;
+  try{
+   await api('/api/investing/companies','POST',{name:x.add_name,ticker:x.ticker,
+    stage:'idea',source:'Eddie suggestion '+x.date,
+    next_question:x.next,notes:'Research idea only, not a recommendation. '+(x.what||'')});
+   toast(x.add_name+' added to your watchlist.');await load();setTab('watchlist');
+  }catch(e){toast(e.message)}});
+}
+
 function stageLabel(s){return {idea:'Idea',researching:'Researching',watching:'Watching',parked:'Parked'}[s]||s}
+function companyCard(c){
+ const what=plainWhat(c);
+ return '<article class="card'+(c.archived?' archived':'')+'">'
+  +'<h2>'+esc(c.name)+(c.ticker?' <span class="meta">'+esc(c.ticker)+'</span>':'')+'</h2>'
+  +(what?'<p class="meta" style="margin-top:4px">'+esc(what)+'</p>':'')
+  +'<span class="pill">'+esc(statusWord(c))+'</span>'
+  +(c.source?'<span class="pill">'+esc(c.source.replace(' hunting ground',''))+'</span>':'')
+  +(c.next_question?'<p class="meta" style="margin-top:10px"><strong>Next:</strong> '+esc(c.next_question)+'</p>':'')
+  +'<div class="progress"><i style="width:'+Math.round(c.checks_done/c.checks_total*100)+'%"></i></div>'
+  +'<div class="meta">'+c.checks_done+' of '+c.checks_total+' plain questions answered</div>'
+  +'<div class="row"><button class="btn primary" data-open="'+c.id+'">See its checks</button>'
+  +'<button class="btn small" data-edit="'+c.id+'">Edit</button>'
+  +'<button class="btn small" data-archive="'+c.id+'">'+(c.archived?'Restore':'Archive')+'</button>'
+  +'<button class="btn small danger" data-delete="'+c.id+'">Delete</button></div></article>';
+}
 function renderWatchlist(){
  const all=STATE.companies||[];
  const shown=all.filter(c=>SHOW_ARCHIVED?c.archived:!c.archived);
  const archivedCount=all.filter(c=>c.archived).length;
- let h='<button class="addbtn" id="addCompany">＋ Add a candidate to research</button>';
- if(!shown.length)h+='<div class="card empty">'+(SHOW_ARCHIVED?'Nothing archived.':'No candidates yet. Add a company you want to research — that is a starting point, not a recommendation.')+'</div>';
- h+=shown.map(c=>'<article class="card'+(c.archived?' archived':'')+'">'
-  +'<h2>'+esc(c.name)+(c.ticker?' <span class="meta">'+esc(c.ticker)+'</span>':'')+'</h2>'
-  +(c.source?'<span class="pill">'+esc(c.source)+'</span>':'')
-  +'<span class="pill">'+esc(stageLabel(c.stage))+'</span>'
-  +(c.notes?'<p class="meta" style="margin-top:10px">'+esc(c.notes)+'</p>':'')
-  +(c.next_question?'<p class="meta"><strong>Next:</strong> '+esc(c.next_question)+'</p>':'')
-  +'<div class="progress"><i style="width:'+Math.round(c.checks_done/c.checks_total*100)+'%"></i></div>'
-  +'<div class="meta">Scorecard '+c.checks_done+' of '+c.checks_total+' checks rated</div>'
-  +'<div class="row"><button class="btn primary" data-open="'+c.id+'">Open scorecard</button>'
-  +'<button class="btn small" data-edit="'+c.id+'">Edit</button>'
-  +'<button class="btn small" data-archive="'+c.id+'">'+(c.archived?'Restore':'Archive')+'</button>'
-  +'<button class="btn small danger" data-delete="'+c.id+'">Delete</button></div></article>').join('');
- if(archivedCount||SHOW_ARCHIVED)h+='<div class="row"><button class="btn" id="toggleArchived">'+(SHOW_ARCHIVED?'Show active candidates':'Show archived ('+archivedCount+')')+'</button></div>';
+ let h='<p class="meta" style="margin:0 0 12px">Companies you are keeping an eye on. On the list means researched or to research; nothing here is bought.</p>'
+  +'<button class="addbtn" id="addCompany">＋ Add a company to research</button>';
+ if(!shown.length){
+  h+='<div class="card empty">'+(SHOW_ARCHIVED?'Nothing archived.':'No companies yet. Add one you want Eddie to check.')+'</div>';
+ }else if(SHOW_ARCHIVED){
+  h+=shown.map(companyCard).join('');
+ }else{
+  const inPie=shown.filter(c=>PIE_TICKERS.includes(c.ticker));
+  const also=shown.filter(c=>!PIE_TICKERS.includes(c.ticker));
+  if(inPie.length)h+='<h2 style="margin:6px 0 10px">In your pie plan</h2>'+inPie.map(companyCard).join('');
+  if(also.length)h+='<h2 style="margin:18px 0 10px">Also watching</h2>'+also.map(companyCard).join('');
+ }
+ if(archivedCount||SHOW_ARCHIVED)h+='<div class="row"><button class="btn" id="toggleArchived">'+(SHOW_ARCHIVED?'Show active companies':'Show archived ('+archivedCount+')')+'</button></div>';
+ h+=glossaryHtml();
  $('view').innerHTML=h;
  $('addCompany').onclick=()=>openCompanyDlg(null);
  const t=$('toggleArchived');if(t)t.onclick=()=>{SHOW_ARCHIVED=!SHOW_ARCHIVED;render()};
@@ -170,12 +361,12 @@ function renderWatchlist(){
   try{await api('/api/investing/companies/'+c.id,'PUT',{archived:!c.archived});toast(c.archived?'Restored.':'Archived.');await load()}catch(e){toast(e.message)}});
  document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{
   const c=findCompany(b.dataset.delete);
-  if(!confirm('Delete '+c.name+' and its scorecard?'))return;
+  if(!confirm('Delete '+c.name+' and its checks?'))return;
   try{await api('/api/investing/companies/'+c.id,'DELETE');toast('Deleted.');await load()}catch(e){toast(e.message)}});
 }
 function findCompany(id){return (STATE.companies||[]).find(c=>c.id===Number(id))}
 function openCompanyDlg(c){
- $('companyDlgTitle').textContent=c?'Edit candidate':'Add candidate';
+ $('companyDlgTitle').textContent=c?'Edit company':'Add a company';
  $('cId').value=c?c.id:'';$('cName').value=c?c.name:'';$('cTicker').value=c?c.ticker:'';
  $('cStage').value=c?c.stage:'idea';$('cSource').value=c?c.source:'';
  $('cNext').value=c?c.next_question:'';$('cNotes').value=c?c.notes:'';
@@ -196,21 +387,23 @@ function renderScorecard(){
  const c=findCompany(OPEN_ID);
  if(!c){OPEN_ID=null;return renderWatchlist()}
  const labels=STATE.check_labels||{};
- let h='<div class="row" style="margin:0 0 12px"><button class="btn small" id="backBtn">‹ Watchlist</button></div>'
+ let h='<div class="row" style="margin:0 0 12px"><button class="btn small" id="backBtn">‹ Back</button></div>'
   +'<article class="card"><h2>'+esc(c.name)+(c.ticker?' <span class="meta">'+esc(c.ticker)+'</span>':'')+'</h2>'
-  +(c.source?'<span class="pill">'+esc(c.source)+'</span>':'')+'<span class="pill">'+esc(stageLabel(c.stage))+'</span>'
-  +(c.notes?'<p class="meta" style="margin-top:10px">'+esc(c.notes)+'</p>':'')
+  +(c.source?'<span class="pill">'+esc(c.source)+'</span>':'')+'<span class="pill">'+esc(statusWord(c))+'</span>'
+  +(plainWhat(c)?'<p class="meta" style="margin-top:10px">'+esc(plainWhat(c))+'</p>':'')
+  +(c.notes?'<p class="meta">'+esc(c.notes)+'</p>':'')
   +(c.next_question?'<p class="meta"><strong>Next:</strong> '+esc(c.next_question)+'</p>':'')
   +'<div class="progress"><i style="width:'+Math.round(c.checks_done/c.checks_total*100)+'%"></i></div>'
-  +'<div class="meta">'+c.checks_done+' of '+c.checks_total+' checks rated. Ratings record your research only — they never add up to a recommendation.</div></article>'
+  +'<div class="meta">'+c.checks_done+' of '+c.checks_total+' questions answered. Strong, OK or Weak, with the reason underneath. They never add up to a buy verdict; the decision stays yours.</div></article>'
   +'<article class="card">';
  h+=CHECK_ORDER.map((key,i)=>{
   const check=(c.checks||{})[key]||{rating:'',notes:''};
-  return '<div class="check"><h3>'+(i+1)+'. '+esc(labels[key]||key)+'</h3>'
+  const word=(STATE.rating_words||{})[check.rating]||'Not checked yet';
+  return '<div class="check"><h3>'+(i+1)+'. '+esc(labels[key]||key)+' <span class="word '+esc(check.rating)+'">'+esc(word)+'</span></h3>'
    +'<p class="meta">'+esc(CHECK_HINTS[key]||'')+'</p>'
    +'<div class="ratings">'+RATING_LABELS.map(([v,l])=>'<button class="rate'+(check.rating===v?' on':'')+'" data-rate="'+key+'" data-value="'+v+'">'+l+'</button>').join('')+'</div>'
-   +'<textarea id="notes-'+key+'" maxlength="4000" placeholder="What did you find? Sources, numbers, doubts…">'+esc(check.notes)+'</textarea>'
-   +'<div class="row"><button class="btn primary" data-save-check="'+key+'">Save check</button></div></div>';
+   +'<textarea id="notes-'+key+'" maxlength="4000" placeholder="Why? Write the reason in plain words…">'+esc(check.notes)+'</textarea>'
+   +'<div class="row"><button class="btn primary" data-save-check="'+key+'">Save answer</button></div></div>';
  }).join('');
  h+='</article>';
  $('view').innerHTML=h;
@@ -237,13 +430,13 @@ function simulate(weekly,years,pct){
 }
 function renderSimulator(){
  const s=STATE.settings||{weekly:25,years:20,holdings_count:5,custom_return_pct:6};
- let h='<article class="card"><h2>Weekly investing simulator</h2>'
-  +'<p class="meta">Illustrations only, before fees and inflation. Real returns do not arrive smoothly, and values can fall — the negative rows are there on purpose.</p>'
+ let h='<article class="card"><h2>What £25 a week could grow to</h2>'
+  +'<p class="meta"><strong>This is a guess, not a promise.</strong> It pretends growth is smooth every year; real markets jump about and can fall. The losing rows are there on purpose. Fees and inflation are not included.</p>'
   +'<div class="grid">'
   +'<div><label for="sWeekly">Weekly amount (£)</label><input id="sWeekly" type="number" min="1" step="1" inputmode="decimal" value="'+esc(s.weekly)+'"></div>'
   +'<div><label for="sYears">Horizon (years)</label><input id="sYears" type="number" min="1" max="50" step="1" inputmode="numeric" value="'+esc(s.years)+'"></div>'
-  +'<div><label for="sHoldings">Split across holdings</label><input id="sHoldings" type="number" min="1" max="50" step="1" inputmode="numeric" value="'+esc(s.holdings_count)+'"></div>'
-  +'<div><label for="sCustom">Your scenario (% a year)</label><input id="sCustom" type="number" min="-50" max="50" step="0.5" inputmode="decimal" value="'+esc(s.custom_return_pct)+'"></div>'
+  +'<div><label for="sHoldings">Split across how many companies</label><input id="sHoldings" type="number" min="1" max="50" step="1" inputmode="numeric" value="'+esc(s.holdings_count)+'"></div>'
+  +'<div><label for="sCustom">Guessed growth (% a year)</label><input id="sCustom" type="number" min="-50" max="50" step="0.5" inputmode="decimal" value="'+esc(s.custom_return_pct)+'"></div>'
   +'</div><div id="simOut"></div>'
   +'<div class="row"><button class="btn primary" id="sSave">Save these settings</button></div></article>';
  $('view').innerHTML=h;
@@ -258,14 +451,14 @@ function renderSimulator(){
   const horizon=simulate(weekly,years,custom);
   let out='<div class="grid" style="margin-top:16px">'
    +'<div class="stat"><b>'+money0(weekly*52)+'</b><span>paid in per year</span></div>'
-   +'<div class="stat"><b>'+money(weekly/holdings)+'</b><span>per holding, per week</span></div>'
+   +'<div class="stat"><b>'+money(weekly/holdings)+'</b><span>per company, per week</span></div>'
    +'<div class="stat"><b>'+money0(horizon.paid_in)+'</b><span>paid in over '+years+' years</span></div>'
-   +'<div class="stat"><b>'+money0(horizon.value)+'</b><span>illustrated value at '+custom+'% a year</span></div></div>'
+   +'<div class="stat"><b>'+money0(horizon.value)+'</b><span>guessed value at '+custom+'% a year</span></div></div>'
    +'<div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Return a year</th><th>5 years</th><th>10 years</th><th>20 years</th></tr></thead><tbody>'
    +'<tr><td>Paid in</td>'+[5,10,20].map(y=>'<td>'+money0(weekly*52*y)+'</td>').join('')+'</tr>'
    +scenarios.map(p=>'<tr><td>'+(p>0?'+':'')+p+'%</td>'+[5,10,20].map(y=>'<td>'+money0(simulate(weekly,y,p).value)+'</td>').join('')+'</tr>').join('')
    +'</tbody></table></div>'
-   +'<p class="meta" style="margin-top:10px">Steady-return maths for illustration, not a forecast. Fees, tax rules and inflation would change the real outcome.</p>';
+   +'<p class="meta" style="margin-top:10px">Steady-growth maths to show why starting matters. It is not a forecast of what you will get.</p>';
   $('simOut').innerHTML=out;
  };
  ['sWeekly','sYears','sHoldings','sCustom'].forEach(id=>$(id).addEventListener('input',draw));
@@ -282,23 +475,23 @@ function renderSimulator(){
 }
 function renderPortfolio(){
  const holdings=STATE.holdings||[],sum=STATE.summary||{};
- let h='<button class="addbtn" id="addHolding">＋ Add a holding you own</button>';
+ let h='<button class="addbtn" id="addHolding">＋ Add something you own</button>';
  if(!holdings.length){
-  h+='<div class="card empty">No holdings entered yet.<br>When you buy something, type it in here — paid in, current value as you last saw it, and your weekly amount. Nothing is fetched for you.</div>';
+  h+='<div class="card empty"><strong>You own nothing yet, and that is fine.</strong><br>Your £315 is sitting in Trading 212. When you buy something, type it in here: what you paid, what it is worth now, and your weekly amount. Nothing is fetched for you.</div>';
  }else{
   const gl=sum.gain_loss||0;
   h+='<article class="card"><div class="grid">'
    +'<div class="stat"><b>'+money(sum.paid_in)+'</b><span>paid in</span></div>'
-   +'<div class="stat"><b>'+money(sum.current_value)+'</b><span>current value (your figures)</span></div>'
-   +'<div class="stat"><b class="'+(gl>=0?'pos':'neg')+'">'+(gl>=0?'+':'−')+money(Math.abs(gl)).slice(0)+'</b><span>gain / loss on entered values</span></div>'
+   +'<div class="stat"><b>'+money(sum.current_value)+'</b><span>worth now (your figures)</span></div>'
+   +'<div class="stat"><b class="'+(gl>=0?'pos':'neg')+'">'+(gl>=0?'+':'−')+money(Math.abs(gl)).slice(0)+'</b><span>up or down so far</span></div>'
    +'<div class="stat"><b>'+money(sum.weekly)+'</b><span>going in per week</span></div></div>'
-   +(sum.largest?'<p class="meta" style="margin-top:14px">Largest holding: <strong>'+esc(sum.largest.name)+'</strong> at '+sum.largest.pct+'% of current value. That is the share of the pot riding on one company.</p>':'')
+   +(sum.largest?'<p class="meta" style="margin-top:14px">Biggest chunk: <strong>'+esc(sum.largest.name)+'</strong> at '+sum.largest.pct+'% of the pot. That is how much rides on one company.</p>':'')
    +'</article>';
   h+=holdings.map(x=>{
    const g=x.gain_loss||0;
    return '<article class="card"><h2>'+esc(x.name)+(x.ticker?' <span class="meta">'+esc(x.ticker)+'</span>':'')+'</h2>'
     +'<div class="alloc"><i style="width:'+Math.min(100,x.allocation_pct||0)+'%"></i></div>'
-    +'<div class="meta">'+(x.allocation_pct||0)+'% of current value</div>'
+    +'<div class="meta">'+(x.allocation_pct||0)+'% of what you own</div>'
     +'<p class="meta" style="margin-top:10px">Paid in '+money(x.paid_in)+' · Now '+money(x.current_value)
     +' · <span class="'+(g>=0?'pos':'neg')+'">'+(g>=0?'+':'−')+money(Math.abs(g))+'</span>'
     +(x.weekly?' · '+money(x.weekly)+' a week':'')+'</p>'
@@ -317,7 +510,7 @@ function renderPortfolio(){
   try{await api('/api/investing/holdings/'+x.id,'DELETE');toast('Deleted.');await load()}catch(e){toast(e.message)}});
 }
 function openHoldingDlg(x){
- $('holdingDlgTitle').textContent=x?'Edit holding':'Add holding';
+ $('holdingDlgTitle').textContent=x?'Edit what you own':'Add something you own';
  $('hId').value=x?x.id:'';$('hName').value=x?x.name:'';$('hTicker').value=x?x.ticker:'';
  $('hPaid').value=x?x.paid_in:'';$('hCurrent').value=x?x.current_value:'';
  $('hWeekly').value=x?x.weekly:'';$('hNotes').value=x?x.notes:'';

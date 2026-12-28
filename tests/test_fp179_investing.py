@@ -113,7 +113,7 @@ def test_entry_point_hub_only_glyphs_untouched():
     assert 'href="/investing"' in INDEX
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in INDEX
-    assert "fp193-v1" in SW
+    assert "fp195-v1" in SW
     assert "url.pathname === '/investing'" in SW
 
 
@@ -123,9 +123,9 @@ def test_no_advice_or_trading_copy():
                    "buy now", "sell now"):
         assert banned not in combined
     assert "could get back less than you put in" in TPL
-    assert "never add up to a recommendation" in TPL
-    assert "No live prices, no Trading 212 login and no trading" in TPL
-    assert "FP179 · v1.0" in TPL
+    assert "never add up to a buy verdict" in TPL
+    assert "never logs into Trading 212 and never buys or sells" in TPL
+    assert "FP195" in TPL
     assert "prefers-color-scheme:dark" in TPL
 
 
