@@ -22,3 +22,10 @@ SW fp195-v1.
   Yahoo chart feed (same source as Kaivor markets), source+date on every
   price, honest "prices are not live right now" on failure. News mentions
   from Kaivor's ingested feeds. Wednesday scan feeds Suggestions.
+- TradingView-style look (Richie follow-up 06:25), our own canvas charts,
+  no TradingView embeds/scraping: dark chart-first theme, ticker prices
+  with green/red day change on watchlist, tap a company for candlestick
+  or line chart, 1M/6M/1Y/5Y ranges, plain-words stats ("up X% this
+  year", highest/lowest). OHLC from free Yahoo feed verified for all ten
+  symbols 28 Dec 2026 (Stooq bot-blocked when tested); server-cached 6h,
+  labelled delayed/end-of-day, never live.

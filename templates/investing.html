@@ -2,8 +2,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Investing — Richie's</title>
 <style>
-:root{--bg:#f4f6f3;--card:#ffffff;--card2:#eef2ec;--text:#17211a;--muted:#5b6a5f;--line:#d8e0d7;--accent:#1d6b45;--accent-text:#ffffff;--warn-bg:#fff4e0;--warn-text:#6b4a00;--bad:#b3261e;--good:#1d6b45}
-@media (prefers-color-scheme:dark){:root{--bg:#0c100d;--card:#151a16;--card2:#1c231d;--text:#eef4ee;--muted:#a7b5a9;--line:#2a332b;--accent:#7fd6a8;--accent-text:#0c100d;--warn-bg:#2a2110;--warn-text:#ffd88a;--bad:#ff9a92;--good:#7fd6a8}}
+:root{--bg:#0b0e11;--card:#131722;--card2:#1c2130;--text:#e8ecf3;--muted:#9aa4b2;--line:#262c3d;--accent:#2962ff;--accent-text:#ffffff;--warn-bg:#2a2110;--warn-text:#ffd88a;--bad:#f23645;--good:#089981}
+@media (prefers-color-scheme:light){:root{--bg:#f4f6f3;--card:#ffffff;--card2:#eef2ec;--text:#17211a;--muted:#5b6a5f;--line:#d8e0d7;--accent:#2962ff;--accent-text:#ffffff;--warn-bg:#fff4e0;--warn-text:#6b4a00;--bad:#d92d20;--good:#067647}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;padding-bottom:40px}
 header{display:flex;align-items:center;gap:10px;padding:14px 16px 8px;position:sticky;top:0;background:var(--bg);z-index:9}
@@ -72,6 +72,16 @@ details.gloss{margin-top:10px}
 details.gloss summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 details.gloss p{margin:6px 0;line-height:1.5;color:var(--muted);font-size:.9rem}
 a{color:var(--accent)}
+.ticker-row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;color:var(--text);cursor:pointer;min-height:56px}
+.ticker-row .sym{font-weight:800}
+.ticker-row .nm{color:var(--muted);font-size:.82rem}
+.ticker-row .px{text-align:right;font-weight:800;white-space:nowrap}
+.up{color:var(--good)}.down{color:var(--bad)}
+#chartWrap{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-bottom:12px}
+#priceChart{width:100%;height:320px;display:block}
+.rangebar{display:flex;gap:6px;margin:10px 0}
+.rangebar button{flex:1;min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font-weight:800;cursor:pointer}
+.rangebar button.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
 @media (max-width:420px){.grid{grid-template-columns:1fr 1fr}h1{font-size:1.32rem}}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
@@ -123,7 +133,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money=v=>'£'+Number(v||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money0=v=>'£'+Math.round(Number(v||0)).toLocaleString('en-GB');
-let STATE=null, TAB='dashboard', OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null;
+let STATE=null, TAB='dashboard', OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null;
 const CHECK_ORDER=['sells','growth','cash','debt','priced_in','kill_risk','sell_reason'];
 const CHECK_HINTS={
  sells:'What does it sell, and who pays for it? If you cannot explain it, it is not understood yet.',
@@ -159,11 +169,12 @@ async function load(){
  try{STATE=await api('/api/investing');render()}
  catch(e){$('view').innerHTML='<div class="card empty">Investing is unavailable right now.<br>'+esc(e.message)+'</div>'}
 }
-function setTab(tab){TAB=tab;OPEN_ID=null;
+function setTab(tab){TAB=tab;OPEN_ID=null;CHART_ID=null;
  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));render()}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 function render(){
  if(!STATE)return;
+ if(CHART_ID!==null)return renderChart();
  if(OPEN_ID!==null)return renderScorecard();
  if(TAB==='simulator')return renderSimulator();
  if(TAB==='portfolio')return renderPortfolio();
@@ -234,6 +245,120 @@ function decisionHtml(){
 }
 function bindDecision(){}
 
+
+function tickerPriceHtml(c){
+ const pr=(DECISION&&DECISION.prices||{})[c.ticker];
+ if(!pr)return '<span class="meta">price loading…</span>';
+ const cur=pr.currency==='USD'?'$':(pr.currency==='GBP'?'£':pr.currency+' ');
+ const day=pr.day_change_pct;
+ const cls=day===null||day===undefined?'':(day>=0?'up':'down');
+ const arrow=day===null||day===undefined?'':(day>=0?'▲ ':'▼ ');
+ return cur+pr.price.toLocaleString('en-GB',{minimumFractionDigits:2})
+  +(day===null||day===undefined?'':' <span class="'+cls+'">'+arrow+Math.abs(day)+'% today</span>');
+}
+async function ensureDecision(){
+ if(DECISION)return;
+ try{const d=await api('/api/investing/decision');DECISION=d.decision}catch(e){}
+}
+function renderChart(){
+ const c=findCompany(CHART_ID);
+ if(!c){CHART_ID=null;return renderWatchlist()}
+ const what=plainWhat(c);
+ let h='<div class="row" style="margin:0 0 12px"><button class="btn small" id="chartBack">‹ Watchlist</button></div>'
+  +'<h1 style="margin-top:0">'+esc(c.name)+' <span class="meta">'+esc(c.ticker)+'</span></h1>'
+  +(what?'<p class="sub">'+esc(what)+'</p>':'')
+  +'<div id="chartWrap"><div id="chartHead" class="meta">Loading price history…</div>'
+  +'<canvas id="priceChart" aria-label="Price chart for '+esc(c.name)+'"></canvas>'
+  +'<div class="rangebar" role="group" aria-label="Time range">'
+  +['1M','6M','1Y','5Y'].map(r=>'<button data-range="'+r+'" class="'+(CHART_RANGE===r?'on':'')+'">'+r+'</button>').join('')
+  +'</div><div class="rangebar" role="group" aria-label="Chart type">'
+  +'<button data-ctype="candles" class="'+(CHART_TYPE==='candles'?'on':'')+'">Candles</button>'
+  +'<button data-ctype="line" class="'+(CHART_TYPE==='line'?'on':'')+'">Line</button>'
+  +'</div><div id="chartStats"></div></div>'
+  +'<article class="card"><h2>Your checks</h2><p class="meta">'+esc(statusWord(c))+' · '+c.checks_done+' of '+c.checks_total+' plain questions answered.</p>'
+  +'<div class="row"><button class="btn primary" id="chartChecks">See its checks</button></div></article>'
+  +glossaryHtml();
+ $('view').innerHTML=h;
+ $('chartBack').onclick=()=>{CHART_ID=null;setTab('watchlist')};
+ $('chartChecks').onclick=()=>{OPEN_ID=c.id;CHART_ID=null;render();window.scrollTo(0,0)};
+ document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{CHART_RANGE=b.dataset.range;CHART_DATA=null;renderChart()});
+ document.querySelectorAll('[data-ctype]').forEach(b=>b.onclick=()=>{CHART_TYPE=b.dataset.ctype;renderChart()});
+ loadChart(c);
+}
+async function loadChart(c){
+ if(!c.ticker){$('chartHead').textContent='No ticker saved, so no chart.';return}
+ try{
+  const d=await api('/api/investing/history/'+encodeURIComponent(c.ticker)+'?range='+CHART_RANGE);
+  CHART_DATA=d.history;
+  drawChart(c,CHART_DATA);
+ }catch(e){
+  const head=$('chartHead');
+  if(head)head.textContent='Price history is not available right now. Nothing is made up to fill the gap; try again later.';
+ }
+}
+function drawChart(c,hist){
+ const canvas=$('priceChart');if(!canvas)return;
+ const series=hist.series||[];
+ const cur=hist.currency==='USD'?'$':(hist.currency==='GBP'?'£':hist.currency+' ');
+ const rangeWords={'1M':'this month','6M':'in 6 months','1Y':'this year','5Y':'in 5 years'}[hist.range]||'';
+ const chg=hist.range_change_pct;
+ const cls=chg>=0?'up':'down';
+ $('chartHead').innerHTML='<span style="font-size:1.5rem;font-weight:800;color:var(--text)">'
+  +cur+hist.price.toLocaleString('en-GB',{minimumFractionDigits:2})+'</span> '
+  +'<span class="'+cls+'" style="font-weight:800">'+(chg>=0?'▲ up ':'▼ down ')+Math.abs(chg)+'% '+rangeWords+'</span>'
+  +'<div class="meta">'+esc(hist.date)+' · '+esc(hist.delay_note)+' Source: '+esc(hist.source)+'.</div>';
+ $('chartStats').innerHTML='<div class="grid">'
+  +'<div class="stat"><b>'+cur+hist.high.toLocaleString('en-GB')+'</b><span>highest in this period</span></div>'
+  +'<div class="stat"><b>'+cur+hist.low.toLocaleString('en-GB')+'</b><span>lowest in this period</span></div></div>'
+  +'<p class="meta" style="margin-top:10px">Green candle: price rose that '+(hist.range==='5Y'?'week':'day')+'. Red: it fell. The thin line shows the highest and lowest it reached. Past movement does not predict what happens next.</p>';
+ const dpr=window.devicePixelRatio||1;
+ const W=canvas.clientWidth,H=320;
+ canvas.width=W*dpr;canvas.height=H*dpr;
+ const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+ const padL=6,padR=52,padT=14,padB=22;
+ const plotW=W-padL-padR,plotH=H-padT-padB;
+ let min=Math.min(...series.map(p=>p.l)),max=Math.max(...series.map(p=>p.h));
+ const span=(max-min)||1;min-=span*0.06;max+=span*0.06;
+ const y=v=>padT+(max-v)/(max-min)*plotH;
+ const dark=!window.matchMedia('(prefers-color-scheme: light)').matches;
+ ctx.strokeStyle=dark?'#262c3d':'#d8e0d7';ctx.fillStyle=dark?'#9aa4b2':'#5b6a5f';
+ ctx.font='11px system-ui';ctx.lineWidth=1;
+ for(let i=0;i<=4;i++){
+  const v=min+(max-min)*i/4,yy=y(v);
+  ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(padL+plotW,yy);ctx.stroke();
+  ctx.fillText(cur+Math.round(v).toLocaleString('en-GB'),padL+plotW+6,yy+4);
+ }
+ const step=plotW/Math.max(series.length,1);
+ if(CHART_TYPE==='line'){
+  ctx.beginPath();
+  series.forEach((p,i)=>{
+   const x=padL+step*(i+0.5);
+   if(i===0)ctx.moveTo(x,y(p.c));else ctx.lineTo(x,y(p.c));
+  });
+  ctx.strokeStyle=chg>=0?'#089981':'#f23645';ctx.lineWidth=2;ctx.stroke();
+  ctx.lineTo(padL+step*(series.length-0.5),padT+plotH);
+  ctx.lineTo(padL+step*0.5,padT+plotH);ctx.closePath();
+  ctx.fillStyle=chg>=0?'rgba(8,153,129,.15)':'rgba(242,54,69,.15)';ctx.fill();
+ }else{
+  const bw=Math.max(1,Math.min(10,step*0.65));
+  series.forEach((p,i)=>{
+   const x=padL+step*(i+0.5);
+   const col=p.c>=p.o?'#089981':'#f23645';
+   ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(x,y(p.h));ctx.lineTo(x,y(p.l));ctx.stroke();
+   const top=y(Math.max(p.o,p.c)),bot=y(Math.min(p.o,p.c));
+   ctx.fillRect(x-bw/2,top,bw,Math.max(1,bot-top));
+  });
+ }
+ // Date labels: first, middle, last
+ ctx.fillStyle=dark?'#9aa4b2':'#5b6a5f';
+ [0,Math.floor(series.length/2),series.length-1].forEach(i=>{
+  const d=new Date(series[i].t*1000);
+  const label=d.toLocaleDateString('en-GB',{month:'short',year:'2-digit'});
+  ctx.fillText(label,Math.min(padL+step*(i+0.5)-16,W-60),H-6);
+ });
+}
+
 function renderDashboard(){
  const d=STATE.dashboard||{}, plan=STATE.pie_plan||[];
  const companies=STATE.companies||[];
@@ -298,14 +423,14 @@ function renderSuggestions(){
    +((x.sources||[]).map(src=>'<p class="meta">Source: <a href="'+esc(src[1])+'" target="_blank" rel="noopener">'+esc(src[0])+'</a></p>').join(''))
    +'<div class="row">'
    +(x.add_name&&!exists?'<button class="btn primary" data-add-suggest="'+esc(x.id)+'">Add '+esc(x.add_name)+' to watchlist</button>':'')
-   +(exists&&x.ticker?'<button class="btn" data-open-ticker="'+esc(x.ticker)+'">Open its checks</button>':'')
+   +(exists&&x.ticker?'<button class="btn" data-open-ticker="'+esc(x.ticker)+'">Price chart and checks</button>':'')
    +'</div></article>';
  }).join('');
  h+=glossaryHtml();
  $('view').innerHTML=h;
  document.querySelectorAll('[data-open-ticker]').forEach(b=>b.onclick=()=>{
   const c=companies.find(y=>y.ticker===b.dataset.openTicker);
-  if(c){OPEN_ID=c.id;render();window.scrollTo(0,0)}});
+  if(c){CHART_ID=c.id;CHART_DATA=null;render();window.scrollTo(0,0)}});
  document.querySelectorAll('[data-add-suggest]').forEach(b=>b.onclick=async()=>{
   const x=list.find(y=>y.id===b.dataset.addSuggest);
   if(!x)return;
@@ -323,12 +448,13 @@ function companyCard(c){
  return '<article class="card'+(c.archived?' archived':'')+'">'
   +'<h2>'+esc(c.name)+(c.ticker?' <span class="meta">'+esc(c.ticker)+'</span>':'')+'</h2>'
   +(what?'<p class="meta" style="margin-top:4px">'+esc(what)+'</p>':'')
+  +'<div class="px" style="font-weight:800;margin:6px 0">'+tickerPriceHtml(c)+'</div>'
   +'<span class="pill">'+esc(statusWord(c))+'</span>'
   +(c.source?'<span class="pill">'+esc(c.source.replace(' hunting ground',''))+'</span>':'')
   +(c.next_question?'<p class="meta" style="margin-top:10px"><strong>Next:</strong> '+esc(c.next_question)+'</p>':'')
   +'<div class="progress"><i style="width:'+Math.round(c.checks_done/c.checks_total*100)+'%"></i></div>'
   +'<div class="meta">'+c.checks_done+' of '+c.checks_total+' plain questions answered</div>'
-  +'<div class="row"><button class="btn primary" data-open="'+c.id+'">See its checks</button>'
+  +'<div class="row"><button class="btn primary" data-chart="'+c.id+'">Price chart</button><button class="btn" data-open="'+c.id+'">See its checks</button>'
   +'<button class="btn small" data-edit="'+c.id+'">Edit</button>'
   +'<button class="btn small" data-archive="'+c.id+'">'+(c.archived?'Restore':'Archive')+'</button>'
   +'<button class="btn small danger" data-delete="'+c.id+'">Delete</button></div></article>';
@@ -355,6 +481,8 @@ function renderWatchlist(){
  $('addCompany').onclick=()=>openCompanyDlg(null);
  const t=$('toggleArchived');if(t)t.onclick=()=>{SHOW_ARCHIVED=!SHOW_ARCHIVED;render()};
  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{OPEN_ID=Number(b.dataset.open);render();window.scrollTo(0,0)});
+ document.querySelectorAll('[data-chart]').forEach(b=>b.onclick=()=>{CHART_ID=Number(b.dataset.chart);CHART_DATA=null;render();window.scrollTo(0,0)});
+ if(!DECISION)ensureDecision().then(()=>{if(TAB==='watchlist'&&CHART_ID===null&&OPEN_ID===null)render()});
  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openCompanyDlg(findCompany(b.dataset.edit)));
  document.querySelectorAll('[data-archive]').forEach(b=>b.onclick=async()=>{
   const c=findCompany(b.dataset.archive);

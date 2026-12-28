@@ -126,7 +126,7 @@ def test_no_advice_or_trading_copy():
     assert "never add up to a buy verdict" in TPL
     assert "never logs into Trading 212 and never buys or sells" in TPL
     assert "FP195" in TPL
-    assert "prefers-color-scheme:dark" in TPL
+    assert "prefers-color-scheme:light" in TPL  # FP195 dark chart theme is default
 
 
 def test_pin_inputs_never_numeric_keyboard():

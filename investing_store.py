@@ -1246,3 +1246,94 @@ def decision_view(companies, holdings, prices, weekly=25.0,
         "framing": "Eddie's research, your decision. Dated "
                    + today + "; the lean moves when the facts do.",
     }
+
+
+# FP195 TradingView-style charts, our own canvas from the same
+# free Yahoo feed (Stooq was bot-blocked when tested 28 Dec 2026;
+# Yahoo OHLC verified for all ten symbols that day). Delayed /
+# end-of-day data, labelled as such, never claimed live.
+HISTORY_RANGES = {
+    "1M": ("1mo", "1d"), "6M": ("6mo", "1d"),
+    "1Y": ("1y", "1d"), "5Y": ("5y", "1wk"),
+}
+_history_cache = {}
+HISTORY_CACHE_SECONDS = 6 * 3600
+
+
+def parse_yahoo_history(payload):
+    """OHLC series + meta from a Yahoo chart payload, or None."""
+    try:
+        result = payload["chart"]["result"][0]
+        meta = result.get("meta") or {}
+        stamps = result.get("timestamp") or []
+        quote = ((result.get("indicators") or {}).get("quote")
+                 or [{}])[0]
+        series = []
+        for i, stamp in enumerate(stamps):
+            def val(key):
+                arr = quote.get(key) or []
+                return arr[i] if i < len(arr) else None
+            close = val("close")
+            if close is None:
+                continue
+            series.append({
+                "t": int(stamp),
+                "o": round(float(val("open") or close), 2),
+                "h": round(float(val("high") or close), 2),
+                "l": round(float(val("low") or close), 2),
+                "c": round(float(close), 2),
+            })
+        if not series:
+            return None
+        first, last = series[0]["c"], series[-1]["c"]
+        import datetime as _dt
+        market_time = meta.get("regularMarketTime")
+        return {
+            "series": series,
+            "currency": meta.get("currency") or "",
+            "price": round(float(meta.get("regularMarketPrice")
+                                 or last), 2),
+            "date": (_dt.datetime.fromtimestamp(
+                market_time, _dt.timezone.utc).strftime("%d %b %Y")
+                if market_time else ""),
+            "range_change_pct": (round((last / first - 1) * 100, 1)
+                                 if first else None),
+            "high": max(p["h"] for p in series),
+            "low": min(p["l"] for p in series),
+            "source": PRICE_SOURCE,
+            "delay_note": "Delayed / end-of-day prices, not live.",
+        }
+    except Exception:
+        return None
+
+
+def fetch_history(ticker, range_key="1Y", fetcher=None, now=None):
+    """Cached OHLC history for one allowlisted ticker, or None."""
+    import time as _time
+    now = _time.time() if now is None else now
+    symbol = PRICE_SYMBOLS.get(ticker)
+    if symbol is None or range_key not in HISTORY_RANGES:
+        return None
+    key = (ticker, range_key)
+    cached = _history_cache.get(key)
+    if cached and now - cached[0] < HISTORY_CACHE_SECONDS:
+        return cached[1]
+    yrange, interval = HISTORY_RANGES[range_key]
+    if fetcher is None:
+        def fetcher(sym, rng, iv):
+            import requests
+            url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+                   f"{sym}?range={rng}&interval={iv}")
+            r = requests.get(
+                url, headers={"User-Agent": "Mozilla/5.0 Kaivor-News"},
+                timeout=(3, 8))
+            r.raise_for_status()
+            return r.json()
+    try:
+        facts = parse_yahoo_history(fetcher(symbol, yrange, interval))
+    except Exception:
+        facts = None
+    if facts:
+        facts = dict(facts, ticker=ticker, range=range_key)
+        _history_cache[key] = (now, facts)
+    return facts

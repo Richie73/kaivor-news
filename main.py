@@ -82,7 +82,7 @@ from fp170_packs import (
 )
 from fp170_store import fp170_store_or_none
 from genretube_store import genretube_store_or_none
-from investing_store import decision_view, fetch_prices, investing_store_or_none
+from investing_store import decision_view, fetch_history, fetch_prices, investing_store_or_none
 from genretube_seed import GENRES as GENRETUBE_GENRES
 from encore_hub import (
     DEFAULT_NEW_WEEK, LIBRIVOX as ENCORE_LIBRIVOX, MOODS as ENCORE_MOODS,
@@ -6330,6 +6330,22 @@ def api_investing_decision():
     except Exception:
         return jsonify({"success": False,
                         "error": "Investing is unavailable right now."}), 503
+
+
+@app.route("/api/investing/history/<ticker>", methods=["GET"])
+def api_investing_history(ticker):
+    """FP195 chart history (PIN-gated, cached, delayed data)."""
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    range_key = (request.args.get("range") or "1Y").upper()
+    facts = fetch_history(ticker.upper(), range_key)
+    if facts is None:
+        return jsonify({"success": False,
+                        "error": "Price history is not available "
+                                 "right now."}), 503
+    return jsonify({"success": True, "history": facts})
+
 
 
 

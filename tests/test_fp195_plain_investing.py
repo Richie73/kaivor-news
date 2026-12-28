@@ -158,3 +158,54 @@ def test_decision_ui_present():
         assert text in HTML, text
     main = (ROOT / "main.py").read_text()
     assert "/api/investing/decision" in main
+
+
+def test_parse_yahoo_history():
+    payload = {"chart": {"result": [{
+        "meta": {"regularMarketPrice": 110.0, "currency": "USD",
+                 "regularMarketTime": 1798135200},
+        "timestamp": [100, 200, 300],
+        "indicators": {"quote": [{
+            "open": [100.0, 105.0, 108.0],
+            "high": [106.0, 109.0, 112.0],
+            "low": [99.0, 104.0, 107.0],
+            "close": [105.0, 108.0, 110.0]}]},
+    }]}}
+    h = inv.parse_yahoo_history(payload)
+    assert len(h["series"]) == 3
+    assert h["range_change_pct"] == 4.8
+    assert h["high"] == 112.0 and h["low"] == 99.0
+    assert "not live" in h["delay_note"]
+    assert inv.parse_yahoo_history({}) is None
+
+
+def test_fetch_history_allowlist():
+    assert inv.fetch_history("NOPE", "1Y") is None
+    assert inv.fetch_history("NVDA", "9Y") is None
+    def fake(symbol, rng, iv):
+        assert symbol == "NVDA" and rng == "1y"
+        return {"chart": {"result": [{
+            "meta": {"regularMarketPrice": 110.0, "currency": "USD",
+                     "regularMarketTime": 1798135200},
+            "timestamp": [100, 200],
+            "indicators": {"quote": [{
+                "open": [100.0, 105.0], "high": [106.0, 112.0],
+                "low": [99.0, 104.0], "close": [105.0, 110.0]}]},
+        }]}}
+    inv._history_cache.clear()
+    h = inv.fetch_history("NVDA", "1Y", fetcher=fake, now=1000)
+    assert h["ticker"] == "NVDA" and h["range"] == "1Y"
+
+
+def test_chart_ui_present():
+    for text in ("priceChart", "Candles", "Price chart",
+                 "highest in this period", "not live",
+                 "Past movement does not predict"):
+        assert text in HTML, text
+    for rng in ("1M", "6M", "1Y", "5Y"):
+        assert rng in HTML
+    main = (ROOT / "main.py").read_text()
+    assert "/api/investing/history/<ticker>" in main
+    # No TradingView embeds or scraping.
+    assert "tradingview" not in HTML.lower()
+    assert "tradingview" not in main.lower()
