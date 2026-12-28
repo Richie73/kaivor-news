@@ -327,8 +327,8 @@ EDDIE_TAKE = {
     "NVDA": "The AI chip leader and your biggest slice. Superb firm, priced like one.",
     "AVGO": "Quietly essential custom-chip maker. Less famous than Nvidia, just as embedded.",
     "ASML": "A genuine monopoly on the machines that matter. The risk is customers pausing, not rivals.",
-    "MSFT": "The steady giant. If you want one boring compounder, this is the candidate.",
-    "GOOGL": "Faster-growing than Microsoft right now, with more regulatory baggage.",
+    "MSFT": "First reserve, not in the pie: Richie chose Alphabet for the 15% slice on 28 Dec 2026. The steady giant if a slot ever opens.",
+    "GOOGL": "Chosen for the 15% pie slice on 28 Dec 2026: faster-growing than Microsoft, search/YouTube plus a doubling cloud, with more regulatory baggage.",
     "AEM": "Your gold leg in safer countries. Boring in the right way.",
     "WPM": "Gold without digging: steadier than miners, still rides the gold price.",
     "MU": "Memory is cyclical: great years, grim years. Smallest slice for a reason.",
@@ -337,13 +337,15 @@ EDDIE_TAKE = {
     "TSM": "Builds everyone else's chips. Taiwan risk is the whole question.",
     "AMZN": "Shops plus cloud. Checked as a candidate, not in the pie shape.",
 }
-# Accepted hypothetical shape (24 Dec 2026), not yet built in
-# Trading 212. Microsoft-or-Alphabet is one slot, still to choose.
+# Accepted shape (24 Dec 2026), finalised 28 Dec 2026 when
+# Richie chose Alphabet over Microsoft for the 15% slice.
+# Microsoft is watchlist first reserve. Not yet built in
+# Trading 212; nothing bought.
 PIE_PLAN = [
     {"ticker": "NVDA", "name": "Nvidia", "pct": 20},
     {"ticker": "AVGO", "name": "Broadcom", "pct": 15},
     {"ticker": "ASML", "name": "ASML", "pct": 15},
-    {"ticker": "MSFT/GOOGL", "name": "Microsoft or Alphabet", "pct": 15},
+    {"ticker": "GOOGL", "name": "Alphabet", "pct": 15},
     {"ticker": "AEM", "name": "Agnico Eagle Mines", "pct": 15},
     {"ticker": "WPM", "name": "Wheaton Precious Metals", "pct": 10},
     {"ticker": "MU", "name": "Micron", "pct": 10},
@@ -412,13 +414,13 @@ SUGGESTIONS = [
     },
     {
         "id": "microsoft-vs-alphabet",
-        "title": "Microsoft or Alphabet: pick one for the 15% slice",
+        "title": "Alphabet chosen for the 15% slice (28 Dec 2026)",
         "date": "28 Dec 2026",
         "what": "Both rent cloud computing to businesses and sell AI. Microsoft is the steadier office-software giant; Alphabet is Google search and YouTube plus the faster-growing cloud.",
         "why": "Latest quarter (to Sep 2026): Microsoft revenue $92.3bn, up 19%, Azure cloud up 48%. Alphabet revenue $127.6bn, up 25%, Google Cloud up 103% to $30.7bn. Alphabet is growing faster; Microsoft looks steadier.",
         "risk": "Both are spending enormous sums building AI data centres. If AI demand slows, that spending hurts. Alphabet also faces search competition and regulators; Microsoft leans heavily on OpenAI.",
-        "next": "Read both scorecards, then choose. There is no wrong answer here, just steady (Microsoft) versus faster-growing (Alphabet).",
-        "ticker": "MSFT",
+        "next": "Done: you chose Alphabet on 28 Dec 2026 after the head-to-head. Microsoft stays on the watchlist as first reserve. Next: confirm each pie company shows in your Trading 212 ISA and in what currency.",
+        "ticker": "GOOGL",
         "sources": [
             ("Microsoft Q1 FY27 results", "https://www.unite.ai/microsoft-posts-19-revenue-growth-as-azure-revenue-jumps-48/"),
             ("Alphabet Q3 2026 results", "https://capital.com/en-gb/analysis/alphabet-third-quarter-2026-earnings-review"),
@@ -456,6 +458,11 @@ SUGGESTIONS = [
 # only where still exactly the FP181 text; checks insert only
 # where absent/empty; sell_reason never synced (Richie's call).
 FP195_SYNC_KEY = "fp195-plain-english-2026-12-28"
+FP199_SYNC_KEY = "fp199-alphabet-chosen-2026-12-28"
+FP199_NEXT_QUESTIONS = {
+    "MSFT": "First reserve, not in the pie: Alphabet chosen for the 15% slice on 28 Dec 2026. Revisit only if a pie slot opens.",
+    "GOOGL": "Chosen for the 15% pie slice on 28 Dec 2026. Confirm the Trading 212 ISA listing and currency, then build the pie yourself.",
+}
 FP195_COMPANIES = {
     "ASML": {
         "next_question": "Confirm which listing your Trading 212 ISA shows (Amsterdam/euros or New York/dollars). Hypothetical 15% pie slice, pending your final decision.",
@@ -826,6 +833,7 @@ class InvestingStore:
             # makes it one-time across instances and restarts.
             self._apply_fp181_sync(conn)
             self._apply_fp195_sync(conn)
+            self._apply_fp199_sync(conn)
 
     @staticmethod
     def _apply_fp181_sync(conn):
@@ -925,6 +933,28 @@ class InvestingStore:
             "INSERT INTO public.investing_sync_flags (sync_key) "
             "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
             (FP195_SYNC_KEY,))
+        return True
+
+    @staticmethod
+    def _apply_fp199_sync(conn):
+        """Alphabet chosen 28 Dec 2026: update next_question
+        only where still exactly the FP195 text (his edits win)."""
+        applied = conn.execute(
+            "SELECT sync_key FROM public.investing_sync_flags "
+            "WHERE sync_key=%s", (FP199_SYNC_KEY,)).fetchone()
+        if applied:
+            return False
+        for ticker, new_q in FP199_NEXT_QUESTIONS.items():
+            old_q = FP195_COMPANIES[ticker]["next_question"]
+            conn.execute(
+                "UPDATE public.investing_companies "
+                "SET next_question=%s, updated_at=now() "
+                "WHERE ticker=%s AND next_question=%s",
+                (new_q, ticker, old_q))
+        conn.execute(
+            "INSERT INTO public.investing_sync_flags (sync_key) "
+            "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
+            (FP199_SYNC_KEY,))
         return True
 
     @staticmethod
@@ -1355,10 +1385,17 @@ def parse_yahoo_chart(payload):
         date = (_dt.datetime.fromtimestamp(
             market_time, _dt.timezone.utc).strftime("%d %b %Y")
             if market_time else "")
-        prev = meta.get("chartPreviousClose") or meta.get("previousClose")
-        day_change = None
-        if prev:
-            day_change = round((float(price) / float(prev) - 1) * 100, 2)
+        # FP199: chartPreviousClose is the close BEFORE the
+        # requested range (a month ago here), not yesterday's
+        # close — using it made MSFT day change -5.9% instead
+        # of +1.4% on 28 Dec 2026. Prefer Yahoo's own
+        # regularMarketChangePercent, else last two closes.
+        day_change = meta.get("regularMarketChangePercent")
+        if day_change is not None:
+            day_change = round(float(day_change), 2)
+        elif len(series) >= 2 and series[-2][1]:
+            day_change = round(
+                (float(price) / float(series[-2][1]) - 1) * 100, 2)
         return {
             "price": round(float(price), 2),
             "currency": meta.get("currency") or "",
@@ -1441,8 +1478,7 @@ def decision_view(companies, holdings, prices, weekly=25.0,
     """
     by_ticker = {c.get("ticker"): c for c in companies
                  if not c.get("archived")}
-    pie_tickers = ["NVDA", "AVGO", "ASML", "MSFT", "GOOGL",
-                   "AEM", "WPM", "MU"]
+    pie_tickers = [x["ticker"] for x in PIE_PLAN]
     checked = [t for t in pie_tickers
                if (by_ticker.get(t) or {}).get("checks_done", 0) >= 6]
     unchecked = [t for t in pie_tickers if t not in checked]
@@ -1794,6 +1830,18 @@ def merge_prices(live, delayed):
     for ticker, facts in (live or {}).items():
         entry = dict(facts)
         old = merged.get(ticker) or {}
+        # FP199 sanity guard: a closed-market "last price" that
+        # disagrees with the delayed close by >3% is a bad
+        # quote (28 Dec 2026 dashboard showed MSFT $486.63 vs
+        # actual $466.63 close). Trust the delayed close and
+        # say so. A genuinely live intraday gap is untouched.
+        if (old.get("price") and entry.get("price")
+                and entry.get("kind") != "live"
+                and abs(entry["price"] / old["price"] - 1) > 0.03):
+            old["label"] = ("Delayed · " + (old.get("date")
+                             or "end of day")
+                             + " (live feed disagreed, ignored)")
+            continue
         if entry.get("month_change_pct") is None:
             entry["month_change_pct"] = old.get("month_change_pct")
         if not entry.get("spark"):
@@ -1968,7 +2016,6 @@ def recommendation_view(companies, prices, contribution=None,
     plan = contribution or contribution_plan({})
     amount = plan["amount"]
     pie_pct = {x["ticker"]: x["pct"] for x in PIE_PLAN}
-    pie_pct["MSFT"] = pie_pct["GOOGL"] = 15
     weights = {"strong": 2, "mixed": 1, "concern": 0, "": None}
     cards = []
     for c in companies or []:
@@ -2037,7 +2084,12 @@ def recommendation_view(companies, prices, contribution=None,
         if not risk_note:
             risk_note = ("Unknown until the checks are done. "
                          "That unknown is the risk.")
-        pct = pie_pct.get(ticker, 10)
+        pct = pie_pct.get(ticker, 0 if ticker == "MSFT" else 10)
+        if ticker == "MSFT":
+            stance = "Watch and wait"
+            reasons = (["First reserve, not in the pie: you "
+                        "chose Alphabet for the 15% slice on "
+                        "28 Dec 2026."] + reasons)[:3]
         sources = [f"Scorecard: {done} of 6 checks answered"]
         if price:
             sources.append(

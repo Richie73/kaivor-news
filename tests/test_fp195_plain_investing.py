@@ -85,8 +85,8 @@ def test_template_plain_english():
                  "Checked", "Partly checked", "Not checked yet",
                  "never add up to a buy verdict"):
         assert text in HTML, text
-    assert "FP198" in HTML
-    assert "fp198-v1" in SW
+    assert "FP199" in HTML
+    assert "fp199-v1" in SW
 
 
 def test_glossary_terms():
@@ -111,7 +111,7 @@ def test_decision_lean_pie_with_reasons():
     d = inv.decision_view(companies, [], {})
     assert d["lean"] == "pie"
     assert d["headline"] == "Right now: the pie."
-    assert d["checked_count"] == 8
+    assert d["checked_count"] == 7  # FP199: Alphabet chosen, MSFT reserve
     assert d["prices_live"] is False
     assert any("£390" in r and "£78" in r for r in d["reasons"])
     assert d["what_would_change"]

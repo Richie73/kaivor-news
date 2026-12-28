@@ -104,7 +104,7 @@ a{color:var(--accent)}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP198</div></header>
+<div class="ver">FP199</div></header>
 <main>
 <h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -173,7 +173,7 @@ const CHECK_HINTS={
  kill_risk:'Rivals, regulators, one big customer leaving, fashion moving on.',
  sell_reason:'Decide now, while calm, not mid-panic. This one is yours to write.'};
 const RATING_LABELS=[['strong','Strong'],['mixed','OK'],['concern','Weak'],['','Not checked yet']];
-const PIE_TICKERS=['NVDA','AVGO','ASML','MSFT','GOOGL','AEM','WPM','MU'];
+const PIE_TICKERS=['NVDA','AVGO','ASML','GOOGL','AEM','WPM','MU'];
 function plainWhat(c){return (STATE.plain_what||{})[c.ticker]||''}
 function statusWord(c){
  if(c.checks_done>=6)return 'Checked ✓';
@@ -577,18 +577,18 @@ function renderDashboard(){
  let h='<section class="hero"><div class="lbl">Your investing pot</div>'
   +'<div class="big">'+money(d.deposited||0)+'</div>'
   +'<p class="meta" style="margin:4px 0 0">deposited into your stocks &amp; shares ISA · <strong>'+money(d.invested||0)+' invested so far</strong></p>'
-  +'<p class="meta">'+money(planC.amount)+' '+esc(planC.frequency_label)+', when you choose · '+pieChecked+' of 8 pie companies checked</p>'
+  +'<p class="meta">'+money(planC.amount)+' '+esc(planC.frequency_label)+', when you choose · '+pieChecked+' of 7 pie companies checked</p>'
   +(d.bought_note?'<p class="meta"><strong>'+esc(d.bought_note)+'</strong></p>':'')
   +'</section>';
  h+=moversHtml();
  h+=moneyCardHtml(planC);
  h+='<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Checking prices and your checks…</p></article>';
  h+='<article class="card"><h2>Your pie plan</h2>'
-  +'<p class="meta">How each '+money(weekly)+' contribution would split, whenever you make one. This is the shape you agreed on 24 Dec; it is not built in Trading 212 yet.</p>'
+  +'<p class="meta">How each '+money(weekly)+' contribution would split, whenever you make one. Finalised 28 Dec 2026: you chose Alphabet for the 15% slice; Microsoft is first reserve on the watchlist. Not built in Trading 212 yet, nothing bought.</p>'
   +plan.map(x=>{
     const c=byTicker[x.ticker];
-    const what=c?plainWhat(c):(x.ticker==='MSFT/GOOGL'?'One slot, still to choose between the two.':'');
-    const st=c?statusWord(c):(x.ticker==='MSFT/GOOGL'?((byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)?'Both checked ✓':'Not checked yet'):'');
+    const what=c?plainWhat(c):'';
+    const st=c?statusWord(c):'';
     return '<div class="slice"><div><strong>'+esc(x.name)+'</strong>'
      +(what?'<div class="meta">'+esc(what)+'</div>':'')
      +(st?'<span class="pill">'+esc(st)+'</span>':'')
@@ -599,7 +599,7 @@ function renderDashboard(){
  const steps=[
   ['ASML checks done', !!(byTicker.ASML&&byTicker.ASML.checks_done>=6)],
   ['Microsoft and Alphabet checks done', !!(byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)],
-  ['Choose Microsoft or Alphabet for the 15% slice', false],
+  ['Alphabet chosen for the 15% slice (28 Dec 2026); Microsoft is first reserve', true],
   ['Confirm each company shows in your Trading 212 ISA, and in what currency', false],
   ['Decide your sell rule: why would you sell?', false],
   ['Build the pie in Trading 212 yourself', false],

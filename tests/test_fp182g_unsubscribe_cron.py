@@ -77,4 +77,4 @@ def test_cron_token_cannot_reach_other_podcast_mutations(monkeypatch):
 
 def test_source_and_sw_version():
     assert '"api_podcasts_unsubscribe",' in MAIN  # FP182h tuple
-    assert "fp198-v1" in SW
+    assert "fp199-v1" in SW

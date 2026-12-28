@@ -1,0 +1,17 @@
+FP199 Alphabet chosen + price sanity (28 Dec 2026)
+- Richie chose Alphabet for the 15% pie slice after the
+  Microsoft head-to-head. Pie finalised: Nvidia 20%,
+  Broadcom/ASML/Alphabet/AEM 15% each, Wheaton/Micron 10%
+  each. Microsoft is watchlist first reserve, not in pie.
+  Next-step checklist ticked; remaining: confirm ISA
+  listings/currency, sell rule, build pie himself.
+- Price discrepancy root cause + guard: Yahoo
+  chartPreviousClose is the close before the requested
+  range, not yesterday — day change now uses Yahoo
+  regularMarketChangePercent / last two closes. A
+  closed-market Finnhub last price disagreeing with the
+  delayed close by >3% is ignored and labelled, so a bad
+  quote (MSFT $486.63 shown vs $466.63 actual close,
+  24 Dec) cannot win the merge.
+- Deposits/flexible contributions/glyphs/PIN preserved;
+  no other-account details anywhere.

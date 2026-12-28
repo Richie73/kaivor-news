@@ -70,5 +70,5 @@ def test_ui_paste_field_masked_and_sw_bumped():
     assert 'autocapitalize="none"' in ENCORE
     assert "never in chat" in ENCORE
     assert "Test key" in ENCORE
-    assert "fp198-v1" in SW
+    assert "fp199-v1" in SW
     assert "🌅" in (ROOT / "templates/index.html").read_text()

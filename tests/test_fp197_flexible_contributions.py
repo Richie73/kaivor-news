@@ -74,7 +74,7 @@ def test_deposit_endpoints_guarded_and_sw():
         assert name in MAIN
     assert "/api/investing/deposits" in MAIN
     assert "investing_deposits" in (ROOT/"investing_store.py").read_text()
-    assert "fp198-v1" in SW and "FP198" in HTML
+    assert "fp199-v1" in SW and "FP199" in HTML
 
 def test_no_literal_unicode_escapes_in_investing_ui():
     import re
