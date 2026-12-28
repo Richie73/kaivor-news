@@ -53,8 +53,11 @@ def test_seven_checks_and_cleaners():
     assert clean_money("-1") is None
     assert clean_money("abc") is None
     assert clean_settings({}) == {
-        "weekly": 25.0, "years": 20, "holdings_count": 7,
-        "custom_return_pct": 6.0}  # holdings 7 since FP181
+        "weekly": 25.0, "contribution_amount": 25.0,
+        "contribution_frequency": "most_weeks",
+        "years": 20, "holdings_count": 7,
+        "custom_return_pct": 6.0, "price_alerts": False,
+        "price_alert_pct": 3.0}
     assert clean_settings({"weekly": -5, "years": 999})["years"] == 50
 
 
@@ -113,7 +116,7 @@ def test_entry_point_hub_only_glyphs_untouched():
     assert 'href="/investing"' in INDEX
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in INDEX
-    assert "fp197-v1" in SW
+    assert "fp198-v1" in SW
     assert "url.pathname === '/investing'" in SW
 
 

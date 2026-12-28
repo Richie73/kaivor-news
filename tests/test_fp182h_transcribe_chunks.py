@@ -191,4 +191,4 @@ def test_toast_cannot_cover_player_controls():
 
 def test_source_and_sw_version():
     assert '"api_podcasts_process")' in MAIN
-    assert "fp197-v1" in SW
+    assert "fp198-v1" in SW

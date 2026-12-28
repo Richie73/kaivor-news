@@ -82,9 +82,11 @@ from fp170_packs import (
 )
 from fp170_store import fp170_store_or_none
 from genretube_store import genretube_store_or_none
-from investing_store import (decision_view, fetch_history, fetch_live_prices,
+from investing_store import (decision_view, fetch_company_news,
+                             fetch_history, fetch_live_prices,
                              fetch_prices, investing_store_or_none,
-                             merge_prices, test_finnhub_key)
+                             merge_prices, recommendation_view,
+                             test_finnhub_key, top_movers)
 from genretube_seed import GENRES as GENRETUBE_GENRES
 from encore_hub import (
     DEFAULT_NEW_WEEK, LIBRIVOX as ENCORE_LIBRIVOX, MOODS as ENCORE_MOODS,
@@ -6386,6 +6388,7 @@ def api_investing_decision():
             if hits:
                 mentions[ticker] = hits
         view["news_mentions"] = mentions
+        view["movers"] = top_movers(prices)
         view["weekly_scan_note"] = (
             "Eddie's Wednesday scan looks for new research "
             "candidates and feeds the Suggestions tab. It stays "
@@ -6482,6 +6485,101 @@ def api_investing_prices():
     except Exception:
         return jsonify({"success": False,
                         "error": "Prices are unavailable right now."}), 503
+
+
+@app.route("/api/investing/recommendations", methods=["GET"])
+def api_investing_recommendations():
+    """FP198 AI recommendations (PIN-gated, deterministic)."""
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        state = store.state()
+        prices = merge_prices(
+            fetch_live_prices(store.finnhub_key()), fetch_prices())
+        import datetime as _dt
+        today = _dt.datetime.now(
+            _dt.timezone.utc).strftime("%d %b %Y")
+        view = recommendation_view(
+            state["companies"], prices,
+            contribution=state.get("contribution"),
+            risk=(request.args.get("risk") or "higher"),
+            focus=(request.args.get("focus") or "both"),
+            today=today)
+        return jsonify({"success": True,
+                        "recommendations": view})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Recommendations are "
+                                 "unavailable right now."}), 503
+
+
+@app.route("/api/investing/news", methods=["GET"])
+def api_investing_news():
+    """FP198 News tab (PIN-gated): Finnhub company news with
+    Richie's key when the free tier allows, plus Kaivor's own
+    ingested feed mentions. Source and date on every item;
+    honest empty list rather than padding."""
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        state = store.state()
+        names = {}
+        for c in state["companies"]:
+            if c.get("ticker") and not c.get("archived"):
+                names[c["ticker"]] = c["name"]
+        items = []
+        finnhub_items = fetch_company_news(store.finnhub_key())
+        for item in finnhub_items:
+            item = dict(item)
+            item["company"] = names.get(item["ticker"],
+                                         item["ticker"])
+            item["via"] = "Finnhub"
+            items.append(item)
+        seen = {i["url"] for i in items}
+        with _news_lock:
+            articles = list(_news_cache.get("articles") or [])
+        for ticker, name in names.items():
+            hits = 0
+            for a in articles:
+                title = str(a.get("title") or "")
+                link = a.get("link") or a.get("url")
+                if not link or link in seen:
+                    continue
+                if name.split()[0].lower() in title.lower():
+                    items.append({
+                        "ticker": ticker, "company": name,
+                        "title": title, "url": link,
+                        "source": a.get("source") or "Kaivor feed",
+                        "date": str(a.get("published") or ""),
+                        "ts": a.get("published_ts") or 0,
+                        "summary": "", "via": "Kaivor news"})
+                    seen.add(link)
+                    hits += 1
+                    if hits >= 2:
+                        break
+        items.sort(key=lambda x: x.get("ts") or 0, reverse=True)
+        return jsonify({
+            "success": True, "items": items[:40],
+            "finnhub_count": len(finnhub_items),
+            "note": ("Company news from Finnhub (your free key) "
+                     "and Kaivor's own news feeds. Every item "
+                     "shows its source and date."
+                     if finnhub_items else
+                     "From Kaivor's own news feeds. Finnhub "
+                     "company news returned nothing this time "
+                     "(it may not be in the free tier), so "
+                     "nothing is padded in.")})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "News is unavailable right now."}), 503
 
 
 

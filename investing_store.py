@@ -97,6 +97,8 @@ DEFAULT_SETTINGS = {
     "years": 20,
     "holdings_count": 7,
     "custom_return_pct": 6.0,
+    "price_alerts": False,
+    "price_alert_pct": 3.0,
 }
 
 # FP181: one-time sync of the research recorded in Richie's Muse
@@ -319,6 +321,22 @@ PLAIN_WHAT = {
     "PAAS": "Silver and gold miner, mostly in the Americas.",
     "SNPS": "Software engineers use to design chips. Now owns Ansys simulation software too.",
 }
+# FP198: Eddie's take, one plain line per company for Insights.
+# Research opinion only, dated by the checks it rests on.
+EDDIE_TAKE = {
+    "NVDA": "The AI chip leader and your biggest slice. Superb firm, priced like one.",
+    "AVGO": "Quietly essential custom-chip maker. Less famous than Nvidia, just as embedded.",
+    "ASML": "A genuine monopoly on the machines that matter. The risk is customers pausing, not rivals.",
+    "MSFT": "The steady giant. If you want one boring compounder, this is the candidate.",
+    "GOOGL": "Faster-growing than Microsoft right now, with more regulatory baggage.",
+    "AEM": "Your gold leg in safer countries. Boring in the right way.",
+    "WPM": "Gold without digging: steadier than miners, still rides the gold price.",
+    "MU": "Memory is cyclical: great years, grim years. Smallest slice for a reason.",
+    "NEM": "The spare gold leg if Agnico or Wheaton ever fails a check.",
+    "SNPS": "Every AI chip starts in software like this. Worth checking properly.",
+    "TSM": "Builds everyone else's chips. Taiwan risk is the whole question.",
+    "AMZN": "Shops plus cloud. Checked as a candidate, not in the pie shape.",
+}
 # Accepted hypothetical shape (24 Dec 2026), not yet built in
 # Trading 212. Microsoft-or-Alphabet is one slot, still to choose.
 PIE_PLAN = [
@@ -338,24 +356,15 @@ GLOSSARY = [
     ("Watchlist", "Companies you're keeping an eye on. Being on the list means nothing is bought."),
     ("Ticker", "The short code for a company on the stock market, like NVDA for Nvidia."),
 ]
-# FP197: deposits are NOT invested money. £315 came from Trading
-# 212 deposit emails (£290 on 23 Dec + £25 on 24 Dec 2026);
-# purchases were unstated and nothing bought was stated. Seeded
-# once into an editable deposit tracker Richie can correct.
-# Richie corrected 28 Dec: the £290 went into his standard
-# (cash) ISA, NOT the stocks & shares ISA, so it is not
-# investing money. Richie confirmed 28 Dec the £25 on 24 Dec
-# WAS into the stocks & shares ISA.
+# FP197/FP198: deposits are NOT invested money. Only the stocks
+# & shares ISA deposit is seeded; Richie asked 28 Dec 2026 to
+# keep other accounts out of this app entirely.
 SEED_DEPOSITS = [
-    ("2026-12-23", 290.0, "standard_isa",
-     "Standard ISA — not the investing pot (Richie, 28 Dec)"),
     ("2026-12-24", 25.0, "stocks_isa",
      "Stocks & shares ISA (Richie confirmed 28 Dec)"),
 ]
 DEPOSIT_ACCOUNTS = {
     "stocks_isa": "Stocks & shares ISA",
-    "standard_isa": "Standard ISA",
-    "unconfirmed": "Account to confirm",
     "other": "Other",
 }
 FP197_SEED_KEY = "fp197-deposits-seed-2026-12-28"
@@ -605,6 +614,8 @@ def clean_settings(data):
         "years": years,
         "holdings_count": holdings,
         "custom_return_pct": custom,
+        "price_alerts": bool(data.get("price_alerts")),
+        "price_alert_pct": 3.0,
     }
 
 
@@ -780,6 +791,11 @@ class InvestingStore:
             conn.execute(
                 "ALTER TABLE public.investing_deposits "
                 "ENABLE ROW LEVEL SECURITY")
+            # FP198: Richie asked to keep other accounts out of
+            # this app; remove any such deposit rows FP197 seeded.
+            conn.execute(
+                "DELETE FROM public.investing_deposits "
+                "WHERE account NOT IN ('stocks_isa','other')")
             seeded = conn.execute(
                 "SELECT sync_key FROM public.investing_sync_flags "
                 "WHERE sync_key=%s", (FP197_SEED_KEY,)).fetchone()
@@ -1113,9 +1129,9 @@ class InvestingStore:
                 else str(day),
                 "amount": float(row[2] or 0),
                 "account": row[3] if row[3] in DEPOSIT_ACCOUNTS
-                else "unconfirmed",
+                else "other",
                 "account_label": DEPOSIT_ACCOUNTS.get(
-                    row[3], "Account to confirm"),
+                    row[3], "Other"),
                 "source": row[4] or ""}
 
     def list_deposits(self):
@@ -1138,9 +1154,9 @@ class InvestingStore:
         amount = clean_money(data.get("amount"))
         if amount is None or amount <= 0:
             return None
-        account = str(data.get("account") or "unconfirmed")
+        account = str(data.get("account") or "other")
         if account not in DEPOSIT_ACCOUNTS:
-            account = "unconfirmed"
+            account = "other"
         return (day.isoformat(), amount, account,
                 clean_text(data.get("source"), 200))
 
@@ -1245,28 +1261,18 @@ class InvestingStore:
         holdings = self.list_holdings()
         settings = self.settings()
         deposits = self.list_deposits()
-        # Investing pot counts stocks-ISA deposits only. The
-        # £290 standard-ISA deposit is not investing money.
+        # Investing pot counts stocks-ISA deposits only.
         deposited = round(sum(d["amount"] for d in deposits
                               if d["account"] == "stocks_isa"), 2)
-        standard = round(sum(d["amount"] for d in deposits
-                             if d["account"] == "standard_isa"), 2)
-        unconfirmed = round(sum(
-            d["amount"] for d in deposits
-            if d["account"] == "unconfirmed"), 2)
         invested = round(sum(h["paid_in"] for h in holdings), 2)
         plan = contribution_plan(settings)
         dashboard = {
             "deposited": deposited,
-            "standard_isa": standard,
-            "unconfirmed": unconfirmed,
             "invested": invested,
             "deposited_note": (
                 f"£{deposited:,.2f} deposited into your stocks "
                 f"& shares ISA, £{invested:,.2f} invested so "
-                "far. The £290 paid in on 23 Dec went into "
-                "your standard ISA, so it is not counted as "
-                "investing money."),
+                "far."),
             "bought_note": (
                 "Nothing bought yet. The pie does not exist in "
                 "Trading 212 yet." if not holdings else ""),
@@ -1285,6 +1291,7 @@ class InvestingStore:
             "check_labels": CHECK_LABELS,
             "rating_words": RATING_WORDS,
             "plain_what": PLAIN_WHAT,
+            "eddie_take": EDDIE_TAKE,
             "pie_plan": PIE_PLAN,
             "glossary": [{"term": t, "meaning": m}
                          for t, m in GLOSSARY],
@@ -1358,6 +1365,7 @@ def parse_yahoo_chart(payload):
             "date": date,
             "day_change_pct": day_change,
             "month_change_pct": month_change,
+            "spark": [round(float(c), 2) for _, c in series[-22:]],
             "source": PRICE_SOURCE,
         }
     except Exception:
@@ -1788,6 +1796,8 @@ def merge_prices(live, delayed):
         old = merged.get(ticker) or {}
         if entry.get("month_change_pct") is None:
             entry["month_change_pct"] = old.get("month_change_pct")
+        if not entry.get("spark"):
+            entry["spark"] = old.get("spark") or []
         merged[ticker] = entry
     return merged
 
@@ -1821,3 +1831,254 @@ def test_finnhub_key(api_key, fetcher=None, now=None):
                       "real Nvidia quote.")
     return False, ("Finnhub answered but sent no price. Try "
                    "again in a minute; delayed prices meanwhile.")
+
+
+# FP198: movers + company news. Finnhub company-news is tried
+# with Richie's own free key, defensively: any failure (free
+# tier may not include it) falls back to Kaivor's own feeds in
+# the route. Nothing is invented; every item carries source
+# and date.
+def top_movers(prices):
+    """Biggest up/down today from merged prices, or None parts."""
+    rows = [(t, f) for t, f in (prices or {}).items()
+            if f.get("day_change_pct") is not None]
+    if not rows:
+        return {"up": None, "down": None}
+    up = max(rows, key=lambda x: x[1]["day_change_pct"])
+    down = min(rows, key=lambda x: x[1]["day_change_pct"])
+    def pack(item):
+        ticker, facts = item
+        return {"ticker": ticker,
+                "day_change_pct": facts["day_change_pct"],
+                "price": facts.get("price"),
+                "currency": facts.get("currency") or "",
+                "label": facts.get("label") or ""}
+    return {"up": pack(up), "down": pack(down)}
+
+
+def parse_finnhub_news(payload, ticker):
+    """Defensive parse of Finnhub /company-news list payload."""
+    out = []
+    if not isinstance(payload, list):
+        return out
+    import datetime as _dt
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("headline") or "").strip()
+        url = str(item.get("url") or "").strip()
+        if not title or not url.startswith("http"):
+            continue
+        stamp = item.get("datetime") or 0
+        try:
+            when = _dt.datetime.fromtimestamp(
+                int(stamp), _dt.timezone.utc)
+            date = when.strftime("%d %b %Y")
+            ts = int(stamp)
+        except Exception:
+            date, ts = "", 0
+        out.append({"ticker": ticker, "title": title[:240],
+                    "url": url,
+                    "source": str(item.get("source")
+                                  or "Finnhub")[:80],
+                    "date": date, "ts": ts,
+                    "summary": str(item.get("summary")
+                                   or "")[:300]})
+        if len(out) >= 4:
+            break
+    return out
+
+
+_news_cache = {"at": 0.0, "data": None, "key_last4": ""}
+NEWS_CACHE_SECONDS = 1800
+
+
+def fetch_company_news(api_key, fetcher=None, now=None):
+    """Company news for allowlisted symbols, cached 30 minutes.
+
+    fetcher(symbol) -> payload. Default hits Finnhub
+    /company-news with the key in a header, last 7 days.
+    Returns list possibly empty; never raises. A key/rate
+    failure stops the batch so we never hammer the free tier.
+    """
+    import time as _time
+    if not api_key:
+        return []
+    now = _time.time() if now is None else now
+    if (_news_cache["data"] is not None
+            and _news_cache["key_last4"] == api_key[-4:]
+            and now - _news_cache["at"] < NEWS_CACHE_SECONDS):
+        return _news_cache["data"]
+    if fetcher is None:
+        def fetcher(symbol):
+            import datetime as _dt
+            import requests
+            today = _dt.datetime.fromtimestamp(
+                now, _dt.timezone.utc).date()
+            r = requests.get(
+                "https://finnhub.io/api/v1/company-news",
+                params={"symbol": symbol,
+                        "from": (today - _dt.timedelta(
+                            days=7)).isoformat(),
+                        "to": today.isoformat()},
+                headers={"X-Finnhub-Token": api_key},
+                timeout=(3, 6))
+            if r.status_code != 200:
+                raise FinnhubError(r.status_code)
+            return r.json()
+    out = []
+    for ticker, symbol in PRICE_SYMBOLS.items():
+        try:
+            out.extend(parse_finnhub_news(fetcher(symbol), ticker))
+        except FinnhubError as exc:
+            if exc.status in (401, 403, 429):
+                break
+        except Exception:
+            continue
+    out.sort(key=lambda x: x.get("ts") or 0, reverse=True)
+    out = out[:40]
+    if out:
+        _news_cache["at"] = now
+        _news_cache["data"] = out
+        _news_cache["key_last4"] = api_key[-4:]
+    return out
+
+
+# FP198 AI recommendations: deterministic rules over Richie's
+# own scorecards + prices + news presence. No live model call
+# per view, no return promises. Eddie-authored takes above;
+# stance/confidence recompute visibly when checks or prices
+# move. Research, his decision.
+REC_FOCUS = {
+    "tech": ("Tech & AI", {"NVDA", "AVGO", "ASML", "MSFT",
+                           "GOOGL", "MU", "SNPS", "TSM", "AMZN"}),
+    "metals": ("Precious metals", {"AEM", "WPM", "NEM", "FNV",
+                                   "B", "PAAS"}),
+    "both": ("Best of both", None),
+}
+REC_RISK = ("steady", "higher")
+
+
+def recommendation_view(companies, prices, contribution=None,
+                        risk="higher", focus="both",
+                        today="28 Dec 2026", news_tickers=None):
+    risk = risk if risk in REC_RISK else "higher"
+    focus = focus if focus in REC_FOCUS else "both"
+    focus_label, focus_set = REC_FOCUS[focus]
+    plan = contribution or contribution_plan({})
+    amount = plan["amount"]
+    pie_pct = {x["ticker"]: x["pct"] for x in PIE_PLAN}
+    pie_pct["MSFT"] = pie_pct["GOOGL"] = 15
+    weights = {"strong": 2, "mixed": 1, "concern": 0, "": None}
+    cards = []
+    for c in companies or []:
+        if c.get("archived") or not c.get("ticker"):
+            continue
+        ticker = c["ticker"]
+        if focus_set is not None and ticker not in focus_set:
+            continue
+        checks = c.get("checks") or {}
+        scored = []
+        for key in ("sells", "growth", "cash", "debt",
+                    "priced_in", "kill_risk"):
+            rating = (checks.get(key) or {}).get("rating") or ""
+            if weights.get(rating) is not None:
+                scored.append((key, rating,
+                               (checks.get(key) or {}).get(
+                                   "notes") or ""))
+        done = len(scored)
+        score = (sum(weights[r] for _, r, _ in scored)
+                 / (2 * done)) if done else 0.0
+        price = (prices or {}).get(ticker) or {}
+        month = price.get("month_change_pct")
+        # A sharp recent rise makes "already expensive" worse;
+        # a dip on a checked company is noted, never chased.
+        adj = score
+        if month is not None and month >= 20:
+            adj -= 0.08
+        if risk == "steady" and ticker in ("MU", "SNPS"):
+            adj -= 0.07  # cyclical / deal-heavy: steadier bar
+        buy_bar = 0.72 if risk == "higher" else 0.80
+        if done >= 6 and adj >= buy_bar:
+            stance = "Worth buying as part of the pie"
+        elif done >= 3 and adj >= 0.45:
+            stance = "Watch and wait"
+        elif done == 0:
+            stance = "Watch and wait"
+        else:
+            stance = "Avoid for now"
+        if done >= 6 and adj >= 0.8:
+            confidence = "Fairly confident"
+        elif done >= 6:
+            confidence = "Moderately confident"
+        elif done >= 3:
+            confidence = "Low confidence — checks unfinished"
+        else:
+            confidence = "No confidence yet — not checked"
+        reasons = []
+        for key, rating, notes in sorted(
+                scored, key=lambda x: -weights[x[1]]):
+            if rating == "strong" and notes:
+                reasons.append(notes)
+            if len(reasons) >= 3:
+                break
+        if EDDIE_TAKE.get(ticker):
+            reasons.insert(0, EDDIE_TAKE[ticker])
+        reasons = reasons[:3]
+        if not reasons:
+            reasons = ["Not checked yet, so there is no case "
+                       "for it beyond the idea itself."]
+        risk_note = ""
+        for key in ("kill_risk", "priced_in"):
+            notes = (checks.get(key) or {}).get("notes") or ""
+            if notes:
+                risk_note = notes
+                break
+        if not risk_note:
+            risk_note = ("Unknown until the checks are done. "
+                         "That unknown is the risk.")
+        pct = pie_pct.get(ticker, 10)
+        sources = [f"Scorecard: {done} of 6 checks answered"]
+        if price:
+            sources.append(
+                "Price: " + (price.get("label") or "delayed")
+                + (f", {month:+g}% in a month"
+                   if month is not None else ""))
+        if news_tickers and ticker in news_tickers:
+            sources.append("In the news right now (News tab)")
+        cards.append({
+            "ticker": ticker, "name": c.get("name") or ticker,
+            "stance": stance, "confidence": confidence,
+            "reasons": reasons, "risk": risk_note,
+            "slice_pct": pct,
+            "slice_gbp": round(amount * pct / 100, 2),
+            "checks_done": done, "score": round(adj, 3),
+            "what_would_change": (
+                "A failed check, a profit warning, or the price "
+                "running far ahead of the business would drop "
+                "this call. Finishing the checks and your sell "
+                "rule would firm it up."
+                if stance.startswith("Worth") else
+                "Finishing all six checks strongly, plus a "
+                "price that has not run away, would upgrade "
+                "this to worth buying as part of the pie."),
+            "sources": sources, "date": today,
+        })
+    order = {"Worth buying as part of the pie": 0,
+             "Watch and wait": 1, "Avoid for now": 2}
+    cards.sort(key=lambda x: (order[x["stance"]], -x["score"]))
+    return {
+        "date": today, "risk": risk, "focus": focus,
+        "focus_label": focus_label,
+        "contribution_amount": amount,
+        "cards": cards,
+        "framing": ("Eddie's research, your decision — not "
+                    "guaranteed. These calls are worked out "
+                    "from your scorecards and latest prices "
+                    "by fixed rules, so they move when the "
+                    "facts move. No share is promised to rise."),
+        "weekly_scan_note": ("Eddie's Wednesday scan looks for "
+                             "new candidates and feeds these "
+                             "recommendations. It stays quiet "
+                             "unless something genuinely fits."),
+    }

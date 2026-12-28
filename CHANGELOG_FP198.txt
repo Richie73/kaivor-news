@@ -1,0 +1,20 @@
+FP198 Investing redesign (28 Dec 2026)
+- Clean portfolio-app structure in that spirit, our own design:
+  Dashboard / Watchlist / Charts / News / Insights tabs, hero
+  pot value, today's movers, compact watchlist rows with
+  sparklines and green/red change pills, tap to chart.
+- News tab: Finnhub company news with Richie's free key when
+  the tier allows, else Kaivor feed mentions; source+date on
+  every item, honest empty state. No third-party branding,
+  icons, text or scraped data.
+- Insights: AI recommendations (deterministic rules over
+  scorecards+prices, risk/focus options, stance/confidence/
+  reasons/risk/slice/what-would-change, dated, sourced),
+  Eddie's take per company, suggestions, simulator and
+  what-you-own behind taps. Ask Eddie copies a question for
+  chat. Wednesday scan note included.
+- Price alerts toggle: 3%+ daily move toast while open.
+- Other accounts removed from the app entirely at Richie's
+  instruction: seed, copy, options and existing rows.
+- PIN letter keyboard, glyphs, deposits/flexible
+  contributions, live prices and honesty labels preserved.

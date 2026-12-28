@@ -8,10 +8,9 @@ MAIN = (ROOT / "main.py").read_text()
 SW = (ROOT / "static/service-worker.js").read_text()
 
 def test_seed_deposits_are_email_deposits_not_invested():
-    # Richie 28 Dec: £290 standard ISA, not investing money;
-    # £25 on 24 Dec WAS stocks & shares ISA.
-    assert inv.SEED_DEPOSITS[0][1:3] == (290.0, "standard_isa")
-    assert inv.SEED_DEPOSITS[1][1:3] == (25.0, "stocks_isa")
+    # FP198: Richie asked to keep other accounts out entirely.
+    assert len(inv.SEED_DEPOSITS) == 1
+    assert inv.SEED_DEPOSITS[0][1:3] == (25.0, "stocks_isa")
     assert sum(a for _, a, acct, _ in inv.SEED_DEPOSITS
                if acct == "stocks_isa") == 25
 
@@ -19,7 +18,7 @@ def test_no_invested_315_or_weekly_obligation_wording():
     assert "£315 invested" not in HTML
     assert "Your £25 a week plan" not in HTML
     assert "planned every week" not in HTML
-    assert "deposited into stocks ISA" in HTML
+    assert "deposited into your stocks" in HTML
     assert "invested so far" in HTML
     assert "You don" in HTML and "have to invest every week" in HTML
 
@@ -57,12 +56,12 @@ def test_decision_maths_example_from_plan():
 
 def test_deposit_validation():
     assert inv.InvestingStore._clean_deposit(
-        {"date":"2026-12-23","amount":"290",
-         "account":"standard_isa","source":"email"}) == \
-        ("2026-12-23", 290.0, "standard_isa", "email")
+        {"date":"2026-12-24","amount":"25",
+         "account":"stocks_isa","source":"email"}) == \
+        ("2026-12-24", 25.0, "stocks_isa", "email")
     assert inv.InvestingStore._clean_deposit(
         {"date":"2026-12-24","amount":25,"account":"bogus"})[2] \
-        == "unconfirmed"
+        == "other"
     assert inv.InvestingStore._clean_deposit(
         {"date":"nope","amount":10}) is None
     assert inv.InvestingStore._clean_deposit(
@@ -75,7 +74,7 @@ def test_deposit_endpoints_guarded_and_sw():
         assert name in MAIN
     assert "/api/investing/deposits" in MAIN
     assert "investing_deposits" in (ROOT/"investing_store.py").read_text()
-    assert "fp197-v1" in SW and "FP197" in HTML
+    assert "fp198-v1" in SW and "FP198" in HTML
 
 def test_no_literal_unicode_escapes_in_investing_ui():
     import re

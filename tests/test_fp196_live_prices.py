@@ -136,7 +136,7 @@ def test_panel_and_refresh_in_template():
                  "document.hidden", "60000", "FP196"):
         assert text in HTML, text
     assert "there are no live prices here" not in HTML
-    assert "fp197-v1" in SW
+    assert "fp198-v1" in SW
 
 
 def test_store_table_rls():
