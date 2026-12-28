@@ -104,7 +104,7 @@ a{color:var(--accent)}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP199</div></header>
+<div class="ver">FP200</div></header>
 <main>
 <h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -162,7 +162,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money=v=>'£'+Number(v||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money0=v=>'£'+Math.round(Number(v||0)).toLocaleString('en-GB');
-let STATE=null, TAB='dashboard', OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null, INSIGHT_SUB=null, NEWS=null, ALERTED={}, REC_RISK='higher', REC_FOCUS='both';
+let STATE=null, TAB='dashboard', FILTER='', PRICES_TRIED=false, MARKET=null, MKT_SECTOR='', MKT_PRICES={}, MKT_TRIED=false, OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null, INSIGHT_SUB=null, NEWS=null, ALERTED={}, REC_RISK='higher', REC_FOCUS='both';
 const CHECK_ORDER=['sells','growth','cash','debt','priced_in','kill_risk','sell_reason'];
 const CHECK_HINTS={
  sells:'What does it sell, and who pays for it? If you cannot explain it, it is not understood yet.',
@@ -221,7 +221,7 @@ async function loadDecision(){
  try{
   const d=await api('/api/investing/decision');
   DECISION=d.decision;
- }catch(e){DECISION=null}
+ }catch(e){DECISION=null} PRICES_TRIED=true;
  const el=$('decisionCard');
  if(el)el.outerHTML=decisionHtml();
  checkPriceAlerts();
@@ -296,10 +296,11 @@ function changePill(c){
  const d=pr.day_change_pct;
  return '<span class="chgpill '+(d>=0?'up':'down')+'">'+(d>=0?'▲ +':'▼ ')+d+'%</span>';
 }
+function curSym(cur){return cur==='USD'?'$':(cur==='GBP'?'£':(cur==='KRW'?'₩':cur+' '))}
 function priceOnly(c){
  const pr=(DECISION&&DECISION.prices||{})[c.ticker];
- if(!pr)return '<span class="meta">loading…</span>';
- const cur=pr.currency==='USD'?'$':(pr.currency==='GBP'?'£':pr.currency+' ');
+ if(!pr)return '<span class="meta">'+(PRICES_TRIED?'price unavailable':'loading…')+'</span>';
+ const cur=curSym(pr.currency);
  return cur+pr.price.toLocaleString('en-GB',{minimumFractionDigits:2});
 }
 function checkPriceAlerts(){
@@ -317,8 +318,8 @@ function checkPriceAlerts(){
 }
 function tickerPriceHtml(c){
  const pr=(DECISION&&DECISION.prices||{})[c.ticker];
- if(!pr)return '<span class="meta">price loading…</span>';
- const cur=pr.currency==='USD'?'$':(pr.currency==='GBP'?'£':pr.currency+' ');
+ if(!pr)return '<span class="meta">'+(PRICES_TRIED?'price unavailable right now':'price loading…')+'</span>';
+ const cur=curSym(pr.currency);
  const day=pr.day_change_pct;
  const cls=day===null||day===undefined?'':(day>=0?'up':'down');
  const arrow=day===null||day===undefined?'':(day>=0?'▲ ':'▼ ');
@@ -328,7 +329,7 @@ function tickerPriceHtml(c){
 }
 async function ensureDecision(){
  if(DECISION)return;
- try{const d=await api('/api/investing/decision');DECISION=d.decision}catch(e){}
+ try{const d=await api('/api/investing/decision');DECISION=d.decision}catch(e){} PRICES_TRIED=true;
 }
 function renderChart(){
  const c=findCompany(CHART_ID);
@@ -619,13 +620,95 @@ function renderDashboard(){
  if(DECISION){const el=$('decisionCard');if(el)el.outerHTML=decisionHtml();checkPriceAlerts()}
  else loadDecision();
 }
+function filterHtml(id){
+ return '<input id="'+id+'" type="search" placeholder="Search companies…" value="'+esc(FILTER)+'" autocapitalize="none" autocorrect="off" spellcheck="false" style="margin-bottom:12px" aria-label="Search companies">';
+}
+function bindFilter(id){
+ const el=$(id);if(!el)return;
+ el.oninput=()=>{FILTER=el.value;const pos=el.selectionStart;if(id==='chartFilter'){MARKET=null;MKT_TRIED=false}render();const n=$(id);if(n){n.focus();n.setSelectionRange(pos,pos)}};
+}
+function matchesFilter(c){
+ const q=FILTER.trim().toLowerCase();
+ return !q||c.name.toLowerCase().includes(q)||(c.ticker||'').toLowerCase().includes(q);
+}
+function marketHtml(){
+ let h='<h2 style="margin:22px 0 4px">Whole market, by sector</h2>';
+ if(!MARKET)return h+'<p class="meta">Loading sectors…</p>';
+ h+='<p class="meta" style="margin:0 0 10px">'+esc(MARKET.note)+' Showing '+MARKET.companies.length+' of '+MARKET.total+'.</p>';
+ h+='<div class="tabs" style="padding-bottom:8px"><button class="tab'+(MKT_SECTOR===''?' on':'')+'" data-sector="">All sectors</button>'
+  +MARKET.sectors.map(x=>'<button class="tab'+(MKT_SECTOR===x.name?' on':'')+'" data-sector="'+esc(x.name)+'">'+esc(x.name)+' ('+x.count+')</button>').join('')+'</div>';
+ const sec=MARKET.sectors.find(x=>x.name===MKT_SECTOR);
+ if(sec)h+='<p class="meta" style="margin:0 0 10px"><strong>'+esc(sec.name)+':</strong> '+esc(sec.what)+'</p>';
+ const mine={};(STATE.companies||[]).forEach(c=>{if(c.ticker)mine[c.ticker]=c});
+ h+=MARKET.companies.map(c=>{
+  const pr=MKT_PRICES[c.ticker]||(DECISION&&DECISION.prices||{})[c.ticker];
+  const px=pr?curSym(pr.currency)+pr.price.toLocaleString('en-GB',{minimumFractionDigits:2}):(MKT_TRIED?'price unavailable':'loading…');
+  const chg=pr&&pr.day_change_pct!==null&&pr.day_change_pct!==undefined?'<span class="chgpill '+(pr.day_change_pct>=0?'up':'down')+'">'+(pr.day_change_pct>=0?'▲ +':'▼ ')+pr.day_change_pct+'%</span>':'';
+  const owned=mine[c.ticker];
+  return '<div class="wlrow"><span><span class="sym">'+esc(c.ticker)+'</span> <span class="nm">'+esc(c.name)+'</span><div class="nm">'+esc(c.what)+' · '+esc(c.sector)+' · '+esc(c.status)+'</div></span>'
+   +'<span class="right"><span class="pxv">'+px+'</span><div>'+chg+'</div>'
+   +(owned?'<span class="pill">In your watchlist</span>':'<button class="btn small" data-mkt-add="'+esc(c.ticker)+'">＋ Watch</button>')
+   +'</span></div>';
+ }).join('');
+ if(!MARKET.companies.length)h+='<div class="card empty">No company matches. Try the ticker search below — UK shares usually end .L, like TSCO.L.</div>';
+ h+='<article class="card"><h2>Search any ticker</h2><p class="meta">Type any market symbol. If a real price comes back, you can add it to your watchlist. UK shares usually end .L (TSCO.L), Korea .KS.</p>'
+  +'<label for="anyTicker">Ticker</label><input id="anyTicker" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="e.g. TSCO.L">'
+  +'<div class="row"><button class="btn primary" id="anyLookup">Look it up</button></div><div id="anyResult"></div></article>';
+ return h;
+}
+async function loadMarket(){
+ try{
+  const d=await api('/api/investing/market?sector='+encodeURIComponent(MKT_SECTOR)+'&q='+encodeURIComponent(FILTER));
+  MARKET=d.market;
+  const tickers=MARKET.companies.map(c=>c.ticker).filter(t=>!MKT_PRICES[t]);
+  if(tickers.length){
+   const p=await api('/api/investing/market/prices?tickers='+encodeURIComponent(tickers.join(',')));
+   Object.assign(MKT_PRICES,p.prices||{});
+  }
+ }catch(e){}
+ MKT_TRIED=true;
+ if(TAB==='charts'&&CHART_ID===null)render();
+}
+function bindMarket(){
+ document.querySelectorAll('[data-sector]').forEach(b=>b.onclick=()=>{MKT_SECTOR=b.dataset.sector;MARKET=null;MKT_TRIED=false;render();loadMarket()});
+ document.querySelectorAll('[data-mkt-add]').forEach(b=>b.onclick=async()=>{
+  const c=(MARKET.companies||[]).find(x=>x.ticker===b.dataset.mktAdd);if(!c)return;
+  try{await api('/api/investing/companies','POST',{name:c.name,ticker:c.ticker,stage:'idea',source:c.sector+' sector browser',next_question:'Work through the seven scorecard checks.',notes:'Idea from whole-market browser, not checked yet. '+c.what});
+   toast(c.name+' added to your watchlist.');await load();}catch(e){toast(e.message)}});
+ const lk=$('anyLookup');
+ if(lk)lk.onclick=async()=>{
+  const t=$('anyTicker').value.trim().toUpperCase();if(!t){toast('Type a ticker first.');return}
+  $('anyResult').innerHTML='<p class="meta">Looking up '+esc(t)+'…</p>';
+  try{
+   const d=await api('/api/investing/market/lookup?ticker='+encodeURIComponent(t));
+   const x=d.lookup,pr=x.price;
+   $('anyResult').innerHTML='<p style="line-height:1.5"><strong>'+esc(x.name)+' ('+esc(x.ticker)+')</strong> '
+    +curSym(pr.currency)+pr.price.toLocaleString('en-GB',{minimumFractionDigits:2})
+    +' <span class="meta">'+esc(pr.label||'')+(x.what?' · '+esc(x.what):'')+'</span></p>'
+    +'<div class="row"><button class="btn primary" id="anyAdd">＋ Add to watchlist</button></div>';
+   $('anyAdd').onclick=async()=>{
+    try{await api('/api/investing/companies','POST',{name:x.name,ticker:x.ticker,stage:'idea',source:'Ticker search',next_question:'Work through the seven scorecard checks.',notes:'Idea from ticker search, not checked yet. '+(x.what||'')});
+     toast(x.name+' added to your watchlist.');await load();}catch(e){toast(e.message)}};
+  }catch(e){$('anyResult').innerHTML='<p class="meta">'+esc(e.message)+'</p>'}
+ };
+}
 function renderChartsTab(){
- const all=(STATE.companies||[]).filter(c=>!c.archived&&c.ticker);
- let h='<p class="meta" style="margin:0 0 12px">Tap a company for its big chart. Candles or line, 1 month to 5 years, delayed history labelled with its date.</p>';
- h+=all.map(c=>'<button class="wlrow" data-chart="'+c.id+'"><span><span class="sym">'+esc(c.ticker)+'</span><div class="nm">'+esc(c.name)+'</div></span>'+sparkSvg(c)+'<span class="right"><span class="pxv">'+priceOnly(c)+'</span><div>'+changePill(c)+'</div></span></button>').join('');
+ const all=(STATE.companies||[]).filter(c=>!c.archived&&c.ticker&&matchesFilter(c));
+ const pie=all.filter(c=>PIE_TICKERS.includes(c.ticker));
+ const rest=all.filter(c=>!PIE_TICKERS.includes(c.ticker));
+ const row=c=>'<button class="wlrow" data-chart="'+c.id+'"><span><span class="sym">'+esc(c.ticker)+'</span><div class="nm">'+esc(c.name)+'</div></span>'+sparkSvg(c)+'<span class="right"><span class="pxv">'+priceOnly(c)+'</span><div>'+changePill(c)+'</div></span></button>';
+ let h='<p class="meta" style="margin:0 0 12px">Your pie and watchlist first. Tap a company for its big chart. Candles or line, 1 month to 5 years, delayed history labelled with its date.</p>'+filterHtml('chartFilter');
+ if(pie.length)h+='<h2 style="margin:6px 0 10px">In your pie plan</h2>'+pie.map(row).join('');
+ if(rest.length)h+='<h2 style="margin:18px 0 10px">Also watching</h2>'+rest.map(row).join('');
+ if(!all.length)h+='<div class="card empty">No watchlist company matches that search. The whole market is below.</div>';
+ if(PRICES_TRIED&&all.some(c=>!(DECISION&&DECISION.prices||{})[c.ticker]))h+='<div class="row" style="margin:0 0 12px"><button class="btn" id="retryPrices">Some prices unavailable — tap to retry</button></div>';
+ h+=marketHtml();
  $('view').innerHTML=h;
  document.querySelectorAll('[data-chart]').forEach(b=>b.onclick=()=>{CHART_ID=Number(b.dataset.chart);CHART_DATA=null;render();window.scrollTo(0,0)});
+ bindFilter('chartFilter');bindMarket();
+ const rp=$('retryPrices');if(rp)rp.onclick=async()=>{PRICES_TRIED=false;DECISION=null;render();await ensureDecision();render()};
  if(!DECISION)ensureDecision().then(()=>{if(TAB==='charts'&&CHART_ID===null)render()});
+ if(!MARKET)loadMarket();
 }
 function renderNews(){
  $('view').innerHTML='<p class="meta" style="margin:0 0 12px">News about your watchlist companies, newest first. Every item shows its source and date.</p><div class="card empty">Loading news…</div>';
@@ -756,11 +839,12 @@ function companyCard(c){
 }
 function renderWatchlist(){
  const all=STATE.companies||[];
- const shown=all.filter(c=>SHOW_ARCHIVED?c.archived:!c.archived);
+ const shown=all.filter(c=>(SHOW_ARCHIVED?c.archived:!c.archived)&&matchesFilter(c));
  const archivedCount=all.filter(c=>c.archived).length;
  const lp=STATE.live_prices||{};
  let h='<p class="meta" style="margin:0 0 12px">Companies you are keeping an eye on. On the list means researched or to research; nothing here is bought. '
   +(lp.set?'Prices refresh every minute while this screen is open.':'Prices are delayed — add your free Finnhub key on the Dashboard for live prices.')+'</p>'
+  +filterHtml('wlFilter')
   +'<button class="addbtn" id="addCompany">＋ Add a company to research</button>';
  if(!shown.length){
   h+='<div class="card empty">'+(SHOW_ARCHIVED?'Nothing archived.':'No companies yet. Add one you want Eddie to check.')+'</div>';
@@ -775,6 +859,7 @@ function renderWatchlist(){
  if(archivedCount||SHOW_ARCHIVED)h+='<div class="row"><button class="btn" id="toggleArchived">'+(SHOW_ARCHIVED?'Show active companies':'Show archived ('+archivedCount+')')+'</button></div>';
  h+=glossaryHtml();
  $('view').innerHTML=h;
+ bindFilter('wlFilter');
  $('addCompany').onclick=()=>openCompanyDlg(null);
  const t=$('toggleArchived');if(t)t.onclick=()=>{SHOW_ARCHIVED=!SHOW_ARCHIVED;render()};
  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{OPEN_ID=Number(b.dataset.open);render();window.scrollTo(0,0)});

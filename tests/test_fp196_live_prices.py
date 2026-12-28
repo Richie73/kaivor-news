@@ -57,11 +57,11 @@ def test_fetch_live_cached_and_rate_safe():
         return quote(OPEN_TS - 30)
 
     out = inv.fetch_live_prices("testkey1234", fetcher=fetch, now=OPEN_TS)
-    assert set(out) == set(inv.PRICE_SYMBOLS)
-    assert len(calls) == len(inv.PRICE_SYMBOLS)  # 10/min max, limit 60
+    assert set(out) == set(inv.LIVE_SYMBOLS)
+    assert len(calls) == len(inv.LIVE_SYMBOLS)  # under 60/min free limit
     again = inv.fetch_live_prices("testkey1234", fetcher=fetch,
                                   now=OPEN_TS + 30)
-    assert again == out and len(calls) == len(inv.PRICE_SYMBOLS)
+    assert again == out and len(calls) == len(inv.LIVE_SYMBOLS)
 
 
 def test_fetch_live_no_key_and_rejected_key():
@@ -136,7 +136,7 @@ def test_panel_and_refresh_in_template():
                  "document.hidden", "60000", "FP196"):
         assert text in HTML, text
     assert "there are no live prices here" not in HTML
-    assert "fp199-v1" in SW
+    assert "fp200-v1" in SW
 
 
 def test_store_table_rls():

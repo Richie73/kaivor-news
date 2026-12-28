@@ -52,8 +52,8 @@ def test_suggestions_dated_sourced_no_promises():
             assert url.startswith("https://")
     syn = [s for s in inv.SUGGESTIONS if s["id"] == "synopsys"][0]
     assert syn["add_name"] == "Synopsys"
-    # Synopsys is a suggestion, not seeded into the pie/watchlist.
-    assert "SNPS" not in [t for _n, t, _s, _d in inv.SEED_COMPANIES]
+    # FP200: Synopsys seeded as Idea, still not in the pie.
+    assert "SNPS" in [t for _n, t, _s, _d in inv.SEED_COMPANIES]
     assert "SNPS" not in [x["ticker"] for x in inv.PIE_PLAN]
 
 
@@ -85,8 +85,8 @@ def test_template_plain_english():
                  "Checked", "Partly checked", "Not checked yet",
                  "never add up to a buy verdict"):
         assert text in HTML, text
-    assert "FP199" in HTML
-    assert "fp199-v1" in SW
+    assert "FP200" in HTML
+    assert "fp200-v1" in SW
 
 
 def test_glossary_terms():

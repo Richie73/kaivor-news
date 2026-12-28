@@ -1,0 +1,31 @@
+FP200 Charts loading fix + wider universe (28 Dec 2026)
+- Root cause: PRICE_SYMBOLS covered only 10 of 15 seeded
+  companies, so AMZN, TSM, B, FNV, PAAS and Samsung sat on
+  "loading..." forever in Charts. Every seeded ticker now
+  maps (Samsung 005930.KS, Berkshire BRK-B Yahoo / BRK.B
+  Finnhub; Samsung stays delayed-labelled, Finnhub free is
+  US-only). All symbols verified returning Yahoo data
+  28 Dec 2026; SILV dropped (404).
+- Universe widened 15 -> 31 companies: Synopsys, AMD, Meta,
+  Apple, Oracle, Palantir, Applied Materials, Lam Research,
+  Barrick GOLD, Kinross, AngloGold, Hecla, Berkshire,
+  Costco, Eli Lilly, Visa. Ideas only, not in the pie, no
+  scorecard invented, one-line plain-English what-they-do.
+- Search/filter box on Watchlist and Charts. Prices that
+  fail now say "price unavailable" with a retry button,
+  never eternal loading. KRW shown with the won symbol.
+- Pie, deposits, flexible contributions, glyphs, PIN
+  preserved; no other-account details anywhere.
+- Whole-of-market expansion same day at Richie's ask:
+  sector browser, all 11 GICS sectors in plain English,
+  260 major listed companies (Tech 29, Healthcare 24,
+  Money & banks 25, Shops & leisure 28, Media & telecoms
+  24, Industry & transport 25, Food & household 24,
+  Energy 19, Utilities 18, Property 20, Materials &
+  mining 24), US + key UK/EU/Korea names, every symbol
+  verified Yahoo 28 Dec (IPG/RMG.L dropped, MRSH/SGRO.L
+  corrected). Sector chips + search, one-liner + Idea
+  status each, pie/watchlist pinned top, prices lazy per
+  visible page (cap 25, cached, delayed labelled).
+  Search-any-ticker: real Yahoo price or plain no, add to
+  watchlist in one tap; charts work for any added ticker.

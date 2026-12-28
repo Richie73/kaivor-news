@@ -24,9 +24,9 @@ READING = (ROOT / "reading_web.py").read_text()
 
 
 def test_seed_is_exactly_the_15_candidates():
-    assert len(SEED_COMPANIES) == 15
+    assert len(SEED_COMPANIES) == 31  # FP200 widened universe
     names = [c[0] for c in SEED_COMPANIES]
-    assert names == [
+    assert names[:15] == [
         "Nvidia", "Broadcom", "TSMC", "ASML", "Samsung Electronics",
         "Microsoft", "Alphabet", "Amazon", "Micron",
         "Newmont", "Agnico Eagle Mines", "Wheaton Precious Metals",
@@ -34,7 +34,7 @@ def test_seed_is_exactly_the_15_candidates():
     ]
     assert [c[2] for c in SEED_COMPANIES[:9]] == \
         ["Tech / AI hunting ground"] * 9
-    assert [c[2] for c in SEED_COMPANIES[9:]] == \
+    assert [c[2] for c in SEED_COMPANIES[9:15]] == \
         ["Precious metals hunting ground"] * 6
     store_src = (ROOT / "investing_store.py").read_text()
     assert "Research candidate only, not a recommendation." in store_src
@@ -116,7 +116,7 @@ def test_entry_point_hub_only_glyphs_untouched():
     assert 'href="/investing"' in INDEX
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in INDEX
-    assert "fp199-v1" in SW
+    assert "fp200-v1" in SW
     assert "url.pathname === '/investing'" in SW
 
 

@@ -84,9 +84,11 @@ from fp170_store import fp170_store_or_none
 from genretube_store import genretube_store_or_none
 from investing_store import (decision_view, fetch_company_news,
                              fetch_history, fetch_live_prices,
-                             fetch_prices, investing_store_or_none,
-                             merge_prices, recommendation_view,
-                             test_finnhub_key, top_movers)
+                             fetch_market_prices, fetch_prices,
+                             investing_store_or_none, lookup_ticker,
+                             market_view, merge_prices,
+                             recommendation_view, test_finnhub_key,
+                             top_movers)
 from genretube_seed import GENRES as GENRETUBE_GENRES
 from encore_hub import (
     DEFAULT_NEW_WEEK, LIBRIVOX as ENCORE_LIBRIVOX, MOODS as ENCORE_MOODS,
@@ -6397,6 +6399,49 @@ def api_investing_decision():
     except Exception:
         return jsonify({"success": False,
                         "error": "Investing is unavailable right now."}), 503
+
+
+@app.route("/api/investing/market", methods=["GET"])
+def api_investing_market():
+    """FP200 whole-of-market sector browser (PIN-gated)."""
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    view = market_view(sector=request.args.get("sector") or "",
+                       query=request.args.get("q") or "")
+    return jsonify({"success": True, "market": view})
+
+
+@app.route("/api/investing/market/prices", methods=["GET"])
+def api_investing_market_prices():
+    """FP200 lazy prices for visible companies only (cap 25)."""
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    tickers = (request.args.get("tickers") or "").split(",")
+    prices = fetch_market_prices([t for t in tickers if t.strip()])
+    return jsonify({"success": True, "prices": prices})
+
+
+@app.route("/api/investing/market/lookup", methods=["GET"])
+def api_investing_market_lookup():
+    """FP200 search any ticker; real Yahoo price or plain no."""
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    ticker = (request.args.get("ticker") or "").strip().upper()
+    if not ticker:
+        return jsonify({"success": False,
+                        "error": "Type a ticker first, like "
+                                 "TSCO.L for Tesco."}), 400
+    facts = lookup_ticker(ticker)
+    if facts is None:
+        return jsonify({"success": False,
+                        "error": "No price found for " + ticker
+                                 + ". Check the ticker — UK "
+                                 "shares usually end .L, like "
+                                 "TSCO.L."}), 404
+    return jsonify({"success": True, "lookup": facts})
 
 
 @app.route("/api/investing/history/<ticker>", methods=["GET"])

@@ -88,6 +88,45 @@ SEED_COMPANIES = [
     ("Pan American Silver", "PAAS",
      "Precious metals hunting ground",
      "Silver and gold miner. Canada. Extra check: country risk."),
+    # FP200 (28 Dec 2026): wider chart/watchlist universe at
+    # Richie's "Not many companies in the chart section". Ideas
+    # only, not in the pie, no scorecard invented; every symbol
+    # verified returning Yahoo data 28 Dec 2026.
+    ("Synopsys", "SNPS", "Tech / AI hunting ground",
+     "Chip-design software. US."),
+    ("AMD", "AMD", "Tech / AI hunting ground",
+     "AI and PC chips, Nvidia's main rival. US."),
+    ("Meta", "META", "Tech / AI hunting ground",
+     "Facebook, Instagram, WhatsApp and AI. US."),
+    ("Apple", "AAPL", "Tech / AI hunting ground",
+     "iPhone and services. US."),
+    ("Oracle", "ORCL", "Tech / AI hunting ground",
+     "Databases and cloud for big firms. US."),
+    ("Palantir", "PLTR", "Tech / AI hunting ground",
+     "Data and AI software for governments and firms. US. "
+     "Extra check: very expensive valuation."),
+    ("Applied Materials", "AMAT", "Tech / AI hunting ground",
+     "Chipmaking machines. US."),
+    ("Lam Research", "LRCX", "Tech / AI hunting ground",
+     "Chipmaking machines. US."),
+    ("Barrick Gold (GOLD)", "GOLD",
+     "Precious metals hunting ground",
+     "Gold miner (separate listing from B). Canada."),
+    ("Kinross Gold", "KGC", "Precious metals hunting ground",
+     "Gold miner. Canada."),
+    ("AngloGold Ashanti", "AU",
+     "Precious metals hunting ground",
+     "Gold miner. South Africa / US listing."),
+    ("Hecla Mining", "HL", "Precious metals hunting ground",
+     "Silver and gold miner. US."),
+    ("Berkshire Hathaway", "BRK.B", "Best companies hunting ground",
+     "Buffett's holding company: insurance, rail, energy. US."),
+    ("Costco", "COST", "Best companies hunting ground",
+     "Members-only warehouse shops. US."),
+    ("Eli Lilly", "LLY", "Best companies hunting ground",
+     "Weight-loss and diabetes drugs. US."),
+    ("Visa", "V", "Best companies hunting ground",
+     "Card payment network. US."),
 ]
 
 DEFAULT_SETTINGS = {
@@ -320,6 +359,21 @@ PLAIN_WHAT = {
     "B": "Big gold miner, some mines in riskier countries.",
     "PAAS": "Silver and gold miner, mostly in the Americas.",
     "SNPS": "Software engineers use to design chips. Now owns Ansys simulation software too.",
+    "AMD": "Makes AI and PC chips. Nvidia's main rival.",
+    "META": "Facebook, Instagram and WhatsApp, plus heavy AI spending.",
+    "AAPL": "iPhones, plus services people pay for monthly.",
+    "ORCL": "Databases and cloud rented by big firms.",
+    "PLTR": "Data and AI software for governments and big firms.",
+    "AMAT": "Makes machines that build chips.",
+    "LRCX": "Makes machines that etch and coat chips.",
+    "GOLD": "Big gold miner, listed separately from Barrick's B line.",
+    "KGC": "Gold miner, mostly in the Americas.",
+    "AU": "Gold miner with mines across Africa and the Americas.",
+    "HL": "Silver and gold miner in the US and Canada.",
+    "BRK.B": "Buffett's empire: insurance, railways, energy, Apple shares.",
+    "COST": "Members-only warehouse shops people queue for.",
+    "LLY": "Makes the weight-loss drugs everyone wants.",
+    "V": "Takes a cut of card payments worldwide.",
 }
 # FP198: Eddie's take, one plain line per company for Insights.
 # Research opinion only, dated by the checks it rests on.
@@ -1353,11 +1407,27 @@ def investing_store_or_none():
 # markets strip already uses in production (no key, no account).
 # Every price carries source + market date; if the fetch fails
 # the UI says prices are not live rather than inventing numbers.
+# FP200: this map covered only 10 of the 15 seeded companies,
+# so AMZN, TSM, B, FNV, PAAS and Samsung sat on "loading…"
+# forever in Charts (Richie screenshot 28 Dec 2026). Every
+# seeded ticker now maps; Samsung needs its .KS suffix and
+# Berkshire its Yahoo dash form. All verified live 28 Dec.
 PRICE_SYMBOLS = {
     "NVDA": "NVDA", "AVGO": "AVGO", "ASML": "ASML", "MSFT": "MSFT",
     "GOOGL": "GOOGL", "AEM": "AEM", "WPM": "WPM", "MU": "MU",
-    "NEM": "NEM", "SNPS": "SNPS",
+    "NEM": "NEM", "SNPS": "SNPS", "AMZN": "AMZN", "TSM": "TSM",
+    "B": "B", "FNV": "FNV", "PAAS": "PAAS", "005930": "005930.KS",
+    "AMD": "AMD", "META": "META", "AAPL": "AAPL", "ORCL": "ORCL",
+    "PLTR": "PLTR", "AMAT": "AMAT", "LRCX": "LRCX", "GOLD": "GOLD",
+    "KGC": "KGC", "AU": "AU", "HL": "HL", "BRK.B": "BRK-B",
+    "COST": "COST", "LLY": "LLY", "V": "V",
 }
+# Finnhub free tier is US quotes: Samsung (Korea) stays on the
+# delayed Yahoo feed, labelled as such. Berkshire uses the
+# dotted form there.
+LIVE_SYMBOLS = {t: (t if t == "BRK.B" else s)
+                for t, s in PRICE_SYMBOLS.items()
+                if t != "005930"}
 PRICE_SOURCE = "Yahoo Finance (free chart feed, same source as Kaivor markets)"
 _price_cache = {"at": 0.0, "data": None}
 PRICE_CACHE_SECONDS = 900
@@ -1619,11 +1689,27 @@ def parse_yahoo_history(payload):
         return None
 
 
+def symbol_for(ticker):
+    """Yahoo symbol for a ticker, or None if unsafe/unknown shape.
+
+    FP200 search-any-ticker: known mappings first (Samsung,
+    Berkshire), else the ticker itself when it is a plain
+    market symbol (letters/digits/dot/dash, max 12 chars).
+    """
+    ticker = str(ticker or "").strip().upper()
+    if ticker in PRICE_SYMBOLS:
+        return PRICE_SYMBOLS[ticker]
+    import re as _re
+    if _re.fullmatch(r"[A-Z0-9][A-Z0-9.\-]{0,11}", ticker):
+        return ticker
+    return None
+
+
 def fetch_history(ticker, range_key="1Y", fetcher=None, now=None):
-    """Cached OHLC history for one allowlisted ticker, or None."""
+    """Cached OHLC history for one ticker, or None."""
     import time as _time
     now = _time.time() if now is None else now
-    symbol = PRICE_SYMBOLS.get(ticker)
+    symbol = symbol_for(ticker)
     if symbol is None or range_key not in HISTORY_RANGES:
         return None
     key = (ticker, range_key)
@@ -1801,7 +1887,7 @@ def fetch_live_prices(api_key, fetcher=None, now=None):
         return _live_cache["data"]
     fetch = fetcher or _finnhub_fetcher(api_key)
     out = {}
-    for ticker, symbol in PRICE_SYMBOLS.items():
+    for ticker, symbol in LIVE_SYMBOLS.items():
         try:
             facts = parse_finnhub_quote(fetch(symbol), now)
         except FinnhubError as exc:
@@ -1999,9 +2085,12 @@ def fetch_company_news(api_key, fetcher=None, now=None):
 # move. Research, his decision.
 REC_FOCUS = {
     "tech": ("Tech & AI", {"NVDA", "AVGO", "ASML", "MSFT",
-                           "GOOGL", "MU", "SNPS", "TSM", "AMZN"}),
+                           "GOOGL", "MU", "SNPS", "TSM", "AMZN",
+                           "005930", "AMD", "META", "AAPL",
+                           "ORCL", "PLTR", "AMAT", "LRCX"}),
     "metals": ("Precious metals", {"AEM", "WPM", "NEM", "FNV",
-                                   "B", "PAAS"}),
+                                   "B", "PAAS", "GOLD", "KGC",
+                                   "AU", "HL"}),
     "both": ("Best of both", None),
 }
 REC_RISK = ("steady", "higher")
@@ -2134,3 +2223,110 @@ def recommendation_view(companies, prices, contribution=None,
                              "recommendations. It stays quiet "
                              "unless something genuinely fits."),
     }
+
+
+# FP200 whole-of-market browser. Sector list is browsing data
+# (market_universe), never seeded into the watchlist. Prices
+# lazy-load for the visible sector/search page only (cap 25),
+# Yahoo delayed, cached per symbol; never 200 quotes at once.
+from market_universe import MARKET, SECTORS
+
+_market_price_cache = {}
+MARKET_PRICE_CACHE_SECONDS = 900
+MARKET_PAGE_CAP = 25
+
+
+def market_view(sector="", query="", limit=MARKET_PAGE_CAP):
+    """Sector companies matching sector/query, capped page."""
+    sector = sector if sector in MARKET else ""
+    q = str(query or "").strip().lower()
+    rows = []
+    sectors = [sector] if sector else list(MARKET)
+    for sec in sectors:
+        for ticker, name, what in MARKET[sec]:
+            if q and q not in name.lower() \
+                    and q not in ticker.lower():
+                continue
+            rows.append({"ticker": ticker, "name": name,
+                         "what": what, "sector": sec,
+                         "status": "Idea — not checked yet"})
+    total = len(rows)
+    return {
+        "sectors": [{"name": k, "what": SECTORS[k],
+                     "count": len(MARKET[k])} for k in MARKET],
+        "sector": sector, "query": query or "",
+        "total": total, "companies": rows[:limit],
+        "cap": limit,
+        "note": ("Major listed companies in all 11 sectors. "
+                 "Search any ticker to reach the rest of the "
+                 "market. Prices load for the companies on "
+                 "screen only, delayed and labelled."),
+    }
+
+
+def fetch_market_prices(tickers, fetcher=None, now=None):
+    """Delayed Yahoo prices for up to 25 tickers, cached."""
+    import time as _time
+    now = _time.time() if now is None else now
+    out = {}
+    wanted = []
+    for ticker in list(tickers or [])[:MARKET_PAGE_CAP]:
+        ticker = str(ticker or "").strip().upper()
+        symbol = symbol_for(ticker)
+        if not symbol or ticker in out:
+            continue
+        cached = _market_price_cache.get(ticker)
+        if cached and now - cached[0] < MARKET_PRICE_CACHE_SECONDS:
+            out[ticker] = cached[1]
+        else:
+            wanted.append((ticker, symbol))
+    if fetcher is None:
+        def fetcher(symbol):
+            import requests
+            url = ("https://query1.finance.yahoo.com/v8/finance/"
+                   f"chart/{symbol}?range=1mo&interval=1d")
+            r = requests.get(
+                url, headers={"User-Agent": "Mozilla/5.0 Kaivor-News"},
+                timeout=(3, 6))
+            r.raise_for_status()
+            return r.json()
+    for ticker, symbol in wanted:
+        try:
+            facts = parse_yahoo_chart(fetcher(symbol))
+        except Exception:
+            facts = None
+        if facts:
+            facts = dict(facts, kind="delayed",
+                         label="Delayed · " + (facts.get("date")
+                                               or "end of day"))
+            _market_price_cache[ticker] = (now, facts)
+            out[ticker] = facts
+    return out
+
+
+def lookup_ticker(ticker, fetcher=None, now=None):
+    """Validate any ticker against Yahoo; facts or None.
+
+    This is what makes the browser whole-of-market: if Yahoo
+    returns a real price, Richie can add it to his watchlist.
+    """
+    ticker = str(ticker or "").strip().upper()
+    symbol = symbol_for(ticker)
+    if not symbol:
+        return None
+    prices = fetch_market_prices([ticker], fetcher=fetcher,
+                                 now=now)
+    facts = prices.get(ticker)
+    if not facts:
+        return None
+    known = None
+    for sec, rows in MARKET.items():
+        for t, name, what in rows:
+            if t == ticker:
+                known = {"name": name, "what": what,
+                         "sector": sec}
+    return {"ticker": ticker, "symbol": symbol,
+            "name": (known or {}).get("name") or ticker,
+            "what": (known or {}).get("what") or "",
+            "sector": (known or {}).get("sector") or "",
+            "price": facts}
