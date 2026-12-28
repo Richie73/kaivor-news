@@ -103,7 +103,7 @@ def test_dashboard_wording_and_no_other_isa():
         assert banned not in HTML
     assert "You own this" in HTML
     assert "nothing bought" not in HTML.lower()
-    assert "FP204" in HTML and "fp204-v1" in SW
+    assert "FP205" in HTML and "fp205-v1" in SW
 
 
 def test_wiring_in_ensure():

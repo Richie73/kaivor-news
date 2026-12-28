@@ -244,6 +244,49 @@ def plan_fp204_holdings_sync(existing):
             and h["name"].lower() not in have_names]
 
 
+# FP205 (28 Dec 2026): Richie bought a second £25 the same
+# day — ASML £10, Broadcom £9, Micron £6, the missing chip
+# layers. Totals: £50 deposited, £49.99 paid in, worth £50.00
+# at last figures, 12 holdings, metals £5 = 10% of pot.
+# One-time insert-only sync; never duplicates/overwrites a
+# holding he entered himself. The second deposit is inserted
+# only up to a £50 stocks-ISA total, so a deposit he already
+# logged himself is not doubled.
+FP205_SYNC_KEY = "fp205-second-25-2026-12-28"
+_FP205_NOTE = ("Bought 28 Dec 2026 in Trading 212 stocks & "
+               "shares ISA; second £25, missing chip layers.")
+FP205_HOLDINGS = [
+    {"name": "ASML", "ticker": "ASML", "paid_in": 10.00,
+     "current_value": 10.00,
+     "notes": _FP205_NOTE + " Machine-maker layer."},
+    {"name": "Broadcom", "ticker": "AVGO", "paid_in": 9.00,
+     "current_value": 9.00,
+     "notes": _FP205_NOTE + " Custom chips/networking layer."},
+    {"name": "Micron", "ticker": "MU", "paid_in": 6.00,
+     "current_value": 6.00,
+     "notes": _FP205_NOTE + " Memory layer."},
+]
+FP205_DEPOSIT_TARGET = 50.00
+
+
+def plan_fp205_holdings_sync(existing):
+    have_tickers = {(h.get("ticker") or "").strip().upper()
+                    for h in existing or []}
+    have_names = {(h.get("name") or "").strip().lower()
+                  for h in existing or []}
+    return [dict(h) for h in FP205_HOLDINGS
+            if h["ticker"].upper() not in have_tickers
+            and h["name"].lower() not in have_names]
+
+
+def plan_fp205_deposit(stocks_isa_deposited):
+    """Second-£25 deposit amount to insert, capped so total
+    stocks-ISA deposits reach £50 and no more."""
+    shortfall = round(FP205_DEPOSIT_TARGET
+                      - float(stocks_isa_deposited or 0), 2)
+    return shortfall if shortfall > 0 else 0.0
+
+
 # FP181: one-time sync of the research recorded in Richie's Muse
 # Space Investment Tool on 24 Dec 2026 (hypothetical pie shape he
 # accepted as a working shape, first-pass scorecards). Applied once
@@ -996,6 +1039,7 @@ class InvestingStore:
             self._apply_fp199_sync(conn)
             self._apply_fp203_sync(conn)
             self._apply_fp204_sync(conn)
+            self._apply_fp205_sync(conn)
 
     @staticmethod
     def _apply_fp181_sync(conn):
@@ -1185,6 +1229,45 @@ class InvestingStore:
             "INSERT INTO public.investing_sync_flags (sync_key) "
             "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
             (FP204_SYNC_KEY,))
+        return True
+
+    @staticmethod
+    def _apply_fp205_sync(conn):
+        """Insert second-£25 holdings + deposit once; never
+        duplicate or overwrite Richie's own entries."""
+        applied = conn.execute(
+            "SELECT sync_key FROM public.investing_sync_flags "
+            "WHERE sync_key=%s", (FP205_SYNC_KEY,)).fetchone()
+        if applied:
+            return False
+        rows = conn.execute(
+            "SELECT name,ticker FROM public.investing_holdings"
+        ).fetchall()
+        existing = [{"name": r[0], "ticker": r[1]} for r in rows]
+        for h in plan_fp205_holdings_sync(existing):
+            conn.execute(
+                "INSERT INTO public.investing_holdings "
+                "(name,ticker,paid_in,current_value,weekly,notes) "
+                "VALUES (%s,%s,%s,%s,0,%s)",
+                (h["name"], h["ticker"], h["paid_in"],
+                 h["current_value"], h["notes"]))
+        dep = conn.execute(
+            "SELECT COALESCE(SUM(amount),0) "
+            "FROM public.investing_deposits "
+            "WHERE account='stocks_isa'").fetchone()
+        amount = plan_fp205_deposit(dep[0] if dep else 0)
+        if amount:
+            conn.execute(
+                "INSERT INTO public.investing_deposits "
+                "(deposited_on,amount,account,source) "
+                "VALUES (%s,%s,%s,%s)",
+                ("2026-12-28", amount, "stocks_isa",
+                 "Second contribution (Richie confirmed "
+                 "28 Dec 2026)"))
+        conn.execute(
+            "INSERT INTO public.investing_sync_flags (sync_key) "
+            "VALUES (%s) ON CONFLICT (sync_key) DO NOTHING",
+            (FP205_SYNC_KEY,))
         return True
 
     @staticmethod
@@ -1554,9 +1637,12 @@ class InvestingStore:
                 f"About £{plan['amount']:g} {plan['frequency_label']} "
                 "into your Trading 212 ISA when you choose — you "
                 "don't have to invest every week. "
-                + (f"Your first £{invested:,.0f} is in: "
-                   f"{len(holdings)} holdings, mostly AI and "
-                   "tech with gold firms as a steadier leg. "
+                + (f"£{invested:,.2f} invested across "
+                   f"{len(holdings)} holdings, mostly AI/tech "
+                   "chip layers with gold firms as a steadier "
+                   "leg (metals about 10% of the pot after the "
+                   "second £25; a future contribution can "
+                   "rebalance toward metals). "
                    if holdings else
                    "Spread across seven companies you chose to "
                    "research: AI and tech for growth, gold firms "

@@ -104,7 +104,7 @@ a{color:var(--accent)}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP204</div></header>
+<div class="ver">FP205</div></header>
 <main>
 <h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -585,7 +585,7 @@ function renderDashboard(){
  h+=moneyCardHtml(planC);
  h+='<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Checking prices and your checks…</p></article>';
  h+='<article class="card"><h2>Your pie plan</h2>'
-  +'<p class="meta">How each '+money(weekly)+' contribution would split, whenever you make one. Finalised 28 Dec 2026: you chose Alphabet for the 15% slice; Microsoft is first reserve on the watchlist. Your first £25 went into 9 holdings of your own choosing (see Portfolio); this plan is for future contributions.</p>'
+  +'<p class="meta">How each '+money(weekly)+' contribution would split, whenever you make one. Finalised 28 Dec 2026: you chose Alphabet for the 15% slice; Microsoft is first reserve on the watchlist. Your first £25 went into 9 holdings and your second £25 into ASML £10, Broadcom £9 and Micron £6 (12 holdings, see Portfolio); metals are now about 10% of the pot, so a future contribution can rebalance toward metals. This plan is for future contributions.</p>'
   +plan.map(x=>{
     const c=byTicker[x.ticker];
     const what=c?plainWhat(c):'';
@@ -602,8 +602,9 @@ function renderDashboard(){
   ['Microsoft and Alphabet checks done', !!(byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)],
   ['Alphabet chosen for the 15% slice (28 Dec 2026); Microsoft is first reserve', true],
   ['First £25 bought: 9 holdings, £20 tech + £5 metals counterweight (28 Dec 2026)', true],
+  ['Second £25 bought: ASML £10, Broadcom £9, Micron £6 — 12 holdings, metals 10% (28 Dec 2026)', true],
   ['Decide your sell rule: why would you sell?', false],
-  ['Next contribution: split it by the pie plan, or top up what you own', false],
+  ['Next contribution: rebalance toward metals (AEM/Wheaton), or split by the pie plan', false],
  ];
  const next=steps.find(x=>!x[1]);
  h+='<article class="card nextcard"><h2>Next step</h2>'
