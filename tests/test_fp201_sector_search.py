@@ -39,8 +39,44 @@ def test_search_state_decoupled():
     assert "ANY_TICKER" in TPL and "ANY_RESULT" in TPL
 
 def test_private_company_message():
-    assert "private and not on the stock" in MAIN
-    assert "SpaceX" in MAIN
+    # SpaceX is PUBLIC (Nasdaq SPCX since 12 Jun 2026); the
+    # message must never claim otherwise.
+    assert "private and" in MAIN and "not on the stock market" in MAIN
+    assert "companies (like SpaceX)" not in " ".join(MAIN.split())
+    assert "SPCX" in MAIN
+
+def test_name_aliases_and_fuzzy():
+    assert inv.resolve_ticker_query("SPACEX") == "SPCX"
+    assert inv.resolve_ticker_query("SpaceX") == "SPCX"
+    assert inv.resolve_ticker_query("TESLA") == "TSLA"
+    assert inv.resolve_ticker_query("apple") == "AAPL"
+    assert inv.resolve_ticker_query("GOOGLE") == "GOOGL"
+    assert inv.resolve_ticker_query("tesco") == "TSCO.L"
+    assert inv.resolve_ticker_query("nvid") == "NVDA"  # fuzzy
+    assert inv.resolve_ticker_query("ZZZZ") == "ZZZZ"
+    # lookup by name resolves through a fake fetcher
+    def fake(symbol):
+        assert symbol == "SPCX"
+        return {"chart": {"result": [{"meta": {
+            "regularMarketPrice": 155.15, "currency": "USD",
+            "regularMarketTime": 1767225600,
+            "regularMarketChangePercent": 0.15},
+            "timestamp": [1767225600],
+            "indicators": {"quote": [{"close": [155.15]}]}}]}}
+    x = inv.lookup_ticker("SPACEX", fetcher=fake)
+    assert x["ticker"] == "SPCX" and x["name"] == "SpaceX"
+    assert x["price"]["price"] == 155.15
+
+def test_spacex_in_universe():
+    from market_universe import MARKET
+    rows = MARKET["Industry & transport"]
+    assert ("SPCX", "SpaceX") in [(t, n) for t, n, _ in rows]
+    assert inv.market_view("Industry & transport")["total"] == 26
+    assert "SPCX" in inv.PRICE_SYMBOLS
+    assert "SPCX" in inv.PLAIN_WHAT
+    assert "SPCX" in [t for _n, t, _s, _d in inv.SEED_COMPANIES]
+    pie = {x["ticker"] for x in inv.PIE_PLAN}
+    assert "SPCX" not in pie
 
 def test_release_markers():
     assert "FP201" in TPL

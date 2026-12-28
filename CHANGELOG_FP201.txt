@@ -7,3 +7,12 @@ filter and ticker lookup no longer touch it. Default sector shows all
 companies. Ticker lookup text/result persist across re-renders, Add
 button rebinds. Lookup failure message now explains private companies
 (like SpaceX) are not on the stock market. SW fp201-v1.
+Correction same day: SpaceX DID float 12 Jun 2026 (Nasdaq
+SPCX, $135 IPO, $155.15 close 24 Dec, Yahoo-verified 28 Dec).
+Richie searched the name SPACEX, not the ticker. Lookup now
+resolves name-to-ticker aliases (SPACEX->SPCX, TESLA->TSLA,
+APPLE->AAPL, GOOGLE->GOOGL, TESLA etc, 45 targets all
+Yahoo-verified) plus fuzzy name search over sector universe
+and seeds. SPCX added to Industry & transport sector browser
+(26, total 261) and watchlist universe as Idea, not in pie.
+Failure message no longer implies SpaceX is private.

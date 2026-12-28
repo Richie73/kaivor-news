@@ -127,6 +127,13 @@ SEED_COMPANIES = [
      "Weight-loss and diabetes drugs. US."),
     ("Visa", "V", "Best companies hunting ground",
      "Card payment network. US."),
+    # FP201 (28 Dec 2026): SpaceX floated 12 Jun 2026 on
+    # Nasdaq as SPCX; Richie searched the name. Idea only,
+    # not in the pie; Yahoo SPCX verified 28 Dec ($155.15
+    # close 24 Dec).
+    ("SpaceX", "SPCX", "Tech / AI hunting ground",
+     "Rockets and Starlink. US, floated Jun 2026. Extra "
+     "check: new listing, volatile."),
 ]
 
 DEFAULT_SETTINGS = {
@@ -374,6 +381,7 @@ PLAIN_WHAT = {
     "COST": "Members-only warehouse shops people queue for.",
     "LLY": "Makes the weight-loss drugs everyone wants.",
     "V": "Takes a cut of card payments worldwide.",
+    "SPCX": "Elon Musk's rockets and Starlink satellites. Floated June 2026.",
 }
 # FP198: Eddie's take, one plain line per company for Insights.
 # Research opinion only, dated by the checks it rests on.
@@ -1420,7 +1428,7 @@ PRICE_SYMBOLS = {
     "AMD": "AMD", "META": "META", "AAPL": "AAPL", "ORCL": "ORCL",
     "PLTR": "PLTR", "AMAT": "AMAT", "LRCX": "LRCX", "GOLD": "GOLD",
     "KGC": "KGC", "AU": "AU", "HL": "HL", "BRK.B": "BRK-B",
-    "COST": "COST", "LLY": "LLY", "V": "V",
+    "COST": "COST", "LLY": "LLY", "V": "V", "SPCX": "SPCX",
 }
 # Finnhub free tier is US quotes: Samsung (Korea) stays on the
 # delayed Yahoo feed, labelled as such. Berkshire uses the
@@ -2304,13 +2312,70 @@ def fetch_market_prices(tickers, fetcher=None, now=None):
     return out
 
 
+# FP201: Richie searched "SPACEX" (the name, not the ticker
+# SPCX) and got "no price found". Name-to-ticker aliases plus
+# fuzzy name search over the sector universe + seeds.
+NAME_ALIASES = {
+    "SPACEX": "SPCX", "TESLA": "TSLA", "APPLE": "AAPL",
+    "GOOGLE": "GOOGL", "ALPHABET": "GOOGL", "AMAZON": "AMZN",
+    "MICROSOFT": "MSFT", "NVIDIA": "NVDA", "META": "META",
+    "FACEBOOK": "META", "NETFLIX": "NFLX", "DISNEY": "DIS",
+    "TESCO": "TSCO.L", "SAINSBURYS": "SBRY.L",
+    "ROLLSROYCE": "RR.L", "ROLLS-ROYCE": "RR.L",
+    "BERKSHIRE": "BRK.B", "BUFFETT": "BRK.B",
+    "COCACOLA": "KO", "COCA-COLA": "KO", "PEPSI": "PEP",
+    "WALMART": "WMT", "COSTCO": "COST", "VISA": "V",
+    "MASTERCARD": "MA", "PAYPAL": "PYPL", "BOEING": "BA",
+    "AIRBUS": "AIR.PA", "SAMSUNG": "005930",
+    "BROADCOM": "AVGO", "MICRON": "MU", "ORACLE": "ORCL",
+    "PALANTIR": "PLTR", "SYNOPSYS": "SNPS", "AMD": "AMD",
+    "INTEL": "INTC", "IBM": "IBM", "ADOBE": "ADBE",
+    "SALESFORCE": "CRM", "STARBUCKS": "SBUX",
+    "MCDONALDS": "MCD", "NIKE": "NKE", "SHELL": "SHEL.L",
+    "BP": "BP.L", "HSBC": "HSBA.L", "BARCLAYS": "BARC.L",
+    "LLOYDS": "LLOY.L", "UNILEVER": "ULVR.L",
+    "ASTRAZENECA": "AZN.L", "GSK": "GSK.L",
+}
+
+
+def resolve_ticker_query(query):
+    """Name or ticker in, ticker out. Exact alias first, then
+    fuzzy name match over sector universe + seeds (exact name,
+    then startswith, then contains; shortest name wins)."""
+    q = str(query or "").strip().upper()
+    if not q:
+        return q
+    compact = q.replace(" ", "")
+    if compact in NAME_ALIASES:
+        return NAME_ALIASES[compact]
+    if q in NAME_ALIASES:
+        return NAME_ALIASES[q]
+    rows = [(t, n) for sec_rows in MARKET.values()
+            for t, n, _w in sec_rows]
+    rows += [(t, n) for n, t, _s, _d in SEED_COMPANIES]
+    ql = q.lower()
+    for mode in ("exact", "startswith", "contains"):
+        hits = []
+        for t, n in rows:
+            nl = n.lower()
+            if mode == "exact" and nl == ql:
+                hits.append((len(n), t))
+            elif mode == "startswith" and nl.startswith(ql):
+                hits.append((len(n), t))
+            elif mode == "contains" and ql in nl:
+                hits.append((len(n), t))
+        if hits:
+            return sorted(hits)[0][1]
+    return q
+
+
 def lookup_ticker(ticker, fetcher=None, now=None):
     """Validate any ticker against Yahoo; facts or None.
 
     This is what makes the browser whole-of-market: if Yahoo
     returns a real price, Richie can add it to his watchlist.
     """
-    ticker = str(ticker or "").strip().upper()
+    ticker = resolve_ticker_query(ticker)
     symbol = symbol_for(ticker)
     if not symbol:
         return None

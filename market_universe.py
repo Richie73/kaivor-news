@@ -181,6 +181,7 @@ MARKET = {
         ('BA.L', 'BAE Systems', 'Defence (UK)'),
         ('IAG.L', 'IAG (British Airways)', 'Airlines (UK)'),
         ('EZJ.L', 'easyJet', 'Airline (UK)'),
+        ('SPCX', 'SpaceX', 'Rockets and Starlink satellites; floated Jun 2026'),
     ],
     'Food & household basics': [
         ('WMT', 'Walmart', 'Biggest US retailer'),
