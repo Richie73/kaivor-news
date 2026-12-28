@@ -193,6 +193,9 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_investing_holding_update",
     "api_investing_holding_remove",
     "api_investing_settings_save",
+    "api_investing_deposit_add",
+    "api_investing_deposit_update",
+    "api_investing_deposit_remove",
     "api_investing_live_key_save",
     "api_investing_live_key_clear",
     "api_investing_live_key_test",
@@ -6283,6 +6286,58 @@ def api_investing_settings_save():
     return jsonify({"success": True, "settings": settings})
 
 
+# FP197 editable deposit tracker: deposits are cash paid into
+# Trading 212, never labelled invested. PIN-guarded mutations.
+@app.route("/api/investing/deposits", methods=["POST"])
+def api_investing_deposit_add():
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        deposit_id = store.add_deposit(request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    if deposit_id is None:
+        return jsonify({"success": False,
+                        "error": "Give a date and an amount over £0."}), 400
+    return jsonify({"success": True, "id": deposit_id})
+
+
+@app.route("/api/investing/deposits/<int:deposit_id>", methods=["PUT"])
+def api_investing_deposit_update(deposit_id):
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        updated = store.update_deposit(deposit_id, request.json or {})
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    if not updated:
+        return jsonify({"success": False,
+                        "error": "No deposit with that id, or the "
+                                 "date/amount was not usable."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/investing/deposits/<int:deposit_id>",
+           methods=["DELETE"])
+def api_investing_deposit_remove(deposit_id):
+    store, error = _investing_store_or_503()
+    if error:
+        return error
+    try:
+        removed = store.delete_deposit(deposit_id)
+    except Exception:
+        return jsonify({"success": False,
+                        "error": "Investing is unavailable right now."}), 503
+    if not removed:
+        return jsonify({"success": False,
+                        "error": "No deposit with that id."}), 404
+    return jsonify({"success": True})
+
+
 @app.route("/api/investing/decision", methods=["GET"])
 def api_investing_decision():
     """FP195: pie-or-single-stock decision view (PIN-gated).
@@ -6308,7 +6363,8 @@ def api_investing_decision():
         view = decision_view(state["companies"], state["holdings"],
                              prices,
                              weekly=state["settings"]["weekly"],
-                             today=today)
+                             today=today,
+                             contribution=state.get("contribution"))
         names = {}
         for c in state["companies"]:
             if c.get("ticker"):

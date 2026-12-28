@@ -105,18 +105,18 @@ def test_plan_company_sync_only_from_seeded_defaults():
 
 
 def test_plan_settings_sync():
-    assert plan_settings_sync(None) == {
-        "weekly": 25.0, "years": 20, "holdings_count": 7,
-        "custom_return_pct": 6.0}
+    planned = plan_settings_sync(None)
+    assert planned["weekly"] == 25.0
+    assert planned["holdings_count"] == 7
     old_default = {"weekly": 25.0, "years": 20,
                    "holdings_count": 5, "custom_return_pct": 6.0}
     assert plan_settings_sync(old_default)["holdings_count"] == 7
     his = {"weekly": 40.0, "years": 10, "holdings_count": 5,
            "custom_return_pct": 3.0}
     planned = plan_settings_sync(his)
-    assert planned == {"weekly": 40.0, "years": 10,
-                       "holdings_count": 7,
-                       "custom_return_pct": 3.0}
+    assert planned["weekly"] == 40.0 and planned["years"] == 10
+    assert planned["holdings_count"] == 7
+    assert planned["custom_return_pct"] == 3.0
     assert plan_settings_sync(dict(his, holdings_count=9)) is None
 
 
@@ -183,4 +183,4 @@ def test_sync_wiring_and_sw():
     assert "investing_sync_flags" in ensure
     assert "ensure_once(" in SRC
     assert "advisory_lock_sql" in SRC
-    assert "fp196-v1" in SW
+    assert "fp197-v1" in SW

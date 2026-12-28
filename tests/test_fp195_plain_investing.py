@@ -39,9 +39,8 @@ def test_every_seed_company_has_plain_line():
 
 
 def test_dashboard_facts_honest():
-    d = inv.DASHBOARD_FACTS
-    assert d["deposited"] == 315
-    assert "Nothing bought yet" in d["bought_note"]
+    # FP197: deposits seeded from Trading 212 emails, not invested.
+    assert sum(a for _, a, _ in inv.SEED_DEPOSITS) == 315
 
 
 def test_suggestions_dated_sourced_no_promises():
@@ -77,7 +76,7 @@ def test_fp195_checks_gap_fill_only():
 
 
 def test_template_plain_english():
-    for text in ("Your £25 a week plan", "Dashboard", "Watchlist",
+    for text in ("Your investing plan", "Dashboard", "Watchlist",
                  "Suggestions", "What it could grow to",
                  "What you own", "In your pie plan", "Also watching",
                  "Next step", "What does this mean?",
@@ -87,7 +86,7 @@ def test_template_plain_english():
                  "never add up to a buy verdict"):
         assert text in HTML, text
     assert "FP196" in HTML
-    assert "fp196-v1" in SW
+    assert "fp197-v1" in SW
 
 
 def test_glossary_terms():

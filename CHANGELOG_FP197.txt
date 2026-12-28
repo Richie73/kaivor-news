@@ -1,0 +1,25 @@
+FP197 Investing money wording + flexible contributions
+(Richie, 28 Dec 2026: "Where did you get the £315 invested
+figure from? Also i may not invest £25 EVERY week"). SW fp197-v1.
+- £315 was deposits, never invested: £290 on 23 Dec + £25 on
+  24 Dec 2026 per Trading 212 deposit emails; purchases
+  unstated, nothing bought stated. Dashboard now says
+  "£315.00 deposited into Trading 212 (23-24 Dec 2026), £0.00
+  invested so far" with source note. Wording audit across
+  /investing: no "£25 a week plan", no planned-every-week.
+- Editable deposit tracker (public.investing_deposits, RLS on,
+  seeded once with the two email deposits, labelled by source):
+  add/edit/delete date+amount+source, total recomputes.
+  PIN-guarded endpoints, no Trading 212 login.
+- Flexible contribution setting: amount each time (default £25)
+  + frequency every week / most weeks (default) / monthly /
+  when I can, stored server-side, partial saves merge so his
+  edits are preserved. Copy: "You don't have to invest every
+  week." Irregular patterns show ranges (£25 most weeks =
+  £1,000-£1,300/year), not false precision.
+- Pie slices are per contribution; simulator and pie-or-single
+  decision maths recompute from the setting and are labelled
+  examples based on a typical year.
+- Tick fix (Richie screenshot 06:43): Next-step checklist showed
+  literal \u2713 text; now a real ✓. Whole Investing UI audited,
+  no literal backslash-u escapes remain; regression test added.

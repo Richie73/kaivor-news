@@ -86,9 +86,9 @@ a{color:var(--accent)}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP196</div></header>
+<div class="ver">FP197</div></header>
 <main>
-<h1>Your £25 a week plan</h1>
+<h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
 <p class="risk"><strong>Honest warning:</strong> shares can fall as well as rise, and you could get back less than you put in. Suggestions here are research ideas, not guaranteed advice and not a promise of profit.</p>
 <div class="tabs" role="tablist">
@@ -123,9 +123,18 @@ a{color:var(--accent)}
 <label for="hTicker">Ticker</label><input id="hTicker" maxlength="20" autocomplete="off">
 <label for="hPaid">Paid in (£)</label><input id="hPaid" type="number" min="0" step="0.01" inputmode="decimal">
 <label for="hCurrent">Current value (£, as you last saw it)</label><input id="hCurrent" type="number" min="0" step="0.01" inputmode="decimal">
-<label for="hWeekly">Weekly amount (£)</label><input id="hWeekly" type="number" min="0" step="0.01" inputmode="decimal">
+<label for="hWeekly">Regular amount (£, when you put money in)</label><input id="hWeekly" type="number" min="0" step="0.01" inputmode="decimal">
 <label for="hNotes">Notes</label><textarea id="hNotes" maxlength="2000"></textarea>
 <div class="row"><button class="btn" id="hCancel">Cancel</button><button class="btn primary" id="hSave">Save</button></div>
+</dialog>
+
+<dialog id="depositDlg"><h3 id="depositDlgTitle">Add a deposit</h3>
+<p class="meta">Cash you paid into Trading 212. A deposit is not invested until you buy something.</p>
+<input type="hidden" id="dId">
+<label for="dDate">Date</label><input id="dDate" type="date">
+<label for="dAmount">Amount (£)</label><input id="dAmount" type="number" min="0" step="0.01" inputmode="decimal">
+<label for="dSource">Where this figure came from</label><input id="dSource" maxlength="200" placeholder="e.g. Trading 212 email">
+<div class="row"><button class="btn" id="dCancel">Cancel</button><button class="btn primary" id="dSave">Save</button></div>
 </dialog>
 
 <script>
@@ -147,7 +156,7 @@ const RATING_LABELS=[['strong','Strong'],['mixed','OK'],['concern','Weak'],['','
 const PIE_TICKERS=['NVDA','AVGO','ASML','MSFT','GOOGL','AEM','WPM','MU'];
 function plainWhat(c){return (STATE.plain_what||{})[c.ticker]||''}
 function statusWord(c){
- if(c.checks_done>=6)return 'Checked \u2713';
+ if(c.checks_done>=6)return 'Checked ✓';
  if(c.checks_done>0)return 'Partly checked';
  return c.stage==='idea'?'Idea':'Not checked yet';
 }
@@ -210,7 +219,7 @@ function decisionHtml(){
   +'<p class="meta">'+esc(d.framing)+'</p>'
   +'<details class="gloss"><summary>Why? Show the working</summary>'
   +(d.reasons||[]).map(r=>'<p>'+esc(r)+'</p>').join('')
-  +'<p><strong>The maths, in pounds:</strong> '+money(m.weekly)+' a week for a year is '+money0(m.pot_after_year)+' paid in. '
+  +'<p><strong>Example maths, in pounds:</strong> about '+money((m.contribution||{}).amount||m.weekly)+' '+esc((m.contribution||{}).frequency_label||'a week')+' is roughly '+money0(m.pot_after_year)+' over a typical year. You don\'t have to invest every week — this is an example, not a schedule. '
   +'If your one stock fell '+m.fall_pct+'%, you would be down '+money0(m.single_stock_fall_loss)+'. '
   +'In the pie, the biggest slice is '+m.pie_largest_pct+'%, so the same fall costs '+money0(m.pie_largest_fall_loss)+'; '
   +'a '+m.pie_smallest_pct+'% slice falling costs '+money0(m.pie_smallest_fall_loss)+'. '
@@ -415,32 +424,80 @@ setInterval(async()=>{
   });
  }catch(e){}
 },60000);
+const FREQ_LABELS={weekly:'every week',most_weeks:'most weeks',monthly:'monthly',when_can:'when I can'};
+function annualText(c){
+ if(!c)return '';
+ return c.is_range?('roughly '+money0(c.annual_low)+'–'+money0(c.annual_high)+' a year')
+  :('roughly '+money0(c.annual_typical)+' a year');
+}
+function moneyCardHtml(c){
+ const deps=STATE.deposits||[];
+ let h='<article class="card"><h2>Your money in</h2>'
+  +'<p class="meta">Deposited is cash paid into Trading 212. Invested is shares actually bought. They are not the same thing.</p>'
+  +deps.map(x=>'<div class="slice"><div><strong>'+money(x.amount)+'</strong><div class="meta">'+esc(x.date)+(x.source?' · '+esc(x.source):'')+'</div></div>'
+    +'<span><button class="btn small" data-dep-edit="'+x.id+'">Edit</button> '
+    +'<button class="btn small danger" data-dep-delete="'+x.id+'">Delete</button></span></div>').join('')
+  +(deps.length?'':'<p class="meta">No deposits recorded.</p>')
+  +'<div class="row"><button class="btn" id="addDeposit">＋ Add a deposit</button></div>'
+  +'<details class="gloss"><summary>How much, how often?</summary>'
+  +'<p><strong>You don\'t have to invest every week.</strong> Pick what suits: '+money(c.amount)+' '+esc(c.frequency_label)+' is '+annualText(c)+'.</p>'
+  +'<label for="cAmount">Amount each time (£)</label><input id="cAmount" type="number" min="1" step="1" inputmode="decimal" value="'+esc(c.amount)+'">'
+  +'<label for="cFreq">How often</label><select id="cFreq">'
+  +Object.keys(FREQ_LABELS).map(k=>'<option value="'+k+'"'+(k===c.frequency?' selected':'')+'>'+FREQ_LABELS[k]+'</option>').join('')
+  +'</select><div class="row"><button class="btn primary" id="cSave">Save</button></div></details></article>';
+ return h;
+}
+function bindMoneyCard(){
+ const add=$('addDeposit');if(add)add.onclick=()=>openDepositDlg(null);
+ document.querySelectorAll('[data-dep-edit]').forEach(b=>b.onclick=()=>
+  openDepositDlg((STATE.deposits||[]).find(x=>x.id===Number(b.dataset.depEdit))));
+ document.querySelectorAll('[data-dep-delete]').forEach(b=>b.onclick=async()=>{
+  if(!confirm('Delete this deposit record?'))return;
+  try{await api('/api/investing/deposits/'+b.dataset.depDelete,'DELETE');
+   toast('Deleted.');DECISION=null;await load()}catch(e){toast(e.message)}});
+ const save=$('cSave');if(save)save.onclick=async()=>{
+  try{
+   const d=await api('/api/investing/settings','PUT',{
+    contribution_amount:Number($('cAmount').value),
+    contribution_frequency:$('cFreq').value});
+   STATE.settings=d.settings;DECISION=null;
+   toast('Saved. No weekly obligation.');await load();
+  }catch(e){toast(e.message)}};
+}
+function openDepositDlg(x){
+ $('depositDlgTitle').textContent=x?'Edit deposit':'Add a deposit';
+ $('dId').value=x?x.id:'';$('dDate').value=x?x.date:'';
+ $('dAmount').value=x?x.amount:'';$('dSource').value=x?x.source:'';
+ $('depositDlg').showModal();
+}
 function renderDashboard(){
  const d=STATE.dashboard||{}, plan=STATE.pie_plan||[];
  const companies=STATE.companies||[];
  const byTicker={};companies.forEach(c=>{byTicker[c.ticker]=c});
  const pieChecked=PIE_TICKERS.filter(t=>byTicker[t]&&byTicker[t].checks_done>=6).length;
- const weekly=(STATE.settings||{}).weekly||d.weekly||25;
+ const planC=STATE.contribution||{amount:25,frequency:'most_weeks',frequency_label:'most weeks',annual_low:1000,annual_high:1300,is_range:true};
+ const weekly=planC.amount;
  if(d.plan_sentence)$('planSentence').textContent=d.plan_sentence;
  let h='<article class="card"><div class="grid">'
-  +'<div class="stat"><b>'+money(d.deposited||0)+'</b><span>paid into Trading 212</span></div>'
-  +'<div class="stat"><b>'+money(weekly)+'</b><span>planned every week</span></div>'
-  +'<div class="stat"><b>'+pieChecked+' of 8</b><span>pie companies checked</span></div>'
-  +'<div class="stat"><b>£0</b><span>bought so far</span></div></div>'
+  +'<div class="stat"><b>'+money(d.deposited||0)+'</b><span>deposited into Trading 212</span></div>'
+  +'<div class="stat"><b>'+money(d.invested||0)+'</b><span>invested so far</span></div>'
+  +'<div class="stat"><b>'+money(planC.amount)+'</b><span>'+esc(planC.frequency_label)+', when you choose</span></div>'
+  +'<div class="stat"><b>'+pieChecked+' of 8</b><span>pie companies checked</span></div></div>'
   +(d.deposited_note?'<p class="meta" style="margin-top:12px">'+esc(d.deposited_note)+'</p>':'')
   +(d.bought_note?'<p class="meta"><strong>'+esc(d.bought_note)+'</strong></p>':'')
   +'</article>';
+ h+=moneyCardHtml(planC);
  h+='<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Checking prices and your checks…</p></article>';
  h+='<article class="card"><h2>Your pie plan</h2>'
-  +'<p class="meta">How your '+money(weekly)+' a week would split. This is the shape you agreed on 24 Dec; it is not built in Trading 212 yet.</p>'
+  +'<p class="meta">How each '+money(weekly)+' contribution would split, whenever you make one. This is the shape you agreed on 24 Dec; it is not built in Trading 212 yet.</p>'
   +plan.map(x=>{
     const c=byTicker[x.ticker];
     const what=c?plainWhat(c):(x.ticker==='MSFT/GOOGL'?'One slot, still to choose between the two.':'');
-    const st=c?statusWord(c):(x.ticker==='MSFT/GOOGL'?((byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)?'Both checked \\u2713':'Not checked yet'):'');
+    const st=c?statusWord(c):(x.ticker==='MSFT/GOOGL'?((byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)?'Both checked ✓':'Not checked yet'):'');
     return '<div class="slice"><div><strong>'+esc(x.name)+'</strong>'
      +(what?'<div class="meta">'+esc(what)+'</div>':'')
      +(st?'<span class="pill">'+esc(st)+'</span>':'')
-     +'</div><b>'+money(weekly*x.pct/100)+'<div class="meta" style="text-align:right">'+x.pct+'% a week</div></b></div>';
+     +'</div><b>'+money(weekly*x.pct/100)+'<div class="meta" style="text-align:right">'+x.pct+'% of each contribution</div></b></div>';
   }).join('')
   +'<div class="row"><button class="btn primary" id="dashWatch">See the watchlist</button>'
   +'<button class="btn" id="dashSuggest">Eddie\'s suggestions</button></div></article>';
@@ -455,12 +512,12 @@ function renderDashboard(){
  const next=steps.find(x=>!x[1]);
  h+='<article class="card nextcard"><h2>Next step</h2>'
   +(next?'<p style="line-height:1.5"><strong>'+esc(next[0])+'</strong></p>':'')
-  +steps.map(x=>'<div class="step'+(x[1]?' done':'')+'"><span class="box">'+(x[1]?'\\u2713':'')+'</span><span>'+esc(x[0])+'</span></div>').join('')
+  +steps.map(x=>'<div class="step'+(x[1]?' done':'')+'"><span class="box">'+(x[1]?'✓':'')+'</span><span>'+esc(x[0])+'</span></div>').join('')
   +'</article>';
  h+=livePricesHtml();
  h+=glossaryHtml();
  $('view').innerHTML=h;
- bindLivePrices();
+ bindLivePrices();bindMoneyCard();
  $('dashWatch').onclick=()=>setTab('watchlist');
  $('dashSuggest').onclick=()=>setTab('suggestions');
  if(DECISION){const el=$('decisionCard');if(el)el.outerHTML=decisionHtml()}
@@ -617,11 +674,15 @@ function simulate(weekly,years,pct){
  return{paid_in:paid,value:weekly*((Math.pow(1+wr,weeks)-1)/wr)};
 }
 function renderSimulator(){
- const s=STATE.settings||{weekly:25,years:20,holdings_count:5,custom_return_pct:6};
- let h='<article class="card"><h2>What £25 a week could grow to</h2>'
+ const s=STATE.settings||{weekly:25,years:20,holdings_count:7,custom_return_pct:6};
+ const c0=STATE.contribution||{amount:s.weekly,frequency:'most_weeks'};
+ let h='<article class="card"><h2>What your contributions could grow to</h2>'
   +'<p class="meta"><strong>This is a guess, not a promise.</strong> It pretends growth is smooth every year; real markets jump about and can fall. The losing rows are there on purpose. Fees and inflation are not included.</p>'
   +'<div class="grid">'
-  +'<div><label for="sWeekly">Weekly amount (£)</label><input id="sWeekly" type="number" min="1" step="1" inputmode="decimal" value="'+esc(s.weekly)+'"></div>'
+  +'<div><label for="sWeekly">Amount each time (£)</label><input id="sWeekly" type="number" min="1" step="1" inputmode="decimal" value="'+esc(c0.amount)+'"></div>'
+  +'<div><label for="sFreq">How often</label><select id="sFreq">'
+  +Object.keys(FREQ_LABELS).map(k=>'<option value="'+k+'"'+(k===c0.frequency?' selected':'')+'>'+FREQ_LABELS[k]+'</option>').join('')
+  +'</select></div>'
   +'<div><label for="sYears">Horizon (years)</label><input id="sYears" type="number" min="1" max="50" step="1" inputmode="numeric" value="'+esc(s.years)+'"></div>'
   +'<div><label for="sHoldings">Split across how many companies</label><input id="sHoldings" type="number" min="1" max="50" step="1" inputmode="numeric" value="'+esc(s.holdings_count)+'"></div>'
   +'<div><label for="sCustom">Guessed growth (% a year)</label><input id="sCustom" type="number" min="-50" max="50" step="0.5" inputmode="decimal" value="'+esc(s.custom_return_pct)+'"></div>'
@@ -629,7 +690,9 @@ function renderSimulator(){
   +'<div class="row"><button class="btn primary" id="sSave">Save these settings</button></div></article>';
  $('view').innerHTML=h;
  const draw=()=>{
-  const weekly=Math.max(0,Number($('sWeekly').value)||0);
+  const amount=Math.max(0,Number($('sWeekly').value)||0);
+  const perYear={weekly:[52,52],most_weeks:[40,52],monthly:[12,12],when_can:[12,40]}[$('sFreq').value]||[40,52];
+  const typicalN=(perYear[0]+perYear[1])/2, weekly=amount*typicalN/52;
   const years=Math.max(1,Math.min(50,Number($('sYears').value)||20));
   const holdings=Math.max(1,Number($('sHoldings').value)||1);
   const custom=Number($('sCustom').value)||0;
@@ -638,8 +701,8 @@ function renderSimulator(){
   scenarios.sort((a,b)=>a-b);
   const horizon=simulate(weekly,years,custom);
   let out='<div class="grid" style="margin-top:16px">'
-   +'<div class="stat"><b>'+money0(weekly*52)+'</b><span>paid in per year</span></div>'
-   +'<div class="stat"><b>'+money(weekly/holdings)+'</b><span>per company, per week</span></div>'
+   +'<div class="stat"><b>'+(perYear[0]===perYear[1]?money0(amount*perYear[0]):money0(amount*perYear[0])+'–'+money0(amount*perYear[1]))+'</b><span>paid in per year (range, not a schedule)</span></div>'
+   +'<div class="stat"><b>'+money(amount/holdings)+'</b><span>per company, each contribution</span></div>'
    +'<div class="stat"><b>'+money0(horizon.paid_in)+'</b><span>paid in over '+years+' years</span></div>'
    +'<div class="stat"><b>'+money0(horizon.value)+'</b><span>guessed value at '+custom+'% a year</span></div></div>'
    +'<div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Return a year</th><th>5 years</th><th>10 years</th><th>20 years</th></tr></thead><tbody>'
@@ -649,15 +712,17 @@ function renderSimulator(){
    +'<p class="meta" style="margin-top:10px">Steady-growth maths to show why starting matters. It is not a forecast of what you will get.</p>';
   $('simOut').innerHTML=out;
  };
- ['sWeekly','sYears','sHoldings','sCustom'].forEach(id=>$(id).addEventListener('input',draw));
+ ['sWeekly','sFreq','sYears','sHoldings','sCustom'].forEach(id=>$(id).addEventListener('input',draw));
  draw();
  $('sSave').onclick=async()=>{
   try{
    const d=await api('/api/investing/settings','PUT',{
-    weekly:Number($('sWeekly').value),years:Number($('sYears').value),
+    contribution_amount:Number($('sWeekly').value),
+    contribution_frequency:$('sFreq').value,
+    years:Number($('sYears').value),
     holdings_count:Number($('sHoldings').value),
     custom_return_pct:Number($('sCustom').value)});
-   STATE.settings=d.settings;toast('Settings saved.');
+   STATE.settings=d.settings;DECISION=null;toast('Settings saved.');await load();setTab('simulator');
   }catch(e){toast(e.message)}
  };
 }
@@ -665,14 +730,15 @@ function renderPortfolio(){
  const holdings=STATE.holdings||[],sum=STATE.summary||{};
  let h='<button class="addbtn" id="addHolding">＋ Add something you own</button>';
  if(!holdings.length){
-  h+='<div class="card empty"><strong>You own nothing yet, and that is fine.</strong><br>Your £315 is sitting in Trading 212. When you buy something, type it in here: what you paid, what it is worth now, and your weekly amount. Nothing is fetched for you.</div>';
+  const dep=(STATE.dashboard||{}).deposited||0;
+  h+='<div class="card empty"><strong>You own nothing yet, and that is fine.</strong><br>'+money(dep)+' deposited into Trading 212, £0 invested so far. When you buy something, type it in here. Nothing is fetched for you.</div>';
  }else{
   const gl=sum.gain_loss||0;
   h+='<article class="card"><div class="grid">'
    +'<div class="stat"><b>'+money(sum.paid_in)+'</b><span>paid in</span></div>'
    +'<div class="stat"><b>'+money(sum.current_value)+'</b><span>worth now (your figures)</span></div>'
    +'<div class="stat"><b class="'+(gl>=0?'pos':'neg')+'">'+(gl>=0?'+':'−')+money(Math.abs(gl)).slice(0)+'</b><span>up or down so far</span></div>'
-   +'<div class="stat"><b>'+money(sum.weekly)+'</b><span>going in per week</span></div></div>'
+   +'<div class="stat"><b>'+money(sum.weekly)+'</b><span>regular amount, when you put money in</span></div></div>'
    +(sum.largest?'<p class="meta" style="margin-top:14px">Biggest chunk: <strong>'+esc(sum.largest.name)+'</strong> at '+sum.largest.pct+'% of the pot. That is how much rides on one company.</p>':'')
    +'</article>';
   h+=holdings.map(x=>{
@@ -682,7 +748,7 @@ function renderPortfolio(){
     +'<div class="meta">'+(x.allocation_pct||0)+'% of what you own</div>'
     +'<p class="meta" style="margin-top:10px">Paid in '+money(x.paid_in)+' · Now '+money(x.current_value)
     +' · <span class="'+(g>=0?'pos':'neg')+'">'+(g>=0?'+':'−')+money(Math.abs(g))+'</span>'
-    +(x.weekly?' · '+money(x.weekly)+' a week':'')+'</p>'
+    +(x.weekly?' · '+money(x.weekly)+' each time':'')+'</p>'
     +(x.notes?'<p class="meta">'+esc(x.notes)+'</p>':'')
     +'<div class="row"><button class="btn" data-hedit="'+x.id+'">Edit</button>'
     +'<button class="btn small danger" data-hdelete="'+x.id+'">Delete</button></div></article>';
@@ -714,6 +780,16 @@ $('hSave').onclick=async()=>{
   if($('hId').value)await api('/api/investing/holdings/'+$('hId').value,'PUT',body);
   else await api('/api/investing/holdings','POST',body);
   $('holdingDlg').close();toast('Saved.');await load();
+ }catch(e){toast(e.message)}
+};
+$('dCancel').onclick=()=>$('depositDlg').close();
+$('dSave').onclick=async()=>{
+ const body={date:$('dDate').value,amount:$('dAmount').value,source:$('dSource').value};
+ if(!body.date||!(Number(body.amount)>0)){toast('Give a date and an amount over £0.');return}
+ try{
+  if($('dId').value)await api('/api/investing/deposits/'+$('dId').value,'PUT',body);
+  else await api('/api/investing/deposits','POST',body);
+  $('depositDlg').close();toast('Deposit saved.');await load();
  }catch(e){toast(e.message)}
 };
 load();

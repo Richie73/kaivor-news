@@ -92,6 +92,8 @@ SEED_COMPANIES = [
 
 DEFAULT_SETTINGS = {
     "weekly": 25.0,
+    "contribution_amount": 25.0,
+    "contribution_frequency": "most_weeks",
     "years": 20,
     "holdings_count": 7,
     "custom_return_pct": 6.0,
@@ -329,20 +331,48 @@ PIE_PLAN = [
     {"ticker": "MU", "name": "Micron", "pct": 10},
 ]
 GLOSSARY = [
-    ("Pie", "Trading 212 lets you split your £25 a week across several companies automatically, like slices of a pie. You build it in Trading 212; this app just plans it."),
-    ("Slice", "One company's share of the pie. A 20% slice of £25 is £5 a week."),
+    ("Pie", "Trading 212 lets you split each amount you put in across several companies automatically, like slices of a pie. You build it in Trading 212; this app just plans it."),
+    ("Slice", "One company's share of the pie. A 20% slice of a £25 contribution is £5."),
     ("ISA", "A tax-free wrapper. Gains and dividends inside a stocks and shares ISA are not taxed. Yours is with Trading 212."),
     ("Scorecard", "Seven plain questions asked about a company before you'd buy. It never adds up to a buy verdict."),
     ("Watchlist", "Companies you're keeping an eye on. Being on the list means nothing is bought."),
     ("Ticker", "The short code for a company on the stock market, like NVDA for Nvidia."),
 ]
-DASHBOARD_FACTS = {
-    "weekly": 25,
-    "deposited": 315,
-    "deposited_note": "£290 on 23 Dec + £25 on 24 Dec 2026, into Trading 212.",
-    "bought_note": "Nothing bought yet. The pie does not exist in Trading 212 yet.",
-    "plan_sentence": "£25 a week into your Trading 212 ISA, spread across seven companies you chose to research: AI and tech for growth, gold firms as a steadier leg. Long-term pot, money you are happy to lose.",
+# FP197: deposits are NOT invested money. £315 came from Trading
+# 212 deposit emails (£290 on 23 Dec + £25 on 24 Dec 2026);
+# purchases were unstated and nothing bought was stated. Seeded
+# once into an editable deposit tracker Richie can correct.
+SEED_DEPOSITS = [
+    ("2026-12-23", 290.0, "From Trading 212 deposit email"),
+    ("2026-12-24", 25.0, "From Trading 212 deposit email"),
+]
+FP197_SEED_KEY = "fp197-deposits-seed-2026-12-28"
+CONTRIBUTION_FREQUENCIES = {
+    "weekly": ("every week", 52, 52),
+    "most_weeks": ("most weeks", 40, 52),
+    "monthly": ("monthly", 12, 12),
+    "when_can": ("when I can", 12, 40),
 }
+
+
+def contribution_plan(settings):
+    """Flexible contribution maths, ranges not false precision."""
+    settings = clean_settings(settings)
+    amount = settings["contribution_amount"]
+    freq = settings["contribution_frequency"]
+    label, low_n, high_n = CONTRIBUTION_FREQUENCIES[freq]
+    typical_n = (low_n + high_n) / 2.0
+    return {
+        "amount": amount, "frequency": freq, "frequency_label": label,
+        "contributions_per_year_low": low_n,
+        "contributions_per_year_high": high_n,
+        "annual_low": round(amount * low_n, 2),
+        "annual_high": round(amount * high_n, 2),
+        "annual_typical": round(amount * typical_n, 2),
+        "weekly_equivalent_typical": round(amount * typical_n / 52.0, 2),
+        "is_range": low_n != high_n,
+        "note": "You don't have to invest every week.",
+    }
 # Dated research suggestions (28 Dec 2026). Figures checked live
 # that day against company results reporting; source links kept.
 SUGGESTIONS = [
@@ -534,9 +564,13 @@ def clean_money(value):
 
 def clean_settings(data):
     data = data or {}
-    weekly = clean_money(data.get("weekly"))
+    weekly = clean_money(data.get("contribution_amount",
+                                   data.get("weekly")))
     if weekly is None or weekly <= 0 or weekly > 10000:
         weekly = DEFAULT_SETTINGS["weekly"]
+    frequency = str(data.get("contribution_frequency") or "")
+    if frequency not in CONTRIBUTION_FREQUENCIES:
+        frequency = DEFAULT_SETTINGS["contribution_frequency"]
     try:
         years = int(data.get("years"))
     except (TypeError, ValueError):
@@ -554,6 +588,8 @@ def clean_settings(data):
     custom = max(-50.0, min(50.0, round(custom, 2)))
     return {
         "weekly": weekly,
+        "contribution_amount": weekly,
+        "contribution_frequency": frequency,
         "years": years,
         "holdings_count": holdings,
         "custom_return_pct": custom,
@@ -715,6 +751,32 @@ class InvestingStore:
             conn.execute(
                 "ALTER TABLE public.investing_secrets "
                 "ENABLE ROW LEVEL SECURITY")
+            # FP197 editable deposit tracker (deposits, not invested).
+            conn.execute("""CREATE TABLE IF NOT EXISTS
+                public.investing_deposits (
+                id BIGSERIAL PRIMARY KEY,
+                deposited_on DATE NOT NULL,
+                amount NUMERIC NOT NULL DEFAULT 0,
+                source TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+            conn.execute(
+                "ALTER TABLE public.investing_deposits "
+                "ENABLE ROW LEVEL SECURITY")
+            seeded = conn.execute(
+                "SELECT sync_key FROM public.investing_sync_flags "
+                "WHERE sync_key=%s", (FP197_SEED_KEY,)).fetchone()
+            if not seeded:
+                for day, amount, source in SEED_DEPOSITS:
+                    conn.execute(
+                        "INSERT INTO public.investing_deposits "
+                        "(deposited_on,amount,source) VALUES (%s,%s,%s)",
+                        (day, amount, source))
+                conn.execute(
+                    "INSERT INTO public.investing_sync_flags "
+                    "(sync_key) VALUES (%s) "
+                    "ON CONFLICT (sync_key) DO NOTHING",
+                    (FP197_SEED_KEY,))
             for name, ticker, source, detail in SEED_COMPANIES:
                 conn.execute(
                     "INSERT INTO public.investing_companies "
@@ -1025,8 +1087,77 @@ class InvestingStore:
             return clean_settings(payload)
         return dict(DEFAULT_SETTINGS)
 
+    @staticmethod
+    def _deposit(row):
+        day = row[1]
+        return {"id": row[0],
+                "date": day.isoformat() if hasattr(day, "isoformat")
+                else str(day),
+                "amount": float(row[2] or 0),
+                "source": row[3] or ""}
+
+    def list_deposits(self):
+        self.ensure_tables()
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT id,deposited_on,amount,source "
+                "FROM public.investing_deposits "
+                "ORDER BY deposited_on,id").fetchall()
+        return [self._deposit(r) for r in rows]
+
+    @staticmethod
+    def _clean_deposit(data):
+        import datetime as _dt
+        try:
+            day = _dt.date.fromisoformat(
+                str(data.get("date") or "").strip())
+        except ValueError:
+            return None
+        amount = clean_money(data.get("amount"))
+        if amount is None or amount <= 0:
+            return None
+        return day.isoformat(), amount, clean_text(
+            data.get("source"), 200)
+
+    def add_deposit(self, data):
+        cleaned = self._clean_deposit(data or {})
+        if not cleaned:
+            return None
+        self.ensure_tables()
+        with self._connection() as conn:
+            row = conn.execute(
+                "INSERT INTO public.investing_deposits "
+                "(deposited_on,amount,source) VALUES (%s,%s,%s) "
+                "RETURNING id", cleaned).fetchone()
+        return row[0] if row else None
+
+    def update_deposit(self, deposit_id, data):
+        cleaned = self._clean_deposit(data or {})
+        if not cleaned:
+            return False
+        self.ensure_tables()
+        with self._connection() as conn:
+            row = conn.execute(
+                "UPDATE public.investing_deposits SET "
+                "deposited_on=%s,amount=%s,source=%s,"
+                "updated_at=now() WHERE id=%s RETURNING id",
+                (*cleaned, deposit_id)).fetchone()
+        return bool(row)
+
+    def delete_deposit(self, deposit_id):
+        self.ensure_tables()
+        with self._connection() as conn:
+            row = conn.execute(
+                "DELETE FROM public.investing_deposits "
+                "WHERE id=%s RETURNING id", (deposit_id,)).fetchone()
+        return bool(row)
+
     def save_settings(self, data):
-        settings = clean_settings(data)
+        # Merge over saved settings so a partial save (simulator)
+        # never wipes Richie's contribution choice, and vice versa.
+        merged = dict(self.settings())
+        merged.update(data or {})
+        settings = clean_settings(merged)
         self.ensure_tables()
         with self._connection() as conn:
             conn.execute(
@@ -1087,6 +1218,31 @@ class InvestingStore:
         companies = self.list_companies()
         holdings = self.list_holdings()
         settings = self.settings()
+        deposits = self.list_deposits()
+        deposited = round(sum(d["amount"] for d in deposits), 2)
+        invested = round(sum(h["paid_in"] for h in holdings), 2)
+        plan = contribution_plan(settings)
+        dashboard = {
+            "deposited": deposited,
+            "invested": invested,
+            "deposited_note": (
+                f"£{deposited:,.2f} deposited into Trading 212 "
+                f"(23–24 Dec 2026), £{invested:,.2f} invested "
+                "so far. Deposited is cash paid in, not shares "
+                "bought. Source: Trading 212 deposit emails "
+                "(£290 on 23 Dec + £25 on 24 Dec). Correct it "
+                "below if it is wrong."),
+            "bought_note": (
+                "Nothing bought yet. The pie does not exist in "
+                "Trading 212 yet." if not holdings else ""),
+            "plan_sentence": (
+                f"About £{plan['amount']:g} {plan['frequency_label']} "
+                "into your Trading 212 ISA when you choose — you "
+                "don't have to invest every week. Spread across "
+                "seven companies you chose to research: AI and "
+                "tech for growth, gold firms as a steadier leg. "
+                "Long-term pot, money you are happy to lose."),
+        }
         return {
             "companies": companies,
             "holdings": holdings,
@@ -1097,13 +1253,16 @@ class InvestingStore:
             "pie_plan": PIE_PLAN,
             "glossary": [{"term": t, "meaning": m}
                          for t, m in GLOSSARY],
-            "dashboard": DASHBOARD_FACTS,
+            "dashboard": dashboard,
+            "deposits": deposits,
+            "contribution": plan,
             "suggestions": SUGGESTIONS,
             "live_prices": self.finnhub_status(),
             "stages": list(STAGES),
             "summary": portfolio_summary(holdings),
             "simulator": simulator_table(
-                settings["weekly"], settings["custom_return_pct"]),
+                plan["weekly_equivalent_typical"],
+                settings["custom_return_pct"]),
         }
 
 
@@ -1206,9 +1365,13 @@ def fetch_prices(fetcher=None, now=None):
     return out
 
 
-def concentration_maths(weekly=25.0, weeks=52):
-    """Worked £ examples: one stock vs the pie, same money."""
-    pot = round(weekly * weeks, 2)
+def concentration_maths(weekly=25.0, weeks=52, annual=None):
+    """Worked £ examples: one stock vs the pie, same money.
+
+    Example only, based on the typical year of Richie's chosen
+    contribution pattern — not a promise to pay every week.
+    """
+    pot = round(annual if annual is not None else weekly * weeks, 2)
     largest = max(x["pct"] for x in PIE_PLAN)
     smallest = min(x["pct"] for x in PIE_PLAN)
     return {
@@ -1226,7 +1389,7 @@ def concentration_maths(weekly=25.0, weeks=52):
 
 
 def decision_view(companies, holdings, prices, weekly=25.0,
-                  today="28 Dec 2026"):
+                  today="28 Dec 2026", contribution=None):
     """Plain-English lean: pie or single stock right now?
 
     Deterministic from data we actually have: checks done, pie
@@ -1243,17 +1406,25 @@ def decision_view(companies, holdings, prices, weekly=25.0,
     sell_rule_set = any(
         ((c.get("checks") or {}).get("sell_reason") or {}).get("rating")
         for c in companies)
-    maths = concentration_maths(weekly)
+    plan = contribution or contribution_plan(
+        {"contribution_amount": weekly,
+         "contribution_frequency": "weekly"})
+    maths = concentration_maths(
+        plan["amount"], annual=plan["annual_typical"])
+    maths.update({"contribution": plan, "example_only": True})
     reasons = []
     if not holdings:
         reasons.append(
             "You have bought nothing yet, so the first move sets "
-            "the shape. A pie spreads that first £25 across seven "
-            "companies instead of betting it on one.")
+            "the shape. A pie spreads each contribution across "
+            "seven companies instead of betting it on one.")
     reasons.append(
-        f"At £{weekly:g} a week, one bad company hurts much less "
-        f"in a pie: after a year (£{maths['pot_after_year']:,.0f} "
-        f"paid in), a 30% fall in your only stock loses "
+        f"Example only: about £{plan['amount']:g} "
+        f"{plan['frequency_label']} is roughly "
+        f"£{maths['pot_after_year']:,.0f} over a typical year "
+        f"(you don't have to invest every week). One bad company "
+        f"hurts much less in a pie: a 30% fall in your only "
+        f"stock loses "
         f"£{maths['single_stock_fall_loss']:,.0f}; the same fall "
         f"in the pie's biggest slice ({maths['pie_largest_pct']}%) "
         f"loses £{maths['pie_largest_fall_loss']:,.0f}.")
@@ -1262,7 +1433,7 @@ def decision_view(companies, holdings, prices, weekly=25.0,
             (by_ticker.get(t) or {}).get("name", t) for t in unchecked)
         reasons.append(
             f"Checks are still missing for {names}, so no single "
-            "company has earned the whole £25 yet.")
+            "company has earned a whole contribution yet.")
     else:
         reasons.append(
             f"All {len(checked)} pie companies have had their "
