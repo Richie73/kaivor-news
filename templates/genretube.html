@@ -115,7 +115,7 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 #podNP.playing .npwash{animation:npdrift 14s ease-in-out infinite alternate}
 @keyframes npdrift{from{opacity:.55}to{opacity:.95}}
 @media (prefers-reduced-motion:reduce){ #podNP.playing .npwash{animation:none}}
-#podNP .art{width:min(86vw,380px);aspect-ratio:1;object-fit:cover;border-radius:28px;display:block;margin:16px auto 18px;box-shadow:0 30px 70px rgba(0,0,0,.75),0 4px 18px rgba(0,0,0,.5);background:#1f1f26}
+#podNP .art{width:min(80vw,350px);aspect-ratio:1;object-fit:cover;border-radius:28px;display:block;margin:16px auto 18px;box-shadow:0 30px 70px rgba(0,0,0,.75),0 4px 18px rgba(0,0,0,.5);background:#1f1f26}
 #podNP h1{font-size:1.35rem;text-align:center;margin:0 4px 4px;line-height:1.25}
 #podNP .show{text-align:center;color:#e4e4e7;margin:0 0 8px}
 #podNP .npinfo{max-width:560px;margin:18px auto 0;background:rgba(10,10,14,.55);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:16px;backdrop-filter:blur(8px)}
@@ -134,6 +134,11 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 .speeddial{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:8px 0}
 .speeddial button{border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;padding:8px 12px;font-weight:700}
 .speeddial button.on{background:#fff;color:#000}
+.npactions{display:flex;gap:6px;margin-top:8px}
+.npactions button{flex:1;min-width:0;height:46px;padding:0 4px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:700;font-size:.82rem;white-space:nowrap;overflow:hidden}
+.npactions button.cutads{flex:1.35;background:#f59e0b;color:#000;font-weight:900}
+.npactions button.cutads:disabled{opacity:.75}
+.npstatus{text-align:center;margin:10px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
 #podCar{position:fixed;inset:0;z-index:40;background:#000;padding:20px;display:flex;flex-direction:column;gap:16px}
 #podCar button{flex:1;border-radius:28px;border:none;background:#1f1f26;color:#fff;font-size:2rem;font-weight:900}
 #podCar button.primary{background:#fff;color:#000;font-size:2.6rem}
@@ -853,12 +858,16 @@ function podPlayerHTML(){
   <button id="podPlayPauseNP" class="primary" aria-label="${playing?'Pause':'Play'}">${playing?'⏸':'▶'}</button>
   <button id="podFwd30" aria-label="Forward 30 seconds">+30</button></div>
   <div class="speeddial" aria-label="Playback speed">${[0.8,1,1.25,1.5,1.75,2].map(v=>`<button data-pod-speed="${v}" class="${podAudio.playbackRate===v?'on':''}">${v}×</button>`).join('')}</div>
-  <div class="row">
-  <button id="podSleep">${podSleepEndsAt?'🌙 Sleep '+Math.max(0,Math.ceil((podSleepEndsAt-Date.now())/60000))+'m':'🌙 Sleep'}</button>
+  ${(()=>{const st=(podProcessing&&podProcessing.status)||'none';
+   const busy=['queued','transcribing','detecting'].includes(st);
+   const label=st==='ready'?'✂ Ads mapped ✓':busy?'✂ Mapping…':(['failed','needs_free_key','no_transcript'].includes(st)?'✂ Retry cut ads':'✂ Cut ads');
+   return `<div class="npactions">
+  <button id="podCutAdsNP" class="cutads" ${busy||st==='ready'?'disabled':''}>${label}</button>
+  <button id="podSleep">${podSleepEndsAt?'🌙 '+Math.max(0,Math.ceil((podSleepEndsAt-Date.now())/60000))+'m':'🌙 Sleep'}</button>
   <button id="podBookmark">🔖 Bookmark</button>
   <button id="podNext">⏭ Next</button>
-  <button id="podShareNP">🔗 Share this moment</button></div>
-  <p class="sub2" style="text-align:center;margin-top:10px">${podProcessing&&podProcessing.status==='ready'?'✂ Adverts mapped — amber bars will be skipped':'Adverts not mapped yet — tap ✂ Ads on the episode'}</p>
+  <button id="podShareNP">🔗 Share</button></div>
+  <p class="sub2 npstatus">${st==='ready'?'✂ Adverts mapped — amber bars on the waveform will be skipped':busy?('✂ '+esc((podProcessing&&podProcessing.error)||'Mapping adverts…')+' — keep listening, skipping switches on when ready'):(['failed','needs_free_key','no_transcript'].includes(st)?esc((podProcessing&&podProcessing.error)||'Ad mapping stopped — tap Retry cut ads'):'Adverts not mapped yet — tap ✂ Cut ads')}</p>`})()}
   <div class="npinfo">
   ${desc?`<h2>About this episode</h2><p>${esc(desc.length>600?desc.slice(0,600)+'…':desc)}</p>`:''}
   ${podBrief&&podBriefKey===podNow.key?`<h2>✨ Episode brief</h2><p>${esc(podBrief.brief||'')}</p>
@@ -979,6 +988,12 @@ function podRenderPlayer(){
  document.querySelectorAll('[data-pod-np-seek]').forEach(b=>b.onclick=()=>{
   podAudio.currentTime=parseFloat(b.dataset.podNpSeek);podAudio.play()});
  const shNP=$('podShareNP');if(shNP)shNP.onclick=()=>podShareMoment();
+ const cutNP=$('podCutAdsNP');if(cutNP)cutNP.onclick=()=>{
+  if(!podNow)return;
+  const st=(podProcessing&&podProcessing.status)||'none';
+  if(['queued','transcribing','detecting','ready'].includes(st))return;
+  podProcessing={status:'queued',spans:(podProcessing&&podProcessing.spans)||[]};
+  podRenderPlayer();podProcess(podNow,false)};
  const nx=$('podNext');if(nx)nx.onclick=()=>podPlayNext();
  const cnx=$('podCarNext');if(cnx)cnx.onclick=()=>podPlayNext();
 }
