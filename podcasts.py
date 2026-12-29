@@ -190,9 +190,12 @@ def parse_feed(xml_bytes, feed_url, limit=60):
             "key": episode_key(feed_url, guid, audio),
             "guid": guid,
             "title": _text(item, "title") or "Untitled episode",
-            "description": _strip_html(
-                _text(item, "description")
-                or _text(item, "itunes:summary"))[:1200],
+            # FP208: prefer the long show notes, cleaned at
+            # serve time; 1200 chars cut most descriptions off.
+            "description": (
+                _text(item, "content:encoded")
+                or _text(item, "description")
+                or _text(item, "itunes:summary"))[:20000],
             "audio_url": audio,
             "artwork": ep_art,
             "published": published,
@@ -230,7 +233,7 @@ def _parse_atom(root, feed_url, limit):
         episodes.append({
             "key": episode_key(feed_url, guid, audio), "guid": guid,
             "title": atext(entry, "a:title") or "Untitled episode",
-            "description": _strip_html(atext(entry, "a:summary"))[:1200],
+            "description": atext(entry, "a:summary")[:20000],
             "audio_url": audio, "artwork": artwork,
             "published": atext(entry, "a:published") or atext(entry, "a:updated"),
             "duration": _duration_seconds(_text(entry, "itunes:duration")),
@@ -277,7 +280,7 @@ def _parse_feed_feedparser(xml_bytes, feed_url, limit):
         episodes.append({
             "key": episode_key(feed_url, guid, audio), "guid": guid,
             "title": entry.get("title") or "Untitled episode",
-            "description": _strip_html(entry.get("summary") or "")[:1200],
+            "description": (entry.get("summary") or "")[:20000],
             "audio_url": audio, "artwork": artwork,
             "published": published,
             "duration": _duration_seconds(entry.get("itunes_duration")),
@@ -1563,3 +1566,330 @@ def transcribe_with_gemini(audio_url, key=None, **kwargs):
     The caller decides free vs paid; this never picks a key
     beyond the free env slot when none is passed."""
     return transcribe_with_gemini_free(audio_url, key=key, **kwargs)
+
+
+# FP208-FP212 (29 Dec 2026): episode information packs — detail
+# sheet data, guest extraction, AI brief, choose filters,
+# start-here + more-like-this. Metadata only: guests/topics come
+# from the feed's own words, never invented.
+
+_DESC_JUNK = re.compile(
+    r"(patreon|subscribe|follow us|rate and review|leave a review|"
+    r"support the show|support us|merch|discord|instagram|twitter|"
+    r"facebook|tiktok|youtube\.com|linktr\.ee|sponsors?|"
+    r"advertis|promo code|use code|check out our|"
+    r"produced by|edited by|theme music|©|copyright)",
+    re.I)
+
+
+def clean_description(text, limit=4000):
+    """Feed description -> readable paragraphs (FP208).
+
+    HTML becomes paragraph breaks, bare URLs and the usual
+    support/social/sponsor footer lines are dropped, duplicate
+    lines removed. What remains is the show's own words.
+    """
+    raw = str(text or "")
+    raw = re.sub(r"(?i)<\s*br\s*/?>", "\n", raw)
+    raw = re.sub(r"(?i)</\s*(p|div|li|h[1-6])\s*>", "\n", raw)
+    raw = re.sub(r"<[^>]+>", " ", raw)
+    raw = unescape(raw)
+    lines, seen = [], set()
+    for line in raw.split("\n"):
+        line = re.sub(r"https?://\S+", "", line)
+        line = re.sub(r"\s+", " ", line).strip(" -–—·|")
+        if len(line) < 3:
+            continue
+        if _DESC_JUNK.search(line) and len(line) < 160:
+            continue
+        key = line.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        lines.append(line)
+    return "\n\n".join(lines)[:limit].strip()
+
+
+_GUEST_STOP = {
+    "the", "a", "an", "part", "episode", "special", "live",
+    "new", "best", "top", "how", "why", "what", "when", "our",
+    "your", "this", "that", "with", "from", "into", "about",
+    "true", "crime", "history", "story", "stories", "show",
+    "podcast", "radio", "news", "daily", "weekly", "series",
+    "season", "chapter", "book", "film", "movie", "music",
+    "world", "great", "little", "big", "dark", "light",
+}
+_NAME_WORD = r"[A-Z][a-zA-Z'’.-]+"
+_TITLE_PREFIX = r"(?:Dr|Professor|Prof|Sir|Dame|Lord|Lady)\.?\s+"
+_NAME = r"(?:" + _TITLE_PREFIX + r")?" + _NAME_WORD + r"(?:\s+(?:de|van|von|der|di|le)\s+" + \
+    _NAME_WORD + r"|\s+" + _NAME_WORD + r"){1,3}"
+_GUEST_PATTERNS = (
+    # (pattern, confidence) — explicit guest wording only.
+    (re.compile(r"\b(?i:interview|conversation|chat|talk|"
+                r"discussion)\s+(?i:with)\s+(" + _NAME + r")"), "high"),
+    (re.compile(r"\b(?i:guest)\s*[:\-–]\s*(" + _NAME + r")"), "high"),
+    (re.compile(r"\b(?i:joined by)\s+(" + _NAME + r")"), "high"),
+    (re.compile(r"\b(?i:featuring)\s+(" + _NAME + r")"), "high"),
+    (re.compile(r"\bfeat\.?\s+(" + _NAME + r")"), "high"),
+    (re.compile(r"\bft\.?\s+(" + _NAME + r")"), "high"),
+    (re.compile(r"\b(?i:with guest)\s+(" + _NAME + r")"), "high"),
+    (re.compile(r"\b(?i:with)\s+(" + _NAME + r")\s*$"), "high"),
+    (re.compile(r"\b(?i:with)\s+(" + _NAME + r")\s*[|(\[]"), "high"),
+    (re.compile(r"\b(" + _NAME + r")\s+joins\b"), "medium"),
+    (re.compile(r"\b(?i:speaks?|talks?|chats?)\s+(?i:to|with)\s+("
+                + _NAME + r")"), "medium"),
+    (re.compile(r"\b(?i:our guest)(?:\s+(?i:today))?\s+(?:(?i:is)\s+)?("
+                + _NAME + r")"), "high"),
+)
+
+
+def _valid_guest_name(name, show_title=""):
+    name = re.sub(r"^(?:Dr|Professor|Prof|Sir|Dame|Lord|Lady)\.?\s+", "", name)
+    words = [w.strip(".,;:!?()[]\"'") for w in name.split()]
+    words = [w for w in words if w]
+    if not 2 <= len(words) <= 4:
+        return ""
+    if any(w.lower() in _GUEST_STOP for w in words):
+        return ""
+    if any(not w[0].isupper() for w in words
+           if w.lower() not in ("de", "van", "von", "der", "di",
+                                "le")):
+        return ""
+    cleaned = " ".join(words)
+    if show_title and cleaned.lower() in show_title.lower():
+        return ""
+    return cleaned
+
+
+def extract_guests(title, description="", show_title=""):
+    """Guests named in the feed's own words (FP209).
+
+    Explicit patterns only (with/featuring/guest/interview…);
+    a name must look like a person's name. Returns
+    [{name, confidence, source}] — empty when nothing is named,
+    never a guess.
+    """
+    found = {}
+    for text, source in ((str(title or ""), "title"),
+                         (str(description or "")[:1500],
+                          "description")):
+        for pattern, confidence in _GUEST_PATTERNS:
+            for match in pattern.finditer(text):
+                name = _valid_guest_name(match.group(1),
+                                         show_title)
+                if not name:
+                    continue
+                prev = found.get(name.lower())
+                if prev and prev["confidence"] == "high":
+                    continue
+                found[name.lower()] = {
+                    "name": name, "confidence": confidence,
+                    "source": source}
+    return sorted(found.values(),
+                  key=lambda g: (g["confidence"] != "high",
+                                 g["name"]))[:4]
+
+
+def annotate_episode(episode):
+    """Add cleaned description + extracted guests in place."""
+    if not isinstance(episode, dict):
+        return episode
+    episode["description"] = clean_description(
+        episode.get("description") or "")
+    episode["guests"] = extract_guests(
+        episode.get("title"), episode["description"],
+        episode.get("show_title"))
+    return episode
+
+
+BRIEF_SYSTEM = (
+    "You brief a listener choosing a podcast episode. Return "
+    "ONLY JSON: {\"brief\":\"three short sentences on what the "
+    "episode is actually about\",\"topics\":[\"up to 5 short "
+    "topic labels\"]}. British English. Only what is in the "
+    "material given — never invent guests, claims or events. "
+    "If the material is thin, say so in the brief.")
+
+
+def parse_episode_brief(content):
+    match = re.search(r"\{.*\}", content or "", re.S)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group(0))
+    except ValueError:
+        return None
+    brief = str(data.get("brief") or "").strip()[:900]
+    topics = [str(t).strip()[:40] for t in
+              (data.get("topics") or []) if str(t).strip()][:5]
+    if len(brief) < 30:
+        return None
+    return {"brief": brief, "topics": topics}
+
+
+def generate_episode_brief(episode, transcript=None, llm=None,
+                           key=None):
+    """FP210: 3-line brief + topics. Transcript basis when the
+    episode is processed, description basis otherwise; the
+    caller labels which and caches the result."""
+    call = llm or (lambda system, user: gemini_chat(
+        system, user, key=key)) if key else (llm or openrouter_chat)
+    if transcript:
+        material = "\n".join(
+            s.get("text") or "" for s in transcript)[:60000]
+        basis = "transcript"
+    else:
+        material = clean_description(
+            episode.get("description") or "")
+        basis = "description"
+    if len(material.strip()) < 80:
+        return None
+    content = call(
+        BRIEF_SYSTEM,
+        f"Show: {episode.get('show_title') or ''}\n"
+        f"Episode: {episode.get('title') or ''}\n"
+        f"Basis: {basis}\n\n{material}")
+    parsed = parse_episode_brief(content)
+    if not parsed:
+        return None
+    parsed["basis"] = basis
+    return parsed
+
+
+def filter_episodes(episodes, length="", ad_ready=False,
+                    unplayed=False, guest_only=False,
+                    newest_first=True):
+    """FP211 choose-for-me filters over episode dicts."""
+    out = []
+    for ep in episodes or []:
+        dur = ep.get("duration") or 0
+        if length == "short" and not (0 < dur <= 1800):
+            continue
+        if length == "hour" and not (0 < dur <= 3600):
+            continue
+        if length == "long" and not dur > 3600:
+            continue
+        if ad_ready and not ep.get("ad_ready"):
+            continue
+        if unplayed and ep.get("played"):
+            continue
+        if guest_only and not (ep.get("guests") or
+                               extract_guests(
+                                   ep.get("title"),
+                                   ep.get("description"),
+                                   ep.get("show_title"))):
+            continue
+        out.append(ep)
+    if newest_first:
+        out.sort(key=lambda e: e.get("published") or "",
+                 reverse=True)
+    return out
+
+
+def start_here(episodes):
+    """FP212: one start-here pick per show, honest basis.
+
+    Scores recent, unplayed, substantial-but-not-marathon
+    episodes with a real description and a named guest. The
+    basis strings say exactly why; no taste model is claimed.
+    """
+    best, best_score, best_basis = None, -1, []
+    total = len(episodes or [])
+    for index, ep in enumerate(episodes or []):
+        score, basis = 0, []
+        dur = ep.get("duration") or 0
+        if 1200 <= dur <= 5400:
+            score += 3
+            basis.append("a manageable length")
+        elif dur:
+            score += 1
+        if len(ep.get("description") or "") >= 300:
+            score += 2
+            basis.append("a proper episode description")
+        guests = ep.get("guests") or extract_guests(
+            ep.get("title"), ep.get("description"),
+            ep.get("show_title"))
+        if guests:
+            score += 2
+            basis.append("guest: " + guests[0]["name"])
+        if not ep.get("played"):
+            score += 2
+            basis.append("unplayed")
+        if index < 5:
+            score += 2
+            basis.append("recent")
+        elif index < 15:
+            score += 1
+        if ep.get("ad_ready"):
+            score += 1
+            basis.append("adverts already mapped")
+        if score > best_score:
+            best, best_score, best_basis = ep, score, basis
+    if not best:
+        return None
+    return {"key": best.get("key"), "title": best.get("title"),
+            "basis": best_basis,
+            "of_episodes": total}
+
+
+_TOPIC_STOP = _GUEST_STOP | {
+    "episode", "part", "with", "from", "this", "that", "have",
+    "been", "were", "will", "about", "their", "there", "which",
+    "when", "what", "into", "over", "after", "before", "more",
+    "than", "then", "them", "they", "your", "ours", "also",
+    "just", "like", "some", "very", "much", "many", "well",
+    "back", "down", "away", "even", "still", "being", "does",
+}
+
+
+def _topic_words(episode):
+    text = ((episode.get("title") or "") + " "
+            + (episode.get("description") or "")[:600]).lower()
+    return {w for w in re.findall(r"[a-z][a-z'-]{3,}", text)
+            if w not in _TOPIC_STOP}
+
+
+def similar_episodes(target, pool, limit=6):
+    """FP212 more-like-this by guest + topic-word overlap.
+
+    Basis is stated per result; same-show episodes rank below
+    cross-show matches with the same overlap so it actually
+    surfaces other shows.
+    """
+    if not target:
+        return []
+    t_guests = {g["name"].lower() for g in
+                (target.get("guests") or extract_guests(
+                    target.get("title"),
+                    target.get("description"),
+                    target.get("show_title")))}
+    t_words = _topic_words(target)
+    scored = []
+    for ep in pool or []:
+        if not ep or ep.get("key") == target.get("key"):
+            continue
+        guests = {g["name"].lower() for g in
+                  (ep.get("guests") or extract_guests(
+                      ep.get("title"), ep.get("description"),
+                      ep.get("show_title")))}
+        shared_guests = t_guests & guests
+        shared_words = t_words & _topic_words(ep)
+        score = len(shared_guests) * 10 + len(shared_words)
+        if ep.get("show_title") == target.get("show_title"):
+            score -= 2
+        if score <= 0 or (not shared_guests
+                          and len(shared_words) < 2):
+            continue
+        basis = []
+        if shared_guests:
+            basis.append("same guest: "
+                         + ", ".join(sorted(
+                             g.title() for g in shared_guests)))
+        if shared_words:
+            basis.append("shared topics: "
+                         + ", ".join(sorted(shared_words)[:4]))
+        scored.append((score, ep, basis))
+    scored.sort(key=lambda x: (-x[0],
+                               x[1].get("published") or ""))
+    return [dict(ep, similar_basis=basis)
+            for _score, ep, basis in scored[:limit]]

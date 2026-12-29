@@ -1,0 +1,4 @@
+FP210
+AI episode brief
+- ✨ Brief me: 3-sentence brief + up to 5 topics, cached per episode in podcast_episode_briefs (RLS on).
+- Transcript basis when processed, description basis otherwise, labelled. Free Gemini key first; paid only if free fails and FP183 £5 cap allows. Thin descriptions refused honestly.

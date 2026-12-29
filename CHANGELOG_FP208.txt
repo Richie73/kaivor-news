@@ -1,0 +1,4 @@
+FP208
+Encore Podcasts episode detail sheet (29 Dec 2026, Richie approved all five packs)
+- Tap ℹ Details on any episode: cleaned full description (long show notes preferred, URLs/support footers stripped), date/duration/played/position, ad-mapped status, feed chapters, Play/Queue/Next/Find ads/Offline/Chapters/Share.
+- Description cap raised from 1200 chars; content:encoded preferred.

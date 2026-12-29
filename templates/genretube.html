@@ -468,6 +468,7 @@ let podNP=false,podCar=false,podTint='',podChapters=[];
 let podView=lsGet('pod_view','grid'),podFilter='all';
 let podDownloaded=new Set(lsGet('pod_downloaded',[]));
 let podDlMeta=lsGet('pod_dl_meta',{}),podDiscover=null,podListenedMark=0,podLastPos=0;
+let podStartHere=null,podEpLen='',podEpGuestOnly=false,podEpUnplayed=false,podEpAdReady=false,podBrief=null,podSimilar=null;
 async function podApi(path,opts){
  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
  const d=await r.json().catch(()=>({}));
@@ -496,9 +497,12 @@ function podEpisodeRow(ep){
  return `<div class="gig" style="align-items:flex-start">
  <img src="${esc(ep.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
  <div style="flex:1;min-width:0"><div class="gt">${esc(ep.title)}</div>
- <div class="gs">${esc(ep.show_title||'')} · ${podDate(ep.published)}${ep.duration?' · '+podFmt(ep.duration):''}${ep.played?' · Played':''}${ep.ad_ready?' · ✂ ad-ready':''}${podDownloaded.has(ep.key)?' · ⬇ downloaded':''}${ep.position>30&&!ep.played?' · '+podFmt(ep.position)+' in':''}</div>
+ <div class="gs">${esc(ep.show_title||'')} · ${podDate(ep.published)}${ep.duration?' · '+podFmt(ep.duration):''}${ep.played?' · Played':''}${ep.ad_ready?' · ✂ ad-ready':''}${podDownloaded.has(ep.key)?' · ⬇ downloaded':''}${ep.position>30&&!ep.played?' · '+podFmt(ep.position)+' in':''}${ep.match_basis==='guest'?' · 🎙 guest match':ep.match_basis==='mention'?' · mentioned':''}</div>
+ ${(ep.guests&&ep.guests.length)?`<div class="chips" style="margin-top:6px">${ep.guests.map(g=>`<button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}${g.confidence==='medium'?' ?':''}</button>`).join('')}</div>`:''}
+ ${ep.similar_basis?`<div class="gs" style="margin-top:4px">Why: ${esc(ep.similar_basis.join(' · '))}</div>`:''}
  <div class="row" style="margin-top:8px">
  <button class="primary" data-pod-play="${esc(ep.key)}">▶ Play</button>
+ <button data-pod-details="${esc(ep.key)}">ℹ Details</button>
  <button data-pod-queue="${esc(ep.key)}">＋ Queue</button>
  <button data-pod-next="${esc(ep.key)}">⏭ Next</button>
  <button data-pod-ads="${esc(ep.key)}">✂ Ads</button>
@@ -508,7 +512,7 @@ function podFindEpisode(key){
  const pools=[podEpisodes,(podState&&podState.queue)||[],
   ((podState&&podState.history)||[]).map(h=>h.episode),
   ((podState&&podState.bookmarks)||[]).map(b=>b.episode),
-  podDiscover||[],
+  podDiscover||[],podSimilar||[],
   ((podState&&podState.ready_recent)||[]).map(r=>r.episode)];
  for(const pool of pools){const hit=(pool||[]).find(e=>e&&e.key===key);if(hit)return hit}
  if(podNow&&podNow.key===key)return podNow;
@@ -620,8 +624,27 @@ function podHTML(){
  if(podShow){
   const curSub=subs.find(x=>x.feed_url===podShow.feed_url);
   body+=`<h2>${esc(podShow.title||'Episodes')}</h2><p class="sub2">${esc(podShow.author||'')}</p>`
-   +(curSub?`<label class="check"><input type="checkbox" data-pod-auto-toggle="${curSub.id}" ${curSub.auto_prepare?'checked':''}> ⏰ Auto-prepare new episodes overnight (free key only — paid fallback stays manual)</label>`:'')
-   +podEpisodes.map(podEpisodeRow).join('');
+   +(curSub?`<label class="check"><input type="checkbox" data-pod-auto-toggle="${curSub.id}" ${curSub.auto_prepare?'checked':''}> ⏰ Auto-prepare new episodes overnight (free key only — paid fallback stays manual)</label>`:'');
+  if(podStartHere&&podStartHere.key){const sh=podEpisodes.find(e=>e.key===podStartHere.key);
+   if(sh)body+=`<div class="panel"><div class="big">⭐ Start here</div>
+   <p class="sub2" style="margin:6px 0">Picked from ${podStartHere.of_episodes} episodes: ${esc((podStartHere.basis||[]).join(' · '))}. A metadata pick, not a taste model.</p>`
+   +podEpisodeRow(sh)+'</div>'}
+  body+=`<div class="chips">
+   ${[['','Any length'],['short','Under 30 min'],['hour','Under an hour'],['long','Long listen']].map(([v,l])=>`<button class="chip ${podEpLen===v?'on':''}" data-pod-eplen="${v}">${l}</button>`).join('')}
+   <button class="chip ${podEpGuestOnly?'on':''}" data-pod-epguest="1">🎙 Guest episodes</button>
+   <button class="chip ${podEpUnplayed?'on':''}" data-pod-epunplayed="1">Unplayed</button>
+   <button class="chip ${podEpAdReady?'on':''}" data-pod-epadready="1">✂ Ad-ready</button></div>`;
+  const shownEps=podEpisodes.filter(ep=>{const dur=ep.duration||0;
+   if(podEpLen==='short'&&!(dur>0&&dur<=1800))return false;
+   if(podEpLen==='hour'&&!(dur>0&&dur<=3600))return false;
+   if(podEpLen==='long'&&!(dur>3600))return false;
+   if(podEpGuestOnly&&!(ep.guests&&ep.guests.length))return false;
+   if(podEpUnplayed&&ep.played)return false;
+   if(podEpAdReady&&!ep.ad_ready)return false;
+   return true});
+  body+=`<p class="sub2">${shownEps.length} of ${podEpisodes.length} episodes, newest first</p>`
+   +(shownEps.length?shownEps.map(podEpisodeRow).join('')
+    :'<p class="sub2">No episodes match those filters — loosen one.</p>');
  }
  const queue=(podState&&podState.queue)||[];
  if(queue.length)body+=`<h2>Up next</h2><label class="check"><input type="checkbox" id="podSetAutoplay" ${s.autoplay_next!==false?'checked':''}> Autoplay next queued episode when one ends</label>`+queue.map((ep,i)=>`
@@ -725,14 +748,30 @@ function podDetailHTML(){
    const spanIdx=(p.spans||[]).findIndex(sp=>sp.status!=='denied'&&seg.start>=sp.start&&seg.start<sp.end);
    return `<p class="podline${spanIdx>=0?' adline':''}" data-start="${seg.start}"><button class="chip" data-pod-seek="${seg.start}">${podFmt(seg.start)}</button> ${esc(seg.text)}${spanIdx>=0?` <button class="chip" data-pod-span-deny="${spanIdx}">✕ wasn't an advert</button>`:''}</p>`}).join('');
  return `<div class="panel" id="podDetailPanel"><div class="big">${esc(d.title||'')}</div>
- <p class="sub2" style="margin:6px 0 0">${esc(d.show_title||'')} · ${statusText}</p>
- ${p.summary?`<p style="line-height:1.5;white-space:pre-wrap">${esc(p.summary)}</p>`:''}
+ <p class="sub2" style="margin:6px 0 0">${esc(d.show_title||'')} · ${podDate(d.published)}${d.duration?' · '+podFmt(d.duration):''}${d.played?' · Played':''}${d.position>30&&!d.played?' · '+podFmt(d.position)+' in':''}</p>
+ <p class="sub2" style="margin:4px 0 0">${statusText}</p>
+ ${(d.guests&&d.guests.length)?`<div class="chips" style="margin-top:8px">${d.guests.map(g=>`<button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}${g.confidence==='medium'?' (likely)':''}</button>`).join('')}</div>
+ <p class="sub2" style="margin:4px 0 0">Guest${d.guests.length===1?'':'s'} named in the episode ${d.guests[0].source==='title'?'title':'description'} — tap to find their other episodes.</p>`:''}
+ ${podBrief?`<div class="panel" style="margin-top:10px"><div class="big">✨ Episode brief</div>
+ <p style="line-height:1.55;margin:8px 0">${esc(podBrief.brief||'')}</p>
+ ${(podBrief.topics&&podBrief.topics.length)?`<div class="chips">${podBrief.topics.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>`:''}
+ <p class="sub2" style="margin:8px 0 0">Based on the ${podBrief.basis==='transcript'?'full transcript':'episode description only — process with ✂ Ads for a transcript-based brief'}. Cached; made once.</p></div>`
+ :`<div class="row" style="margin-top:10px"><button id="podBriefBtn">✨ Brief me on this episode</button></div>`}
+ ${d.description?`<h2>About this episode</h2><p style="line-height:1.55;white-space:pre-wrap">${esc(d.description)}</p>`
+ :'<p class="sub2" style="margin-top:10px">This feed gives no episode description.</p>'}
+ ${p.summary?`<h2>Summary</h2><p style="line-height:1.5;white-space:pre-wrap">${esc(p.summary)}</p>`:''}
  <div class="row"><button class="primary" data-pod-play="${esc(d.key)}">▶ Play</button>
+ <button data-pod-queue="${esc(d.key)}">＋ Queue</button>
+ <button data-pod-next="${esc(d.key)}">⏭ Next</button>
  <button id="podProcessBtn">✂ Find ads</button>
  <button id="podDownloadBtn">⬇ Offline</button>
  <button id="podChaptersBtn">☰ Chapters</button>
  <button id="podShareBtn">🔗 Share moment</button>
  <button id="podDetailClose">Close</button></div>
+ ${(podSimilar&&podSimilar.length)?`<h2>More like this</h2><p class="sub2">Same guest or shared topics across your shows — basis on each row.</p>`+podSimilar.map(podEpisodeRow).join(''):''}
+ ${(!p.chapters||!p.chapters.length)&&podChapters.length?`<h2>Chapters (from the feed)</h2>`+podChapters.map(c=>`
+  <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc(c.title)}</div></div>
+  <button class="chip" data-pod-seek="${c.start}">${podFmt(c.start)}</button></div>`).join(''):''}
  ${(p.chapters&&p.chapters.length)?`<h2>Chapters</h2>`+p.chapters.map(c=>`
   <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc(c.title)}</div></div>
   <button class="chip" data-pod-seek="${c.start}">${podFmt(c.start)}</button></div>`).join(''):''}
@@ -1116,7 +1155,7 @@ function podBind(){
  document.querySelectorAll('[data-pod-open-show]').forEach(b=>b.onclick=async()=>{
   toast('Loading episodes…');
   try{const d=await podApi('/api/podcasts/feed?url='+encodeURIComponent(b.dataset.podOpenShow));
-   podShow=Object.assign({},d.show,{feed_url:b.dataset.podOpenShow});podEpisodes=d.episodes;render();window.scrollTo(0,0)}
+   podShow=Object.assign({},d.show,{feed_url:b.dataset.podOpenShow});podEpisodes=d.episodes;podStartHere=d.start_here||null;podEpLen='';podEpGuestOnly=podEpUnplayed=podEpAdReady=false;render();window.scrollTo(0,0)}
   catch(e){toast(e.message)}});
  // FP182e: Folder/Remove live behind the compact card's overflow.
  document.querySelectorAll('[data-pod-sub-more]').forEach(b=>b.onclick=()=>{
@@ -1192,6 +1231,36 @@ function podBind(){
   const ep=podFindEpisode(b.dataset.podAds);if(!ep)return;
   await podFetchProcessing(ep,true);
   if(!podProcessing||podProcessing.status!=='ready')podProcess(ep,false)});
+ // FP208 detail sheet: description/guests/brief/similar,
+ // without forcing ad processing first.
+ document.querySelectorAll('[data-pod-details]').forEach(b=>b.onclick=async()=>{
+  const ep=podFindEpisode(b.dataset.podDetails);if(!ep)return;
+  podBrief=null;podSimilar=null;
+  await podFetchProcessing(ep,true);
+  podLoadChapters(ep).then(()=>{if(podDetail&&podDetail.key===ep.key)render()});
+  try{const d=await podApi('/api/podcasts/similar?key='+encodeURIComponent(ep.key));
+   podSimilar=d.results||[];
+   if(podDetail&&podDetail.key===ep.key)render()}catch(e){}});
+ document.querySelectorAll('[data-pod-guest]').forEach(b=>b.onclick=async()=>{
+  const q=b.dataset.podGuest;toast('Finding '+q+'…');
+  try{const d=await podApi('/api/podcasts/discover?q='+encodeURIComponent(q));
+   podDiscover=d.results;podDetail=null;render();
+   toast((d.guest_matches||0)+' guest episode'+(d.guest_matches===1?'':'s')+' for '+q);
+   const el=$('podGQ');if(el)el.scrollIntoView({behavior:'smooth'})}
+  catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-eplen]').forEach(b=>b.onclick=()=>{
+  podEpLen=b.dataset.podEplen;render()});
+ document.querySelectorAll('[data-pod-epguest]').forEach(b=>b.onclick=()=>{
+  podEpGuestOnly=!podEpGuestOnly;render()});
+ document.querySelectorAll('[data-pod-epunplayed]').forEach(b=>b.onclick=()=>{
+  podEpUnplayed=!podEpUnplayed;render()});
+ document.querySelectorAll('[data-pod-epadready]').forEach(b=>b.onclick=()=>{
+  podEpAdReady=!podEpAdReady;render()});
+ const briefBtn=$('podBriefBtn');if(briefBtn)briefBtn.onclick=async()=>{
+  if(!podDetail)return;toast('Making the brief…');
+  try{podBrief=await podApi('/api/podcasts/brief',{method:'POST',
+   body:JSON.stringify({episode:podDetail})});render()}
+  catch(e){toast(e.message)}};
  document.querySelectorAll('[data-pod-dequeue]').forEach(b=>b.onclick=async()=>{
   try{await podApi('/api/podcasts/queue/remove',{method:'POST',body:JSON.stringify({key:b.dataset.podDequeue})});podLoad()}
   catch(e){toast(e.message)}});
@@ -1278,7 +1347,7 @@ function podBind(){
    if(navigator.clipboard)navigator.clipboard.writeText(url)
     .then(()=>toast('Episode link copied 🔗 (PIN needed to open)'));
    else toast(url)}};
- const closeBtn=$('podDetailClose');if(closeBtn)closeBtn.onclick=()=>{podDetail=null;render()};
+ const closeBtn=$('podDetailClose');if(closeBtn)closeBtn.onclick=()=>{podDetail=null;podBrief=null;podSimilar=null;render()};
  const dlBtn=$('podDownloadBtn');if(dlBtn)dlBtn.onclick=async()=>{
   if(!podDetail)return;
   // FP191 Wi-Fi only: honest check, no silent mobile-data spend

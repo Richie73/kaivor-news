@@ -289,6 +289,20 @@ class PodcastStore:
                 "ALTER TABLE public.podcast_processing "
                 "ADD COLUMN IF NOT EXISTS chapters "
                 "JSONB NOT NULL DEFAULT '[]'::jsonb")
+            # FP210: cached AI episode briefs (separate table so
+            # a brief never creates a fake processing status).
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS "
+                "public.podcast_episode_briefs ("
+                "episode_key TEXT PRIMARY KEY, "
+                "payload JSONB NOT NULL DEFAULT '{}'::jsonb, "
+                "brief TEXT NOT NULL DEFAULT '', "
+                "topics JSONB NOT NULL DEFAULT '[]'::jsonb, "
+                "basis TEXT NOT NULL DEFAULT '', "
+                "updated_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+            conn.execute(
+                "ALTER TABLE public.podcast_episode_briefs "
+                "ENABLE ROW LEVEL SECURITY")
             # FP183: paid fallback key columns beside the free key.
             for col in ("gemini_paid_key_enc", "gemini_paid_key_last4"):
                 conn.execute(
@@ -654,6 +668,38 @@ class PodcastStore:
                  "ready_at": r[1].isoformat() if r[1] else ""}
                 for r in with_deadlock_retry(read)
                 if _json(r[0], {}).get("key")]
+
+    # FP210 episode briefs --------------------------------------
+    def brief_get(self, key):
+        self.ensure_tables()
+        def read():
+            with self._connection() as conn:
+                return conn.execute(
+                    "SELECT brief,topics,basis,payload "
+                    "FROM public.podcast_episode_briefs "
+                    "WHERE episode_key=%s", (key,)).fetchone()
+        row = with_deadlock_retry(read)
+        if not row or not row[0]:
+            return None
+        return {"brief": row[0], "topics": _json(row[1], []),
+                "basis": row[2], "episode": _json(row[3], {})}
+
+    def brief_set(self, key, episode, brief):
+        self.ensure_tables()
+        with self._connection() as conn:
+            conn.execute(
+                "INSERT INTO public.podcast_episode_briefs "
+                "(episode_key,payload,brief,topics,basis) "
+                "VALUES (%s,%s::jsonb,%s,%s::jsonb,%s) "
+                "ON CONFLICT (episode_key) DO UPDATE SET "
+                "payload=EXCLUDED.payload, brief=EXCLUDED.brief, "
+                "topics=EXCLUDED.topics, basis=EXCLUDED.basis, "
+                "updated_at=now()",
+                (key, json.dumps(episode or {}),
+                 brief.get("brief") or "",
+                 json.dumps(brief.get("topics") or []),
+                 brief.get("basis") or ""))
+        return brief
 
     def record_skip_event(self, episode, kind, seconds,
                           listened_seconds=0):

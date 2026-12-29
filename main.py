@@ -228,6 +228,7 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_podcasts_auto_prepare",
     "api_podcasts_skip_event",
     "api_podcasts_chapters",
+    "api_podcasts_brief",
     "api_selling_remove",
     "api_selling_update",
     "api_memories_add",
@@ -7038,8 +7039,13 @@ def api_podcasts_feed():
         ep["position"] = st.get("position") or 0
         ep["played"] = bool(st.get("played"))
         ep["ad_ready"] = ep["key"] in ready_keys
+        # FP208/FP209: cleaned description + named guests.
+        podcast_lib.annotate_episode(ep)
     return jsonify({"success": True, "show": show,
-                    "episodes": episodes})
+                    "episodes": episodes,
+                    # FP212: start-here pick with honest basis.
+                    "start_here": podcast_lib.start_here(
+                        episodes)})
 
 
 @app.route("/api/cron/podcasts-refresh", methods=["POST"])
@@ -7454,13 +7460,57 @@ def api_podcasts_transcript_search():
 _podcast_discover_cache = {"at": 0, "episodes": []}
 
 
+def _podcast_episode_pool(store):
+    """All subscribed episodes (25/show), cached 30 min.
+    FP208: annotated with cleaned description + guests."""
+    now = time.time()
+    if now - _podcast_discover_cache["at"] <= 1800 and \
+            _podcast_discover_cache["episodes"]:
+        return _podcast_discover_cache["episodes"]
+    subs = store.list_subscriptions()
+    from concurrent.futures import ThreadPoolExecutor
+
+    def load(sub):
+        try:
+            _show, episodes = podcast_lib.fetch_feed(
+                sub["feed_url"], limit=25)
+            store.update_feed_meta(sub["feed_url"], _show,
+                                   episodes)
+            return [podcast_lib.annotate_episode(ep)
+                    for ep in episodes]
+        except Exception:
+            return []
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        batches = list(pool.map(load, subs))
+    _podcast_discover_cache["episodes"] = [
+        ep for batch in batches for ep in batch]
+    _podcast_discover_cache["at"] = now
+    return _podcast_discover_cache["episodes"]
+
+
+def _podcast_annotate_states(store, episodes):
+    try:
+        states = store.episode_states(
+            [e["key"] for e in episodes])
+        ready = set(store.processing_ready_keys())
+    except Exception:
+        states, ready = {}, set()
+    for ep in episodes:
+        st = states.get(ep["key"]) or {}
+        ep["position"] = st.get("position") or 0
+        ep["played"] = bool(st.get("played"))
+        ep["ad_ready"] = ep["key"] in ready
+    return episodes
+
+
 @app.route("/api/podcasts/discover", methods=["GET"])
 def api_podcasts_discover():
-    """FP189: guest/name search across subscribed shows.
+    """FP189/FP209: guest search across subscribed shows.
 
-    Searches episode titles + descriptions from the feeds
-    themselves (cached 30 min, refreshed feeds capped). PIN-gated
-    like every personal podcast read; no cron bypass.
+    Extracted-guest matches rank first and say so; title and
+    description mentions follow, labelled as mentions. PIN-gated;
+    no cron bypass.
     """
     denied = check_mutation_access()
     if denied is not None:
@@ -7472,52 +7522,134 @@ def api_podcasts_discover():
     if len(query) < 3:
         return jsonify({"success": False,
                         "error": "Type at least 3 letters."}), 400
-    now = time.time()
-    if now - _podcast_discover_cache["at"] > 1800 or \
-            not _podcast_discover_cache["episodes"]:
-        try:
-            subs = store.list_subscriptions()
-        except Exception:
-            return _podcast_unavailable()
-        from concurrent.futures import ThreadPoolExecutor
-
-        def load(sub):
-            try:
-                _show, episodes = podcast_lib.fetch_feed(
-                    sub["feed_url"], limit=25)
-                store.update_feed_meta(sub["feed_url"], _show,
-                                       episodes)
-                return episodes
-            except Exception:
-                return []
-
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            batches = list(pool.map(load, subs))
-        _podcast_discover_cache["episodes"] = [
-            ep for batch in batches for ep in batch]
-        _podcast_discover_cache["at"] = now
-    results = []
-    for ep in _podcast_discover_cache["episodes"]:
+    try:
+        pool = _podcast_episode_pool(store)
+    except Exception:
+        return _podcast_unavailable()
+    guest_hits, mention_hits = [], []
+    for ep in pool:
+        guests = ep.get("guests") or []
+        if any(query in g["name"].lower() for g in guests):
+            guest_hits.append(dict(ep, match_basis="guest"))
+            continue
         hay = ((ep.get("title") or "") + " "
                + (ep.get("description") or "")).lower()
         if query in hay:
-            results.append(ep)
-    results.sort(key=lambda e: e.get("published") or "",
-                 reverse=True)
+            mention_hits.append(dict(ep, match_basis="mention"))
+    for hits in (guest_hits, mention_hits):
+        hits.sort(key=lambda e: e.get("published") or "",
+                  reverse=True)
+    results = (guest_hits + mention_hits)[:40]
+    _podcast_annotate_states(store, results)
+    return jsonify({"success": True, "results": results,
+                    "guest_matches": len(guest_hits),
+                    "searched": len(pool)})
+
+
+@app.route("/api/podcasts/brief", methods=["POST"])
+def api_podcasts_brief():
+    """FP210: AI episode brief, cached per episode.
+
+    Transcript basis when processed, description basis
+    otherwise, labelled either way. Free key first; paid only
+    if free fails and the FP183 £5 cap allows.
+    """
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    episode = (request.json or {}).get("episode") or {}
+    key = str(episode.get("key") or "")
+    if not key:
+        return jsonify({"success": False,
+                        "error": "No episode given."}), 400
     try:
-        states = store.episode_states(
-            [e["key"] for e in results[:40]])
-        ready = set(store.processing_ready_keys())
+        cached = store.brief_get(key)
     except Exception:
-        states, ready = {}, set()
-    for ep in results[:40]:
-        st = states.get(ep["key"]) or {}
-        ep["position"] = st.get("position") or 0
-        ep["played"] = bool(st.get("played"))
-        ep["ad_ready"] = ep["key"] in ready
-    return jsonify({"success": True, "results": results[:40],
-                    "searched": len(
-                        _podcast_discover_cache["episodes"])})
+        cached = None
+    if cached:
+        return jsonify({"success": True, "cached": True,
+                        **{k: cached[k] for k in
+                           ("brief", "topics", "basis")}})
+    transcript = None
+    try:
+        current = store.processing_get(key)
+        if current and current.get("transcript"):
+            transcript = current["transcript"]
+    except Exception:
+        pass
+    if not transcript and len(podcast_lib.clean_description(
+            episode.get("description") or "")) < 80:
+        return jsonify({
+            "success": False,
+            "error": "This episode has almost no description, "
+                     "so there is nothing honest to brief "
+                     "from yet. Process it with ✂ Ads first."}), 400
+    brief = None
+    for attempt_key, is_paid in (
+            (_podcast_free_key(store), False),
+            (_podcast_paid_key(store), True)):
+        if not attempt_key:
+            continue
+        if is_paid:
+            try:
+                if not store.paid_fallback_allowed(0):
+                    continue
+            except Exception:
+                continue
+        try:
+            brief = podcast_lib.generate_episode_brief(
+                episode, transcript=transcript, key=attempt_key)
+        except Exception:
+            brief = None
+        if brief:
+            break
+    if not brief:
+        return jsonify({
+            "success": False,
+            "error": "The brief could not be made this time — "
+                     "try again later."}), 502
+    try:
+        store.brief_set(key, episode, brief)
+    except Exception:
+        pass
+    return jsonify({"success": True, "cached": False, **brief})
+
+
+@app.route("/api/podcasts/similar", methods=["GET"])
+def api_podcasts_similar():
+    """FP212: more like this, by guest/topic overlap, basis
+    stated per result. PIN-gated like discover."""
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    key = str(request.args.get("key") or "")
+    if not key:
+        return jsonify({"success": False,
+                        "error": "No episode given."}), 400
+    try:
+        pool = _podcast_episode_pool(store)
+    except Exception:
+        return _podcast_unavailable()
+    target = next((ep for ep in pool
+                   if ep.get("key") == key), None)
+    if target is None:
+        # Queue/history episodes may sit outside the pool.
+        try:
+            current = store.processing_get(key)
+            target = (current or {}).get("episode") or None
+        except Exception:
+            target = None
+    if not target:
+        return jsonify({"success": True, "results": [],
+                        "note": "That episode is not in the "
+                                "current library pool."})
+    results = podcast_lib.similar_episodes(
+        podcast_lib.annotate_episode(dict(target)), pool)
+    _podcast_annotate_states(store, results)
+    return jsonify({"success": True, "results": results})
 
 
 @app.route("/api/podcasts/skip-event", methods=["POST"])

@@ -1,0 +1,5 @@
+FP212
+Start here + more like this; SW fp212-v1
+- Per-show ⭐ Start here pick with stated metadata basis (length/description/guest/unplayed/recent/ad-ready), not a taste model.
+- Detail sheet More like this by same guest / shared topic words across subscriptions, basis per row.
+- Grid density, bottom-nav glyphs, PIN letter keyboard, pinned playback unchanged. Paid feed URLs never logged/shared.

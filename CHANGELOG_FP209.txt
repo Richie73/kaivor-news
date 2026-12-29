@@ -1,0 +1,4 @@
+FP209
+Guest extraction + guest search
+- Explicit patterns only (with/featuring/guest/interview/joined by…), name-shape validated, confidence high/medium, source title/description. No invented guests.
+- Guest chips on episode rows and detail; tap a chip to search that guest across all subscriptions. Discover ranks extracted-guest matches first, mentions labelled.
