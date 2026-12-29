@@ -142,7 +142,7 @@ def test_encore_listen_integration_and_declutter():
     # Bottom-nav glyphs untouched.
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in INDEX
-    assert "fp212-v1" in SW
+    assert "fp217-v1" in SW
 
 
 def test_player_features_present():

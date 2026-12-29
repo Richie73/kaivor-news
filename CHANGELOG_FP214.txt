@@ -1,0 +1,3 @@
+FP214
+Waveform seek
+- Deterministic pseudo-waveform seeded by episode key (real peaks unavailable; seek aid), amber ad bars + chapter ticks are real data, scrub time preview.

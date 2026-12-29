@@ -79,6 +79,6 @@ def test_spacex_in_universe():
     assert "SPCX" not in pie
 
 def test_release_markers():
-    assert "FP206" in TPL
-    assert "fp206-v1" in SW
+    assert "FP202" in TPL
+    assert "fp217-v1" in SW
     assert "\\u2" not in TPL

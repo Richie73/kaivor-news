@@ -108,18 +108,32 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 #podMini .mt span{color:#a1a1aa;font-size:.72rem}
 #podMini button{height:44px;min-width:48px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:800}
 #podMini button.primary{background:#fff;color:#000}
-#podNP{position:fixed;inset:0;z-index:30;overflow-y:auto;padding:18px 18px calc(30px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#1e293b,#000 62%)}
-#podNP .art{width:min(78vw,340px);aspect-ratio:1;object-fit:cover;border-radius:24px;display:block;margin:14px auto;box-shadow:0 18px 50px rgba(0,0,0,.6);background:#1f1f26}
-#podNP h1{font-size:1.25rem;text-align:center}
-#podNP .show{text-align:center;color:#d4d4d8;margin:0 0 14px}
-.spanbar{position:relative;height:26px;margin:8px 0 2px}
-.spanbar .track{position:absolute;left:0;right:0;top:11px;height:5px;background:#3f3f46;border-radius:999px}
-.spanbar .ad{position:absolute;top:9px;height:9px;background:#f59e0b;border-radius:999px;opacity:.95}
-.spanbar .chap{position:absolute;top:6px;width:2px;height:15px;background:#e4e4e7}
-.spanbar input{position:absolute;inset:0;width:100%;opacity:0;height:26px;margin:0}
-.npcontrols{display:flex;gap:10px;align-items:center;justify-content:center;margin:16px 0}
-.npcontrols button{height:58px;min-width:62px;border-radius:999px;border:none;background:#1f1f26;color:#fff;font-weight:800;font-size:1rem}
-.npcontrols button.primary{background:#fff;color:#000;height:72px;min-width:84px;font-size:1.15rem}
+/* FP213-217 Now Playing refresh */
+#podNP{position:fixed;inset:0;z-index:30;overflow-y:auto;padding:18px 18px calc(30px + env(safe-area-inset-bottom));background:#000}
+#podNP .npbg{position:fixed;inset:-40px;z-index:-2;background-size:cover;background-position:center;filter:blur(60px) saturate(1.4) brightness(.55);opacity:.85}
+#podNP .npwash{position:fixed;inset:0;z-index:-1;pointer-events:none}
+#podNP.playing .npwash{animation:npdrift 14s ease-in-out infinite alternate}
+@keyframes npdrift{from{opacity:.55}to{opacity:.95}}
+@media (prefers-reduced-motion:reduce){#podNP.playing .npwash{animation:none}}
+#podNP .art{width:min(86vw,380px);aspect-ratio:1;object-fit:cover;border-radius:28px;display:block;margin:16px auto 18px;box-shadow:0 30px 70px rgba(0,0,0,.75),0 4px 18px rgba(0,0,0,.5);background:#1f1f26}
+#podNP h1{font-size:1.35rem;text-align:center;margin:0 4px 4px;line-height:1.25}
+#podNP .show{text-align:center;color:#e4e4e7;margin:0 0 8px}
+#podNP .npinfo{max-width:560px;margin:18px auto 0;background:rgba(10,10,14,.55);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:16px;backdrop-filter:blur(8px)}
+#podNP .npinfo p{line-height:1.55;color:#e4e4e7}
+.spanbar{position:relative;height:54px;margin:10px 0 2px}
+.spanbar .wave{position:absolute;inset:0;display:flex;align-items:center;gap:2px}
+.spanbar .wave i{flex:1;background:rgba(255,255,255,.35);border-radius:2px;min-height:4px}
+.spanbar .wave i.done{background:#fff}
+.spanbar .wave i.adbar{background:#f59e0b}
+.spanbar .chap{position:absolute;top:2px;width:2px;height:50px;background:rgba(255,255,255,.85);z-index:2}
+.spanbar input{position:absolute;inset:0;width:100%;opacity:0;height:54px;margin:0;z-index:3}
+#podScrub{position:absolute;top:-26px;transform:translateX(-50%);background:#fff;color:#000;font-weight:800;font-size:.8rem;padding:3px 9px;border-radius:999px;display:none;z-index:4;pointer-events:none}
+.npcontrols{display:flex;gap:16px;align-items:center;justify-content:center;margin:14px 0}
+.npcontrols button{height:62px;width:62px;border-radius:50%;border:none;background:rgba(255,255,255,.14);color:#fff;font-weight:800;font-size:.95rem}
+.npcontrols button.primary{background:#fff;color:#000;height:84px;width:84px;font-size:1.7rem;box-shadow:0 12px 34px rgba(0,0,0,.55)}
+.speeddial{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.speeddial button{border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;padding:8px 12px;font-weight:700}
+.speeddial button.on{background:#fff;color:#000}
 #podCar{position:fixed;inset:0;z-index:40;background:#000;padding:20px;display:flex;flex-direction:column;gap:16px}
 #podCar button{flex:1;border-radius:28px;border:none;background:#1f1f26;color:#fff;font-size:2rem;font-weight:900}
 #podCar button.primary{background:#fff;color:#000;font-size:2.6rem}
@@ -468,6 +482,7 @@ let podNP=false,podCar=false,podTint='',podChapters=[];
 let podView=lsGet('pod_view','grid'),podFilter='all';
 let podDownloaded=new Set(lsGet('pod_downloaded',[]));
 let podDlMeta=lsGet('pod_dl_meta',{}),podDiscover=null,podListenedMark=0,podLastPos=0;
+let podSleepEndsAt=0,podBriefKey='';
 let podStartHere=null,podEpLen='',podEpGuestOnly=false,podEpUnplayed=false,podEpAdReady=false,podBrief=null,podSimilar=null;
 async function podApi(path,opts){
  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
@@ -766,7 +781,7 @@ function podDetailHTML(){
  <button id="podProcessBtn">✂ Find ads</button>
  <button id="podDownloadBtn">⬇ Offline</button>
  <button id="podChaptersBtn">☰ Chapters</button>
- <button id="podShareBtn">🔗 Share moment</button>
+ <button id="podShareBtn">🔗 Share this moment</button>
  <button id="podDetailClose">Close</button></div>
  ${(podSimilar&&podSimilar.length)?`<h2>More like this</h2><p class="sub2">Same guest or shared topics across your shows — basis on each row.</p>`+podSimilar.map(podEpisodeRow).join(''):''}
  ${(!p.chapters||!p.chapters.length)&&podChapters.length?`<h2>Chapters (from the feed)</h2>`+podChapters.map(c=>`
@@ -786,11 +801,21 @@ function podSpanBarHTML(){
    `<span class="ad" style="left:${Math.max(0,sp.start/dur*100)}%;width:${Math.max(.6,(sp.end-sp.start)/dur*100)}%" title="${esc(sp.kind)}"></span>`).join('')
   +podChapters.map(c=>`<span class="chap" style="left:${Math.min(100,c.start/dur*100)}%"></span>`).join('');
  }
- return `<div class="spanbar"><div class="track"></div>${marks}
+ // FP214 waveform: deterministic pseudo-waveform seeded by episode key
+ // (real peaks unavailable without downloading audio; bars are a seek aid,
+ // amber ad spans and chapter ticks are real mapped data)
+ let seed=0;const k=(podNow&&podNow.key)||'x';
+ for(let i=0;i<k.length;i++)seed=(seed*31+k.charCodeAt(i))>>>0;
+ const N=56,frac=dur>0?(podAudio.currentTime||0)/dur:0;let bars='';
+ for(let i=0;i<N;i++){seed=(seed*1103515245+12345)>>>0;
+  const h=22+((seed>>8)%70),mid=(i+.5)/N;
+  const isAd=spans.some(sp=>sp.status!=='denied'&&dur>0&&mid>=sp.start/dur&&mid<=sp.end/dur);
+  bars+=`<i class="${isAd?'adbar':(mid<=frac?'done':'')}" style="height:${h}%"></i>`}
+ return `<div class="spanbar"><div class="wave">${bars}</div>${marks}<span id="podScrub"></span>
  <input type="range" id="podSeek" min="0" max="${dur}" value="${podAudio.currentTime||0}" aria-label="Seek"></div>
- <div style="display:flex;justify-content:space-between;color:#d4d4d8;font-size:.8rem">
+ <div style="display:flex;justify-content:space-between;color:#e4e4e7;font-size:.85rem;font-variant-numeric:tabular-nums">
  <span id="podTime">${podFmt(podAudio.currentTime)}</span>
- <span>${spans.length?'🟠 adverts marked · ':''}${podFmt(dur)}</span></div>`;
+ <span>${spans.length?'🟠 adverts marked · ':''}<span id="podLeft">${dur>0?podFmt(Math.max(0,dur-(podAudio.currentTime||0)))+' left · ':''}</span>${podFmt(dur)}</span></div>`;
 }
 function podPlayerHTML(){
  if(!podNow)return '';
@@ -811,26 +836,45 @@ function podPlayerHTML(){
   <button id="podCarClose" style="flex:.45;font-size:1.1rem">✕ Exit car mode</button></div>`;
  }else if(podNP){
   const tint=podTint||'#1e293b';
-  html+=`<div id="podNP" style="background:linear-gradient(180deg,${tint},#000 62%)">
+  const queue=((podState&&podState.queue)||[]).filter(ep=>ep.key!==podNow.key);
+  const guests=(podNow.guests&&podNow.guests.length)?podNow.guests:[];
+  const desc=(podNow.description||'').trim();
+  html+=`<div id="podNP" class="${playing?'playing':''}">
+  ${podNow.artwork?`<div class="npbg" style="background-image:url('${esc(podNow.artwork)}')"></div>`:''}
+  <div class="npwash" style="background:linear-gradient(180deg,${tint}cc,#000000d9 78%)"></div>
   <div class="row"><button id="podNPClose">⌄ Close</button>
   <button id="podCarBtn">🚗 Car mode</button></div>
   ${podNow.artwork?`<img class="art" id="podNPArt" src="${esc(podNow.artwork)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
   <h1>${esc(podNow.title||'')}</h1><p class="show">${esc(podNow.show_title||'')}</p>
+  ${guests.length?`<div class="chips" style="justify-content:center">${guests.map(g=>`<button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}${g.confidence==='medium'?' (likely)':''}</button>`).join('')}</div>`:''}
   ${podSpanBarHTML()}
   <div class="npcontrols">
-  <button id="podBack30NP">−30</button>
-  <button id="podPlayPauseNP" class="primary">${playing?'⏸ Pause':'▶ Play'}</button>
-  <button id="podFwd30">+30</button></div>
+  <button id="podBack30NP" aria-label="Back 30 seconds">−30</button>
+  <button id="podPlayPauseNP" class="primary" aria-label="${playing?'Pause':'Play'}">${playing?'⏸':'▶'}</button>
+  <button id="podFwd30" aria-label="Forward 30 seconds">+30</button></div>
+  <div class="speeddial" aria-label="Playback speed">${[0.8,1,1.25,1.5,1.75,2].map(v=>`<button data-pod-speed="${v}" class="${podAudio.playbackRate===v?'on':''}">${v}×</button>`).join('')}</div>
   <div class="row">
-  <button id="podSpeed">${podAudio.playbackRate}× speed</button>
-  <button id="podSleep">🌙 Sleep</button>
+  <button id="podSleep">${podSleepEndsAt?'🌙 Sleep '+Math.max(0,Math.ceil((podSleepEndsAt-Date.now())/60000))+'m':'🌙 Sleep'}</button>
   <button id="podBookmark">🔖 Bookmark</button>
-  <button id="podNext">⏭ Next</button></div>
-  <div class="row"><button id="podShareNP">🔗 Share this moment</button></div>
+  <button id="podNext">⏭ Next</button>
+  <button id="podShareNP">🔗 Share this moment</button></div>
+  <p class="sub2" style="text-align:center;margin-top:10px">${podProcessing&&podProcessing.status==='ready'?'✂ Adverts mapped — amber bars will be skipped':'Adverts not mapped yet — tap ✂ Ads on the episode'}</p>
+  <div class="npinfo">
+  ${desc?`<h2>About this episode</h2><p>${esc(desc.length>600?desc.slice(0,600)+'…':desc)}</p>`:''}
+  ${podBrief&&podBriefKey===podNow.key?`<h2>✨ Episode brief</h2><p>${esc(podBrief.brief||'')}</p>
+   ${(podBrief.topics&&podBrief.topics.length)?`<div class="chips">${podBrief.topics.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>`:''}
+   <p class="sub2">Based on the ${podBrief.basis==='transcript'?'full transcript':'episode description only'}.</p>`
+   :`<div class="row"><button id="podBriefNP">✨ Brief me on this episode</button></div>`}
   ${podChapters.length?`<h2>Chapters</h2>`+podChapters.map(c=>`
    <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc(c.title)}</div></div>
    <button class="chip" data-pod-np-seek="${c.start}">${podFmt(c.start)}</button></div>`).join(''):''}
-  <p class="sub2" style="text-align:center;margin-top:14px">${podProcessing&&podProcessing.status==='ready'?'✂ Adverts mapped — amber marks will be skipped':'Adverts not mapped yet — tap ✂ Ads on the episode'}</p>
+  ${queue.length?`<h2>Up next (${queue.length})</h2>`+queue.slice(0,5).map(ep=>`
+   <div class="gig">${ep.artwork?`<img src="${esc(ep.artwork)}" alt="" referrerpolicy="no-referrer" style="width:44px;height:44px;border-radius:10px;object-fit:cover" onerror="this.style.visibility='hidden'">`:''}
+   <div style="flex:1;min-width:0"><div class="gt">${esc(ep.title||'')}</div><div class="sub2">${esc(ep.show_title||'')}</div></div>
+   <button class="chip" data-pod-skip-to="${esc(ep.key)}">▶ Play</button></div>`).join('')
+   +(queue.length>5?`<p class="sub2">…and ${queue.length-5} more in the queue</p>`:'')
+   :'<p class="sub2">Nothing queued after this — add episodes with ＋ Queue.</p>'}
+  </div>
   </div>`;
  }
  return html;
@@ -846,7 +890,7 @@ function podTintFromArtwork(url){
   for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];n++}
   r=Math.round(r/n*.55);g=Math.round(g/n*.55);b=Math.round(b/n*.55);
   podTint=`rgb(${r},${g},${b})`;
-  const np=$('podNP');if(np)np.style.background=`linear-gradient(180deg,${podTint},#000 62%)`;
+  const w=document.querySelector('#podNP .npwash');if(w)w.style.background=`linear-gradient(180deg,${podTint}cc,#000000d9 78%)`;
  }catch(e){}};
  img.src=url;
 }
@@ -879,7 +923,32 @@ function podRenderPlayer(){
  const close=$('podNPClose');if(close)close.onclick=()=>{podNP=false;podRenderPlayer()};
  const car=$('podCarBtn');if(car)car.onclick=()=>{podCar=true;podRenderPlayer()};
  const carClose=$('podCarClose');if(carClose)carClose.onclick=()=>{podCar=false;podRenderPlayer()};
- const seek=$('podSeek');if(seek)seek.onchange=()=>{podAudio.currentTime=parseFloat(seek.value)};
+ const seek=$('podSeek');if(seek){seek.onchange=()=>{podAudio.currentTime=parseFloat(seek.value)};
+  seek.oninput=()=>{const b=$('podScrub');if(!b||!seek.max)return;
+   b.style.display='block';b.style.left=(seek.value/seek.max*100)+'%';
+   b.textContent=podFmt(parseFloat(seek.value))};
+  seek.onpointerup=seek.onblur=()=>{const b=$('podScrub');if(b)b.style.display='none'}}
+ document.querySelectorAll('[data-pod-speed]').forEach(b=>b.onclick=async()=>{
+  const next=parseFloat(b.dataset.podSpeed);podAudio.playbackRate=next;podBaseRate=next;podRenderPlayer();
+  const s=podSettings();const showSpeeds=Object.assign({},s.show_speeds||{});
+  if(podNow&&podNow.show_title)showSpeeds[podNow.show_title]=next;
+  try{const d=await podApi('/api/podcasts/settings',{method:'PUT',
+   body:JSON.stringify({speed:next,show_speeds:showSpeeds})});
+   if(podState)podState.settings=d.settings}catch(e){}});
+ document.querySelectorAll('[data-pod-skip-to]').forEach(b=>b.onclick=()=>{
+  const ep=((podState&&podState.queue)||[]).find(e=>e.key===b.dataset.podSkipTo);
+  if(ep)podPlay(ep)});
+ document.querySelectorAll('#podNP [data-pod-guest]').forEach(b=>b.onclick=async()=>{
+  const q=b.dataset.podGuest;podNP=false;podRenderPlayer();toast('Finding '+q+'…');
+  try{const d=await podApi('/api/podcasts/discover?q='+encodeURIComponent(q));
+   podDiscover=d.results;render();
+   toast((d.guest_matches||0)+' guest episode'+(d.guest_matches===1?'':'s')+' for '+q)}
+  catch(e){toast(e.message)}});
+ const briefNP=$('podBriefNP');if(briefNP)briefNP.onclick=async()=>{
+  briefNP.disabled=true;briefNP.textContent='✨ Making your brief…';
+  try{podBrief=await podApi('/api/podcasts/brief',{method:'POST',
+   body:JSON.stringify({episode:podNow})});podBriefKey=podNow.key;podRenderPlayer()}
+  catch(e){toast(e.message);podRenderPlayer()}};
  const sp=$('podSpeed');if(sp)sp.onclick=async()=>{
   const speeds=[0.8,1,1.25,1.5,1.75,2,2.5,3];
   const next=speeds[(speeds.indexOf(podAudio.playbackRate)+1)%speeds.length]||1;
@@ -890,15 +959,15 @@ function podRenderPlayer(){
    body:JSON.stringify({speed:next,show_speeds:showSpeeds})});
    if(podState)podState.settings=d.settings}catch(e){}};
  const sl=$('podSleep');if(sl)sl.onclick=()=>{
-  if(podSleepTimer){clearTimeout(podSleepTimer);podSleepTimer=null;
+  if(podSleepTimer){clearTimeout(podSleepTimer);podSleepTimer=null;podSleepEndsAt=0;podRenderPlayer();
    clearInterval(podFadeTimer);podAudio.volume=1;toast('Sleep timer off');return}
-  toast('Sleep timer: 30 minutes 🌙 (fades out)');
+  podSleepEndsAt=Date.now()+30*60*1000;podRenderPlayer();toast('Sleep timer: 30 minutes 🌙 (fades out)');
   podSleepTimer=setTimeout(()=>{
    // FP187 gentle fade over the last 30 seconds
    podFadeTimer=setInterval(()=>{
     podAudio.volume=Math.max(0,podAudio.volume-0.05);
     if(podAudio.volume<=0){clearInterval(podFadeTimer);
-     podAudio.pause();podAudio.volume=1;podSleepTimer=null;
+     podAudio.pause();podAudio.volume=1;podSleepTimer=null;podSleepEndsAt=0;
      toast('Sleep timer: paused 🌙')}
    },1500);
   },29.5*60*1000)};
@@ -982,6 +1051,7 @@ podAudio.addEventListener('timeupdate',()=>{
  const t=$('podTime');
  if(t)t.textContent=podFmt(podAudio.currentTime);
  const mt=$('podMiniTime');if(mt)mt.textContent=podFmt(podAudio.currentTime);
+ const lf=$('podLeft');if(lf&&podAudio.duration)lf.textContent=podFmt(Math.max(0,podAudio.duration-podAudio.currentTime))+' left · ';
  podSilenceTick();
  // FP188 karaoke: highlight the transcript line being heard
  if(podDetail&&podNow&&podDetail.key===podNow.key){

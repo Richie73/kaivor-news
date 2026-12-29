@@ -183,4 +183,4 @@ def test_sync_wiring_and_sw():
     assert "investing_sync_flags" in ensure
     assert "ensure_once(" in SRC
     assert "advisory_lock_sql" in SRC
-    assert "fp212-v1" in SW
+    assert "fp217-v1" in SW

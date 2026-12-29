@@ -73,5 +73,5 @@ def test_route_uses_matcher_and_human_dates():
     assert "match_company_news(" in MAIN
     assert "name.split()[0]" not in MAIN
     assert "human_news_date(" in MAIN
-    assert "fp206-v1" in SW
-    assert "FP206" in TPL
+    assert "fp217-v1" in SW
+    assert "FP202" in TPL

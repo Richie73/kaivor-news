@@ -1,0 +1,3 @@
+FP213
+Now Playing visual refresh; SW fp217-v1 (combined FP213-217)
+- Artwork blur background + colour wash full screen, bigger artwork, guest chip, remaining time, round play.

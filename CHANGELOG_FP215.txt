@@ -1,0 +1,3 @@
+FP215
+Episode info on player
+- Description snippet, guest chips, Brief me with basis label, chapters below controls, scrollable.

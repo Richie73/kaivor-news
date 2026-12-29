@@ -1,0 +1,3 @@
+FP217
+Ambience
+- Animated gradient while playing (reduce-motion respected), sleep countdown, speed dial. Car mode/mini-player/pinned playback/ad-skip unchanged.
