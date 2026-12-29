@@ -4146,6 +4146,196 @@ def api_cron_alerts_check():
     return jsonify({"success": True, **_run_alerts_check()})
 
 
+# FP219: combined server-side cron tick. One Cloud Scheduler job
+# (every 5 minutes, free tier) replaces four Muse agent crons
+# (alerts-check 5m, hardcover-sync 5m, keep-warm 10m, task-alerts
+# 15m) plus the hourly news refresh, which were exhausting the
+# Muse daily scheduled-run budget. The scheduler hit itself keeps
+# the instance warm, so no separate keep-warm is needed. Individual
+# endpoints stay working for rollback. Cron-token gated like the
+# other /api/cron routes; never log the token.
+def _hardcover_graphql(token, query, variables=None):
+    payload = {"query": query}
+    if variables is not None:
+        payload["variables"] = variables
+    response = requests.post(
+        "https://api.hardcover.app/v1/graphql",
+        json=payload,
+        headers={"Authorization": f"Bearer {token}",
+                 "Content-Type": "application/json"},
+        timeout=30,
+    )
+    response.raise_for_status()
+    body = response.json()
+    if body.get("errors"):
+        raise RuntimeError(str(body["errors"])[:300])
+    return body.get("data") or {}
+
+
+def _server_hardcover_sync():
+    """FP219: shelves + add-queue sync from the server itself.
+
+    Runs only when HARDCOVER_TOKEN is configured (Secret Manager).
+    Until Richie supplies a token for the server, returns
+    not_configured and the Muse cron keeps owning this sync; the
+    token in Muse's Secure Vault cannot be extracted.
+    """
+    token = os.environ.get("HARDCOVER_TOKEN", "").strip()
+    if not token:
+        return {"status": "not_configured"}
+    store = hardcover_store_or_none()
+    if store is None:
+        return {"status": "store_unavailable"}
+    shelves = {1: "want_to_read", 2: "currently_reading", 3: "read"}
+    fields = "id rating book { id title pages image { url } contributions { author { name } } }"
+
+    def fetch_books():
+        query = ("{ me { "
+                 f"want: user_books(where: {{status_id: {{_eq: 1}}}}, limit: 1000) {{ {fields} }} "
+                 f"reading: user_books(where: {{status_id: {{_eq: 2}}}}, limit: 1000) {{ {fields} }} "
+                 f"read: user_books(where: {{status_id: {{_eq: 3}}}}, limit: 1000) {{ {fields} }} "
+                 "} }")
+        me = ((_hardcover_graphql(token, query).get("me") or [{}])[0])
+        books = []
+        for alias, status_id in (("want", 1), ("reading", 2), ("read", 3)):
+            for entry in me.get(alias) or []:
+                book = entry.get("book") or {}
+                if not book.get("id"):
+                    continue
+                authors = [(c.get("author") or {}).get("name", "")
+                           for c in book.get("contributions") or []]
+                books.append({
+                    "hardcover_book_id": book["id"],
+                    "shelf": shelves[status_id],
+                    "title": book.get("title") or "",
+                    "author": ", ".join(a for a in authors if a),
+                    "cover_url": (book.get("image") or {}).get("url") or "",
+                    "rating": entry.get("rating"),
+                    "pages": book.get("pages"),
+                })
+        return books
+
+    def normalise(value):
+        return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+
+    def clean_isbn(value):
+        return re.sub(r"[^0-9Xx]", "", str(value or "")).upper()
+
+    def search(query_text):
+        data = _hardcover_graphql(
+            token,
+            'query($q: String!) { search(query: $q, query_type: "Book", '
+            "per_page: 10, page: 1) { ids results } }",
+            {"q": query_text})
+        hits = ((data.get("search") or {}).get("results") or {}).get("hits") or []
+        return [hit.get("document") or {} for hit in hits]
+
+    def pick_match(item, documents):
+        isbn = clean_isbn(item.get("isbn"))
+        title = normalise(item.get("title"))
+        author = normalise(item.get("author"))
+        surname = author.split()[-1] if author else ""
+        scored = []
+        for doc in documents:
+            if not doc.get("id"):
+                continue
+            doc_isbns = {clean_isbn(v) for v in doc.get("isbns") or []}
+            doc_title = normalise(doc.get("title"))
+            names = [normalise(n) for n in doc.get("author_names") or []]
+            score = 0
+            if isbn and isbn in doc_isbns:
+                score += 1000
+            if title and doc_title == title:
+                score += 100
+            elif title and (title in doc_title or doc_title in title):
+                score += 25
+            if author and any(author == n or (surname and surname in n.split())
+                              for n in names):
+                score += 50
+            scored.append((score, int(doc.get("users_count") or 0), doc))
+        if not scored:
+            return None
+        scored.sort(key=lambda e: (e[0], e[1]), reverse=True)
+        return scored[0][2] if scored[0][0] >= 100 else None
+
+    books = fetch_books()
+    count = store.replace_shelves(books)
+    pending = store.list_pending_queue()
+    want_ids = {b["hardcover_book_id"] for b in books
+                if b["shelf"] == "want_to_read"}
+    processed = []
+    for item in pending:
+        try:
+            match = None
+            if item.get("isbn"):
+                match = pick_match(item, search(item["isbn"]))
+            if match is None:
+                query_text = " ".join(p for p in (item.get("title"),
+                                                  item.get("author")) if p)
+                match = pick_match(item, search(query_text))
+            if match is None:
+                store.complete_queue_item(
+                    item["id"], "failed",
+                    error="No confident Hardcover match found.")
+                processed.append([item["id"], "failed-no-match"])
+                continue
+            book_id = int(match["id"])
+            if book_id not in want_ids:
+                _hardcover_graphql(
+                    token,
+                    "mutation($bookId: Int!) { insert_user_book("
+                    "object: {book_id: $bookId, status_id: 1}) { id } }",
+                    {"bookId": book_id})
+            store.complete_queue_item(item["id"], "done",
+                                      hardcover_book_id=book_id)
+            processed.append([item["id"], "done"])
+        except Exception:
+            processed.append([item["id"], "left-pending"])
+    if any(status == "done" for _, status in processed):
+        count = store.replace_shelves(fetch_books())
+    return {"status": "ok", "count": count, "queue_processed": processed}
+
+
+@app.route("/api/cron/tick", methods=["GET", "POST"])
+def api_cron_tick():
+    if not _cron_authorized():
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    now = datetime.now(timezone.utc)
+    results = {}
+    # Every tick (5m): time-based push alerts + markets piggyback.
+    try:
+        _maybe_auto_refresh_finance()
+        results["alerts"] = {"success": True, **_run_alerts_check()}
+    except Exception as exc:
+        results["alerts"] = {"success": False, "error": type(exc).__name__}
+    # Every tick: Hardcover shelves/queue (no-ops until token set).
+    try:
+        results["hardcover"] = _server_hardcover_sync()
+    except Exception as exc:
+        results["hardcover"] = {"status": "error", "error": type(exc).__name__}
+    # Every 15m: task due alerts (same handler as the old cron).
+    if now.minute % 15 < 5:
+        try:
+            response = api_automation_tasks_due()
+            body = response[0].get_json() if isinstance(response, tuple) else response.get_json()
+            results["tasks"] = body
+        except Exception as exc:
+            results["tasks"] = {"success": False, "error": type(exc).__name__}
+    # Hourly: news refresh (same handler as the old cron).
+    if now.minute < 5:
+        try:
+            payload, status = _start_background_refresh("kaivor-cron-tick")
+            results["news"] = {"status": status, **payload}
+        except Exception as exc:
+            results["news"] = {"success": False, "error": type(exc).__name__}
+    print(f"CRON TICK {now.isoformat()} "
+          f"alerts={results.get('alerts', {}).get('success')} "
+          f"hardcover={results.get('hardcover', {}).get('status')} "
+          f"tasks={'tasks' in results} news={'news' in results}", flush=True)
+    return jsonify({"success": True, "tick_at": now.isoformat(),
+                    "results": results})
+
+
 def _opportunistic_alerts_check():
     """Throttled background trigger evaluation when the app is used,
     so kick-off/goal alerts also fire without an external cron."""
