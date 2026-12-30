@@ -7173,6 +7173,16 @@ def api_podcasts_state():
     state["paid_transcription_ready"] = bool(
         paid_status.get("readable"))
     state["paid_usage"] = usage
+    # FP227: stored rows may predate artwork backfill; no
+    # blank tiles ever reach the grid or shelves.
+    for sub_row in state.get("subscriptions") or []:
+        podcast_lib.ensure_artwork(sub_row)
+    for ep in state.get("queue") or []:
+        podcast_lib.ensure_artwork(ep)
+    for row in (state.get("history") or []) + \
+            (state.get("ready_recent") or []) + \
+            (state.get("bookmarks") or []):
+        podcast_lib.ensure_artwork(row.get("episode") or {})
     return jsonify({"success": True, **state})
 
 
@@ -7264,9 +7274,33 @@ def api_cron_podcasts_refresh():
             show, episodes = podcast_lib.fetch_feed(
                 sub["feed_url"], limit=5)
             store.update_feed_meta(sub["feed_url"], show, episodes)
+            real_art = podcast_lib.valid_artwork(
+                show.get("artwork")) and not show.get(
+                    "artwork_generated")
+            art_loads = None
+            if real_art:
+                # FP227: verify the artwork URL actually loads
+                # (small capped fetch; failure keeps the tile
+                # but is reported, never silently blank).
+                try:
+                    from source_manager import fetch_feed_safely
+                    fetch_feed_safely(
+                        show["artwork"], timeout=10,
+                        max_bytes=3_000_000, max_redirects=5,
+                        user_agent=podcast_lib._UA,
+                        accept="image/*,*/*")
+                    art_loads = True
+                except Exception:
+                    art_loads = False
             return {"title": sub["title"], "ok": True,
                     "episodes": len(episodes),
                     "artwork": bool(show.get("artwork")),
+                    "artwork_real": real_art,
+                    "artwork_loads": art_loads,
+                    "episodes_missing_artwork": sum(
+                        1 for e in episodes
+                        if not podcast_lib.valid_artwork(
+                            e.get("artwork"))),
                     "latest": (episodes[0]["published"]
                                if episodes else "")}
         except Exception as exc:
@@ -7282,6 +7316,14 @@ def api_cron_podcasts_refresh():
     ok = [r for r in results if r["ok"]]
     return jsonify({"success": True, "total": len(results),
                     "readable": len(ok),
+                    "artwork_real": sum(
+                        1 for r in ok if r.get("artwork_real")),
+                    "artwork_generated": sum(
+                        1 for r in ok
+                        if not r.get("artwork_real")),
+                    "artwork_broken": [
+                        r["title"] for r in ok
+                        if r.get("artwork_loads") is False],
                     "unreachable": [r for r in results if not r["ok"]],
                     "shows": results})
 
@@ -7876,6 +7918,34 @@ def api_podcasts_similar():
     _podcast_annotate_states(store, results)
     results = [e for e in results if not e.get("archived")]
     return jsonify({"success": True, "results": results})
+
+
+@app.route("/api/podcasts/recommendations", methods=["GET"])
+def api_podcasts_recommendations():
+    """FP228: honest For-you picks from Richie's own library.
+
+    Guests/topics/shows from episodes he finished or got well
+    into, plus fresh unstarted shows; basis stated per pick,
+    thin history admitted. PIN-gated, no cron bypass.
+    """
+    denied = check_mutation_access()
+    if denied is not None:
+        return denied
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        pool = [dict(ep) for ep in _podcast_episode_pool(store)]
+        history = store.episode_states()
+    except Exception:
+        return _podcast_unavailable()
+    _podcast_annotate_states(store, pool)
+    for h in history:
+        podcast_lib.annotate_episode(h.get("episode") or {})
+    out = podcast_lib.recommend_episodes(pool, history)
+    for ep in out["results"]:
+        podcast_lib.ensure_artwork(ep)
+    return jsonify({"success": True, **out})
 
 
 @app.route("/api/podcasts/skip-event", methods=["POST"])

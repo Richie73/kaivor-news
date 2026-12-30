@@ -1,0 +1,7 @@
+FP229 Encore Podcasts home tidy (30 Dec 2026)
+One episode one shelf (Continue/For you/New/Ready/History
+deduped, shelves capped at 6), You-might-like replaced by
+For you, History/Bookmarks/guest/transcript/stats/downloads/
+comfort/ad-skipping/import collapsed behind taps, RSS add
+collapsed. Grid density, resume, played/archive, Cut ads
+and glyphs preserved. SW fp229-v1.

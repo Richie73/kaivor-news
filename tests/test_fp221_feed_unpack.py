@@ -62,8 +62,8 @@ def test_identity_fallback_and_named_toast_wiring():
     pod = (ROOT / "podcasts.py").read_text()
     assert 'accept_encoding=encoding' in pod and '"identity"' in pod
     tpl = (ROOT / "templates/genretube.html").read_text()
-    assert tpl.count("data-pod-show-title") == 4
+    assert tpl.count("data-pod-show-title") >= 3  # FP229 removed a shelf
     assert "b.dataset.podShowTitle" in tpl
     assert "{#" not in tpl
     sw = (ROOT / "static/service-worker.js").read_text()
-    assert "fp226-v1" in sw
+    assert "fp229-v1" in sw

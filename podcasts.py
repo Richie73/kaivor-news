@@ -43,7 +43,67 @@ NS = {
     "itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd",
     "podcast": "https://podcastindex.org/namespace/1.0",
     "content": "http://purl.org/rss/1.0/modules/content/",
+    "media": "http://search.yahoo.com/mrss/",
 }
+
+
+# FP227: artwork is never blank. Some feeds (BBC's Infinite
+# Monkey Cage, 30 Dec screenshot) carry no itunes:image at
+# channel level, and stored rows can predate a backfill. Every
+# show/episode leaving this module gets real artwork where the
+# feed offers any (channel image, episode image, media
+# thumbnail) and a generated monogram tile otherwise.
+def monogram_artwork(title):
+    """Deterministic SVG tile: initials on a hashed colour."""
+    from urllib.parse import quote
+    words = [w for w in re.findall(r"[A-Za-z0-9]+", title or "")
+             if w.lower() not in ("the", "a", "an", "of", "and")]
+    initials = "".join(w[0] for w in words[:2]).upper() or "🎧"
+    hue = int(hashlib.sha256(
+        (title or "podcast").encode()).hexdigest()[:4], 16) % 360
+    svg = (
+        "<svg xmlns='http://www.w3.org/2000/svg' "
+        "width='600' height='600'>"
+        f"<rect width='600' height='600' fill='hsl({hue},45%,26%)'/>"
+        "<text x='300' y='360' font-family='sans-serif' "
+        "font-size='240' font-weight='700' fill='#ffffff' "
+        f"text-anchor='middle'>{initials}</text></svg>")
+    return "data:image/svg+xml," + quote(svg)
+
+
+def valid_artwork(url):
+    return isinstance(url, str) and (
+        url.startswith("https://") or url.startswith("http://")
+        or url.startswith("data:image/"))
+
+
+def ensure_artwork(item, fallback_title=""):
+    """Fill item['artwork'] with a monogram when missing/broken.
+    Returns True when a real URL was already present."""
+    if not isinstance(item, dict):
+        return False
+    if valid_artwork(item.get("artwork")):
+        return True
+    item["artwork"] = monogram_artwork(
+        item.get("show_title") or item.get("title")
+        or fallback_title)
+    item["artwork_generated"] = True
+    return False
+
+
+def _channel_artwork(channel):
+    img = channel.find("itunes:image", NS)
+    if img is not None and img.get("href"):
+        return img.get("href")
+    url = _text(channel, "image/url")
+    if url:
+        return url
+    for tag in ("media:thumbnail", "media:content"):
+        node = channel.find(tag, NS)
+        if node is not None and node.get("url"):
+            return node.get("url")
+    return ""
+
 SPAN_KINDS = ("ad", "self_promo", "intro", "outro")
 
 # FP182h: pipeline stage logging. Stage, sizes, durations and HTTP
@@ -142,12 +202,14 @@ def parse_feed(xml_bytes, feed_url, limit=60):
     if channel is None:
         # Atom feed: <feed><entry>… enclosure is a link rel.
         return _parse_atom(root, feed_url, limit)
-    artwork = ""
-    img = channel.find("itunes:image", NS)
-    if img is not None:
-        artwork = img.get("href") or ""
+    artwork = _channel_artwork(channel)
     if not artwork:
-        artwork = _text(channel, "image/url")
+        # FP227: episode-level image beats a blank tile.
+        for item in channel.findall("item"):
+            img = item.find("itunes:image", NS)
+            if img is not None and img.get("href"):
+                artwork = img.get("href")
+                break
     show = {
         "title": _text(channel, "title"),
         "author": _text(channel, "itunes:author"),
@@ -166,6 +228,10 @@ def parse_feed(xml_bytes, feed_url, limit=60):
         img = item.find("itunes:image", NS)
         if img is not None and img.get("href"):
             ep_art = img.get("href")
+        else:
+            thumb = item.find("media:thumbnail", NS)
+            if thumb is not None and thumb.get("url"):
+                ep_art = thumb.get("url")
         published = ""
         raw_date = _text(item, "pubDate")
         if raw_date:
@@ -205,6 +271,10 @@ def parse_feed(xml_bytes, feed_url, limit=60):
             "show_title": show["title"],
             "feed_url": feed_url,
         })
+    ensure_artwork(show)
+    for ep in episodes:
+        if not valid_artwork(ep.get("artwork")):
+            ep["artwork"] = show["artwork"]
     return show, episodes
 
 
@@ -217,6 +287,10 @@ def _parse_atom(root, feed_url, limit):
     img = root.find("itunes:image", NS)
     if img is not None:
         artwork = img.get("href") or ""
+    if not artwork:
+        logo = root.find("a:logo", ns)
+        if logo is not None and logo.text:
+            artwork = logo.text.strip()
     show = {"title": atext(root, "a:title"),
             "author": atext(root, "a:author/a:name"),
             "description": _strip_html(atext(root, "a:subtitle"))[:600],
@@ -241,6 +315,10 @@ def _parse_atom(root, feed_url, limit):
             "show_title": show["title"], "feed_url": feed_url})
     if not episodes:
         raise ValueError("That feed has no episodes.")
+    ensure_artwork(show)
+    for ep in episodes:
+        if not valid_artwork(ep.get("artwork")):
+            ep["artwork"] = show["artwork"]
     return show, episodes
 
 
@@ -255,6 +333,8 @@ def _parse_feed_feedparser(xml_bytes, feed_url, limit):
     image = feed.get("image") or {}
     if isinstance(image, dict):
         artwork = image.get("href") or image.get("url") or ""
+    if not artwork:
+        artwork = feed.get("logo") or feed.get("icon") or ""
     show = {"title": feed.get("title") or "",
             "author": feed.get("author") or "",
             "description": _strip_html(feed.get("subtitle") or "")[:600],
@@ -288,6 +368,10 @@ def _parse_feed_feedparser(xml_bytes, feed_url, limit):
             "show_title": show["title"], "feed_url": feed_url})
     if not episodes:
         raise ValueError("That feed has no episodes.")
+    ensure_artwork(show)
+    for ep in episodes:
+        if not valid_artwork(ep.get("artwork")):
+            ep["artwork"] = show["artwork"]
     return show, episodes
 
 
@@ -1706,6 +1790,7 @@ def annotate_episode(episode):
     episode["guests"] = extract_guests(
         episode.get("title"), episode["description"],
         episode.get("show_title"))
+    ensure_artwork(episode)
     return episode
 
 
@@ -1900,3 +1985,92 @@ def similar_episodes(target, pool, limit=6):
                                x[1].get("published") or ""))
     return [dict(ep, similar_basis=basis)
             for _score, ep, basis in scored[:limit]]
+
+
+def recommend_episodes(pool, history, limit=8):
+    """FP228 honest recommendations from Richie's own library.
+
+    Basis, stated per pick: guests/topics from episodes he
+    finished or got well into, more from shows he finishes,
+    and fresh episodes from subscribed shows he has not
+    started. No faked taste model: when history is thin the
+    result says so and leans on freshness/metadata only.
+    Played, archived and in-progress (Continue) episodes are
+    excluded so the shelf never repeats another shelf.
+    """
+    history = history or []
+    strong = [h for h in history
+              if h.get("played") or (h.get("position") or 0) > 600]
+    thin = len(strong) < 3
+    guests, words, shows = {}, {}, {}
+    for h in strong:
+        ep = h.get("episode") or {}
+        show = ep.get("show_title") or ""
+        if show:
+            shows[show] = shows.get(show, 0) + 1
+        for g in ep.get("guests") or extract_guests(
+                ep.get("title"), ep.get("description"), show):
+            guests[g["name"].lower()] = g["name"]
+        for w in _topic_words(ep):
+            words[w] = words.get(w, 0) + 1
+    started_shows = {(h.get("episode") or {}).get("show_title")
+                     for h in history}
+    exclude = {h.get("key") for h in history
+               if h.get("played") or h.get("archived")
+               or (h.get("position") or 0) > 30}
+    scored = []
+    for ep in pool or []:
+        if not ep or ep.get("key") in exclude \
+                or ep.get("played") or ep.get("archived"):
+            continue
+        ep_guests = {g["name"].lower(): g["name"]
+                     for g in ep.get("guests") or []}
+        shared_g = [guests[k] for k in ep_guests if k in guests]
+        shared_w = sorted(
+            (w for w in _topic_words(ep) if words.get(w, 0) >= 2),
+            key=lambda w: -words[w])[:3]
+        show = ep.get("show_title") or ""
+        basis, score = [], 0
+        if shared_g:
+            score += 30 + 5 * len(shared_g)
+            basis.append("guest you have listened to: "
+                         + ", ".join(shared_g[:2]))
+        if shared_w:
+            score += 4 * len(shared_w)
+            basis.append("topics from episodes you finished: "
+                         + ", ".join(shared_w))
+        if shows.get(show):
+            score += 10 + 2 * shows[show]
+            basis.append(f"more {show} — you finish this show")
+        elif show and show not in started_shows:
+            score += 6
+            basis.append("fresh from a show you have not "
+                         "started yet")
+        if ep.get("ad_ready"):
+            score += 2
+            basis.append("adverts already mapped")
+        if not basis:
+            continue
+        scored.append((score, ep, basis))
+    scored.sort(key=lambda x: (-x[0],
+                               x[1].get("published") or ""))
+    # One pick per show first pass, then fill, so one show
+    # cannot fill the shelf.
+    picks, seen_shows = [], set()
+    for score, ep, basis in scored:
+        if ep.get("show_title") in seen_shows:
+            continue
+        seen_shows.add(ep.get("show_title"))
+        picks.append(dict(ep, recommend_basis=basis))
+        if len(picks) >= limit:
+            break
+    if len(picks) < limit:
+        have = {p["key"] for p in picks}
+        for score, ep, basis in scored:
+            if ep["key"] in have:
+                continue
+            picks.append(dict(ep, recommend_basis=basis))
+            if len(picks) >= limit:
+                break
+    return {"results": picks, "history_thin": thin,
+            "based_on": len(strong)}

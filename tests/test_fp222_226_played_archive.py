@@ -119,4 +119,4 @@ def test_wiring_template_main_sw():
     assert "ADD COLUMN IF NOT EXISTS archived" in store
     assert "auto_archive_played" in store
     sw = (ROOT / "static/service-worker.js").read_text()
-    assert "fp226-v1" in sw
+    assert "fp229-v1" in sw

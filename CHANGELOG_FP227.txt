@@ -1,0 +1,6 @@
+FP227 Encore Podcasts artwork audit/backfill (30 Dec 2026)
+No blank tiles: channel image, episode image and media
+thumbnail chain, generated monogram tile otherwise, broken
+URLs swap to monogram in the UI, stored rows ensured in
+state, cron audit reports real/generated/broken artwork and
+verifies artwork URLs load. SW fp229-v1 (with FP228/229).

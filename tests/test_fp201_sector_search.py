@@ -80,5 +80,5 @@ def test_spacex_in_universe():
 
 def test_release_markers():
     assert "FP202" in TPL
-    assert "fp226-v1" in SW
+    assert "fp229-v1" in SW
     assert "\\u2" not in TPL

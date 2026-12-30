@@ -52,6 +52,7 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 .search{width:100%;height:46px;border-radius:999px;border:1px solid #26262e;background:#141418;color:#fff;padding:0 16px;margin:8px 0 4px}
 /* FP176 hub shelves */
 .panel{background:#101014;border:1px solid #26262e;border-radius:18px;padding:16px;margin:10px 0 4px}
+details.podfold{margin:14px 0 0}details.podfold>summary{font-size:1.08rem;font-weight:700;cursor:pointer;padding:10px 2px;list-style:none}details.podfold>summary::-webkit-details-marker{display:none}details.podfold>summary:after{content:' ›';color:#a1a1aa}details.podfold[open]>summary:after{content:' ⌄'}
 .panel .big{font-size:1.35rem;font-weight:800;line-height:1.2}
 .panel .row{margin-top:12px}
 .gig{display:flex;gap:12px;align-items:center;background:#141418;border:1px solid #26262e;border-radius:16px;padding:12px;margin-bottom:10px;color:#fff;text-decoration:none}
@@ -495,6 +496,17 @@ let podDlMeta=lsGet('pod_dl_meta',{}),podDiscover=null,podListenedMark=0,podLast
 let podSleepEndsAt=0,podBriefKey='';
 let podStartHere=null,podEpLen='',podEpGuestOnly=false,podEpUnplayed=false,podEpAdReady=false,podBrief=null,podSimilar=null;
 let podEpHidePlayed=false,podEpArchivedView=false,podSelectMode=false,podSelected=new Set(); // FP224-226
+let podRecs=null,podRecsLoading=false; // FP228 For you
+// FP227: broken/missing artwork becomes a monogram tile, never blank.
+function podMono(title){const w=String(title||'Podcast').split(/[^A-Za-z0-9]+/).filter(x=>x&&!['the','a','an','of','and'].includes(x.toLowerCase()));
+ const ini=(w.slice(0,2).map(x=>x[0]).join('')||'🎧').toUpperCase();
+ let h=0;for(const c of String(title||''))h=(h*31+c.charCodeAt(0))%360;
+ return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><rect width='600' height='600' fill='hsl(${h},45%,26%)'/><text x='300' y='360' font-family='sans-serif' font-size='240' font-weight='700' fill='#fff' text-anchor='middle'>${ini}</text></svg>`)}
+function podArtErr(img){img.onerror=null;img.src=podMono(img.dataset.artTitle||'Podcast')}
+function podArt(url,title,style){return `<img src="${esc(url||podMono(title))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-art-title="${esc(title||'')}" onerror="podArtErr(this)"${style?` style="${style}"`:''}>`}
+async function podLoadRecs(){if(podRecs||podRecsLoading)return;podRecsLoading=true;
+ try{podRecs=await podApi('/api/podcasts/recommendations')}catch(e){podRecs={results:[],error:e.message}}
+ podRecsLoading=false;if(podOpen)render()}
 async function podApi(path,opts){
  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
  const d=await r.json().catch(()=>({}));
@@ -504,6 +516,7 @@ async function podApi(path,opts){
 async function podLoad(){
  try{podState=await podApi('/api/podcasts/state')}catch(e){podState={error:e.message,subscriptions:[],queue:[],history:[],bookmarks:[],settings:{}}}
  if(podOpen||homeTab==='Listen')render();
+ if(podOpen)podLoadRecs();
 }
 function podFmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
@@ -521,11 +534,12 @@ function podPanelHTML(){
 function podEpisodeRow(ep,inShow){
  const st=podProcessing&&podNow&&podNow.key===ep.key?podProcessing.status:'';
  return `<div class="podswipe" data-pod-swipe="${esc(ep.key)}"><div class="podswipe-bg"><span>${ep.played?'↩ Unplayed':'✓ Played'}</span><span>${ep.archived?'Restore':'🗄 Archive'}</span></div><div class="gig podep${ep.played?' played':''}" style="align-items:flex-start">
- <img src="${esc(ep.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
+ ${podArt(ep.artwork,ep.show_title||ep.title,'width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26')}
  <div style="flex:1;min-width:0"><div class="gt">${esc(ep.title)}</div>
  <div class="gs">${esc(ep.show_title||'')} · ${podDate(ep.published)}${ep.duration?' · '+podFmt(ep.duration):''}${ep.played?' · ✓ Played':''}${ep.archived?' · 🗄 Archived':''}${ep.ad_ready?' · ✂ ad-ready':''}${podDownloaded.has(ep.key)?' · ⬇ downloaded':''}${ep.position>30&&!ep.played?' · '+podFmt(ep.position)+' in':''}${ep.match_basis==='guest'?' · 🎙 guest match':ep.match_basis==='mention'?' · mentioned':''}</div>
  ${(ep.guests&&ep.guests.length)?`<div class="chips" style="margin-top:6px">${ep.guests.map(g=>`<button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}${g.confidence==='medium'?' ?':''}</button>`).join('')}</div>`:''}
  ${ep.similar_basis?`<div class="gs" style="margin-top:4px">Why: ${esc(ep.similar_basis.join(' · '))}</div>`:''}
+ ${ep.recommend_basis?`<div class="gs" style="margin-top:4px">Why this: ${esc(ep.recommend_basis.join(' · '))}</div>`:''}
  <div class="row" style="margin-top:8px">
  <button class="primary" data-pod-play="${esc(ep.key)}">▶ Play</button>
  <button data-pod-details="${esc(ep.key)}">ℹ Details</button>
@@ -543,7 +557,7 @@ function podFindEpisode(key){
  const pools=[podEpisodes,(podState&&podState.queue)||[],
   ((podState&&podState.history)||[]).map(h=>h.episode),
   ((podState&&podState.bookmarks)||[]).map(b=>b.episode),
-  podDiscover||[],podSimilar||[],
+  podDiscover||[],podSimilar||[],(podRecs&&podRecs.results)||[],
   ((podState&&podState.ready_recent)||[]).map(r=>r.episode)];
  for(const pool of pools){const hit=(pool||[]).find(e=>e&&e.key===key);
   if(hit){ // FP220: history/queue payloads carry no live position;
@@ -564,57 +578,62 @@ function podHTML(){
  <h1>🎧 Podcasts</h1><p class="sub">Ad-skipping player · positions sync in Kaivor</p>
  <div class="row"><input class="search" id="podQ" placeholder="Search podcasts…" style="flex:1;margin:0">
  <button id="podSearchBtn" class="primary" style="flex:0 0 96px">Search</button></div>
- <div class="row" style="margin-top:8px"><input class="search" id="podFeedUrl" placeholder="…or paste an RSS feed address" style="flex:1;margin:0">
- <button id="podFeedBtn" style="flex:0 0 96px">Subscribe</button></div>`;
+ <details class="podfold"><summary>Add by RSS address</summary>
+ <div class="row" style="margin-top:8px"><input class="search" id="podFeedUrl" placeholder="Paste an RSS feed address" style="flex:1;margin:0">
+ <button id="podFeedBtn" style="flex:0 0 96px">Subscribe</button></div></details>`;
  if(podResults){
   body+=`<h2>Results</h2>`+(podResults.length?podResults.map((r,i)=>`
-  <div class="gig"><img src="${esc(r.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
+  <div class="gig">${podArt(r.artwork,r.title,'width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26')}
   <div style="flex:1;min-width:0"><div class="gt">${esc(r.title)}</div><div class="gs">${esc(r.author||'')}</div></div>
   <button class="chip" data-pod-sub="${i}">Subscribe</button></div>`).join('')
   :'<p class="sub2">No podcasts found for that search.</p>');
  }
  // FP185 continue-listening shelf with progress
+ // FP229 tidy: one episode, one shelf. seenKeys threads
+ // through every shelf so nothing repeats down the page.
+ const seenKeys=new Set();
  const continueList=((podState&&podState.history)||[])
-  .filter(h=>h.episode&&h.episode.key&&!h.played&&!h.archived&&h.position>30).slice(0,10);
+  .filter(h=>h.episode&&h.episode.key&&!h.played&&!h.archived&&h.position>30).slice(0,6);
+ continueList.forEach(h=>seenKeys.add(h.episode.key));
  if(continueList.length)body+=`<h2>Continue listening</h2><div class="podcont">`
   +continueList.map(h=>{const ep=h.episode,dur=ep.duration||0;
    const pct=dur?Math.min(100,Math.round(h.position/dur*100)):0;
    return `<button class="cc" data-pod-play="${esc(ep.key)}">
-   ${ep.artwork?`<img src="${esc(ep.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+   ${podArt(ep.artwork,ep.show_title||ep.title)}
    <div class="ct">${esc(ep.title||'')}</div>
    <div class="gs">${esc(ep.show_title||'')} · ${podFmt(h.position)} in</div>
    <div class="podprog"><i style="width:${pct}%"></i></div></button>`}).join('')+'</div>';
+ // FP228 For you: honest-basis recommendations, deduped
+ // against Continue; replaces the old You-might-like shelf.
+ const recList=((podRecs&&podRecs.results)||[])
+  .filter(ep=>ep.key&&!seenKeys.has(ep.key)).slice(0,6);
+ recList.forEach(ep=>seenKeys.add(ep.key));
+ if(recList.length)body+=`<h2>⭐ For you</h2><p class="sub2">${podRecs.history_thin
+   ?'Listening history is still thin, so these lean on freshness and what is already ad-mapped — the basis is on every pick, no pretend taste model.'
+   :'Picked from guests, topics and shows in episodes you finished — basis on every pick.'}</p>`
+  +recList.map(ep=>podEpisodeRow(ep)).join('');
+ else if(podRecsLoading)body+=`<h2>⭐ For you</h2><p class="sub2">Picking from your library…</p>`;
  // FP189 new episodes across shows (stored feed metadata)
- const newEps=subs.filter(x=>x.latest_episode_at&&x.latest_episode_title)
-  .sort((a,b)=>Date.parse(b.latest_episode_at)-Date.parse(a.latest_episode_at)).slice(0,10);
+ const shownShows=new Set([...continueList.map(h=>h.episode.show_title),
+  ...recList.map(ep=>ep.show_title)]);
+ const newEps=subs.filter(x=>x.latest_episode_at&&x.latest_episode_title&&!shownShows.has(x.title))
+  .sort((a,b)=>Date.parse(b.latest_episode_at)-Date.parse(a.latest_episode_at)).slice(0,6);
+ newEps.forEach(x=>shownShows.add(x.title));
  if(newEps.length)body+=`<h2>New episodes</h2><div class="podcont">`
   +newEps.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">
-   ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+   ${podArt(sub.artwork,sub.title)}
    <div class="ct">${esc(sub.latest_episode_title)}</div>
    <div class="gs">${esc(sub.title||'')} · ${podDate(sub.latest_episode_at)}</div></button>`).join('')+'</div>';
  // FP190 ready for today: recently ad-mapped (incl. overnight)
  const archKeys=new Set(((podState&&podState.history)||[]).filter(h=>h.archived).map(h=>h.key));
  const readyToday=((podState&&podState.ready_recent)||[])
-  .filter(r=>r.episode&&r.episode.key&&!archKeys.has(r.episode.key)).slice(0,10);
+  .filter(r=>r.episode&&r.episode.key&&!archKeys.has(r.episode.key)&&!seenKeys.has(r.episode.key)).slice(0,6);
+ readyToday.forEach(r=>seenKeys.add(r.episode.key));
  if(readyToday.length)body+=`<h2>✂ Ready for today</h2><div class="podcont">`
   +readyToday.map(r=>{const ep=r.episode;return `<button class="cc" data-pod-play="${esc(ep.key)}">
-   ${ep.artwork?`<img src="${esc(ep.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+   ${podArt(ep.artwork,ep.show_title||ep.title)}
    <div class="ct">${esc(ep.title||'')}</div>
    <div class="gs">${esc(ep.show_title||'')} · adverts mapped ✓</div></button>`}).join('')+'</div>';
- // FP189 recommendations, honestly based on listening history
- const finished={};
- ((podState&&podState.history)||[]).forEach(h=>{const st=h.episode&&h.episode.show_title;
-  if(st&&(h.played||h.position>600))finished[st]=(finished[st]||0)+1});
- const topShows=Object.keys(finished).sort((a,b)=>finished[b]-finished[a]);
- const recs=subs.filter(x=>x.latest_episode_at&&!finished[x.title])
-  .sort((a,b)=>Date.parse(b.latest_episode_at)-Date.parse(a.latest_episode_at)).slice(0,6);
- if(recs.length)body+=`<h2>You might like</h2><p class="sub2">${topShows.length
-   ?'From your subscriptions — fresh episodes from shows you have not started yet, while you finish plenty of '+esc(topShows[0])+'.'
-   :'From your subscriptions — listening history is still thin, so these are simply the freshest episodes.'}</p><div class="podcont">`
-  +recs.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">
-   ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
-   <div class="ct">${esc(sub.latest_episode_title||sub.title||'')}</div>
-   <div class="gs">${esc(sub.title||'')}</div></button>`).join('')+'</div>';
  body+=`<h2>Your subscriptions</h2>`;
  if(folders.length)body+=`<div class="chips"><button class="chip ${podFolder===''?'on':''}" data-pod-folder="">All</button>${folders.map(f=>{
    const covers=subs.filter(x=>x.folder===f&&x.artwork).slice(0,4);
@@ -634,7 +653,7 @@ function podHTML(){
    const n=unplayedBy[sub.title]||0;
    return `<button class="podtile" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">
    ${isNew(sub)?'<span class="podbadge">NEW</span>':''}${n?`<span class="podcount">${n}</span>`:''}
-   ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:'<img alt="">'}
+   ${podArt(sub.artwork,sub.title)}
    <div class="pt">${esc(sub.title||sub.feed_url)}</div>
    <div class="pm">${sub.feed_status==='unreachable'?'⚠ unreachable':(sub.latest_episode_at?'Latest '+podDate(sub.latest_episode_at):esc(sub.author||''))}${sub.auto_prepare?' · ⏰ auto':''}</div></button>`}).join('')+'</div>'
   +(shown.length?'':'<p class="sub2">No shows match that filter yet.</p>');
@@ -644,7 +663,7 @@ function podHTML(){
    const meta=dead?'<span class="warn">\u26a0 Feed unreachable'+(sub.feed_checked_at?' \u00b7 checked '+podDate(sub.feed_checked_at):'')+'</span>'
     :(sub.latest_episode_at?'Latest '+podDate(sub.latest_episode_at):esc(sub.author||''));
    return `
-  <div class="podsub">${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=mono>\U0001f3a7</div>'">`:'<div class="mono">\U0001f3a7</div>'}
+  <div class="podsub">${podArt(sub.artwork,sub.title)}
   <div style="flex:1;min-width:0"><div class="gt">${esc(sub.title||sub.feed_url)}${isNew(sub)?' <span class="podbadge" style="position:static">NEW</span>':''}${n?' <span class="podcount" style="position:static;display:inline-grid">'+n+'</span>':''}</div>
   <div class="gs">${meta}${sub.folder?' \u00b7 \U0001f4c1 '+esc(sub.folder):''}${sub.auto_prepare?' \u00b7 \u23f0 auto-prepare on':''}</div></div>
   <div class="acts"><button class="primary" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">Episodes</button>
@@ -709,35 +728,36 @@ function podHTML(){
   <button data-pod-up="${i}" ${i===0?'disabled':''}>↑</button>
   <button data-pod-down="${i}" ${i===queue.length-1?'disabled':''}>↓</button>
   <button data-pod-dequeue="${esc(ep.key)}">Remove</button></div></div></div>`).join('');
- const hist=((podState&&podState.history)||[]).filter(h=>h.episode&&h.episode.key&&!h.archived);
- if(hist.length)body+=`<h2>History</h2>`+hist.slice(0,15).map(h=>podEpisodeRow(
-   Object.assign({},h.episode,{position:h.position,played:h.played,archived:!!h.archived}))).join('');
+ const hist=((podState&&podState.history)||[]).filter(h=>h.episode&&h.episode.key&&!h.archived&&!seenKeys.has(h.episode.key));
+ if(hist.length)body+=`<details class="podfold"><summary>History (${Math.min(hist.length,15)})</summary>`+hist.slice(0,15).map(h=>podEpisodeRow(
+   Object.assign({},h.episode,{position:h.position,played:h.played,archived:!!h.archived}))).join('')+'</details>';
  const marks=(podState&&podState.bookmarks)||[];
- if(marks.length)body+=`<h2>Bookmarks</h2><div class="row"><button id="podMarksExport">⬇ Export bookmarks (.md)</button></div>`+marks.map(b=>`
+ if(marks.length)body+=`<details class="podfold"><summary>Bookmarks (${marks.length})</summary><div class="row"><button id="podMarksExport">⬇ Export bookmarks (.md)</button></div>`+marks.map(b=>`
   <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc((b.episode&&b.episode.title)||'')}</div>
   <div class="gs">${podFmt(b.at_seconds)}${b.note?' · '+esc(b.note):''}</div>
   <div class="row" style="margin-top:8px"><button class="primary" data-pod-bookmark-play="${b.id}">▶ Play from here</button>
-  <button data-pod-bookmark-del="${b.id}">Delete</button></div></div></div>`).join('');
- body+=`<h2>Find a guest</h2>
+  <button data-pod-bookmark-del="${b.id}">Delete</button></div></div></div>`).join('')+'</details>';
+ body+=`<details class="podfold" ${podDiscover?'open':''}><summary>Find a guest</summary>
  <div class="row"><input class="search" id="podGQ" placeholder="Guest or topic across your shows…" style="flex:1;margin:0">
  <button id="podGSearchBtn" style="flex:0 0 96px">Search</button></div>
  <p class="sub2">Searches episode titles and descriptions in your subscriptions.</p>`;
  if(podDiscover)body+=podDiscover.length?podDiscover.map(podEpisodeRow).join('')
   :'<p class="sub2">No episodes mention that in your shows.</p>';
+ body+='</details>';
  // FP192 stats
  const st=(podState&&podState.stats)||{};
- body+=`<h2>Your listening</h2><div class="panel">
+ body+=`<details class="podfold"><summary>Your listening</summary><div class="panel">
  <p style="margin:0;line-height:1.6">🎧 <b>${podFmt(st.listened_seconds||0)}</b> listened · ✂ <b>${st.skips||0}</b> segments skipped, saving <b>${podFmt(st.skipped_seconds||0)}</b><br>
  🔥 ${st.streak_days||0}-day streak · ${st.listening_days||0} listening days</p>
  ${(st.top_shows&&st.top_shows.length)?`<p class="sub2" style="margin:8px 0 0">Most listened: ${st.top_shows.map(x=>esc(x.show_title)+' ('+podFmt(x.seconds)+')').join(' · ')}</p>`:''}
- <p class="sub2" style="margin:8px 0 0">Counting since ${esc(st.since||'27 Dec 2026')} — earlier listening was not recorded.</p></div>`;
+ <p class="sub2" style="margin:8px 0 0">Counting since ${esc(st.since||'27 Dec 2026')} — earlier listening was not recorded.</p></div></details>`;
  // FP191 downloads manager
  const dlKeys=[...podDownloaded];
  const byShow={};let dlTotal=0;
  dlKeys.forEach(k=>{const m=podDlMeta[k]||{};const show=m.show_title||'Unknown show';
   byShow[show]=(byShow[show]||0)+(m.bytes||0);dlTotal+=(m.bytes||0)});
  const fmtMB=b=>b?(b/1048576).toFixed(1)+' MB':'size unknown';
- body+=`<h2>Downloads</h2><div class="panel">
+ body+=`<details class="podfold"><summary>Downloads (${dlKeys.length})</summary><div class="panel">
  <p class="sub2" style="margin:0 0 8px">${dlKeys.length} downloaded episode${dlKeys.length===1?'':'s'} · ${fmtMB(dlTotal)} on this phone. Deleting here only removes the offline copy — subscriptions and history stay.</p>
  ${Object.keys(byShow).sort().map(show=>`<p class="sub2" style="margin:4px 0">${esc(show)} — ${fmtMB(byShow[show])}</p>`).join('')}
  <label class="check"><input type="checkbox" id="podSetWifi" ${s.wifi_only_downloads?'checked':''}> Wi-Fi only downloads</label>
@@ -747,19 +767,20 @@ function podHTML(){
  ${[0,1,3,5,10].map(n=>`<option value="${n}" ${(+s.keep_latest_n||0)===n?'selected':''}>${n===0?'all':n}</option>`).join('')}
  </select> downloaded per show</label>
  ${dlKeys.length?'<div class="row" style="margin-top:8px"><button id="podDlClear">Delete all offline copies</button></div>':''}
- </div>`;
- body+=`<h2>Transcript search</h2>
+ </div></details>`;
+ body+=`<details class="podfold" ${podSearchResults?'open':''}><summary>Transcript search</summary>
  <div class="row"><input class="search" id="podTQ" placeholder="Search processed episodes…" style="flex:1;margin:0">
  <button id="podTSearchBtn" style="flex:0 0 96px">Search</button></div>`;
  if(podSearchResults)body+=podSearchResults.length?podSearchResults.map(r=>`
   <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc((r.episode&&r.episode.title)||'')}</div>
   <div class="gs">${podFmt(r.start)} · ${esc(r.text||'')}</div></div></div>`).join('')
   :'<p class="sub2">No matches in processed transcripts yet.</p>';
- body+=`<h2>Listening comfort</h2><div class="panel">
+ body+='</details>';
+ body+=`<details class="podfold"><summary>Listening comfort</summary><div class="panel">
  <label class="check"><input type="checkbox" id="podSetSilence" ${s.silence_trim?'checked':''}> Trim long silences (speeds through quiet gaps)</label>
  <label class="check"><input type="checkbox" id="podSetVoice" ${s.voice_boost?'checked':''}> Voice boost (evens out quiet and loud voices)</label>
- <p class="sub2" style="margin:0">Both off unless you switch them on. Speed is remembered per show; the sleep timer fades out gently; car mode lives on the player.</p></div>`;
- body+=`<h2>Ad skipping</h2><div class="panel">
+ <p class="sub2" style="margin:0">Both off unless you switch them on. Speed is remembered per show; the sleep timer fades out gently; car mode lives on the player.</p></div></details>`;
+ body+=`<details class="podfold"><summary>Ad skipping &amp; keys</summary><div class="panel">
  <label class="check"><input type="checkbox" id="podSetAds" ${s.skip_ads?'checked':''}> Skip adverts</label>
  <label class="check"><input type="checkbox" id="podSetPromo" ${s.skip_self_promo?'checked':''}> Skip self-promotion (Patreon, rate-and-review…)</label>
  <label class="check"><input type="checkbox" id="podSetIntro" ${s.skip_intro_outro?'checked':''}> Skip intros and outros</label>
@@ -776,10 +797,10 @@ function podHTML(){
  <div class="row" style="margin-top:8px"><button id="podPaidKeyTest">Test key</button>${podState&&podState.paid_key_set?'<button id="podPaidKeyClear">Remove key</button>':''}</div>
  <p class="sub2" id="podPaidKeyMsg" style="margin:8px 0 0"></p>
  <p class="sub2" style="margin:8px 0 0">Estimated paid usage this month: £${podState&&podState.paid_usage?Number(podState.paid_usage.est_gbp||0).toFixed(2):'0.00'} of £5.00 cap${podState&&podState.paid_usage&&podState.paid_usage.minutes?' ('+Math.round(podState.paid_usage.minutes)+' minutes transcribed)':''}.</p></div>
- <h2>Import from Pocket Casts</h2>
+ </details><details class="podfold"><summary>Import from Pocket Casts</summary>
  <p class="sub2">Pocket Casts → Settings → export OPML, then paste it here.</p>
  <textarea id="podOpml" rows="4" placeholder="Paste OPML…" style="width:100%;border-radius:12px;border:1px solid #26262e;background:#141418;color:#fff;padding:12px"></textarea>
- <div class="row" style="margin-top:8px"><button id="podOpmlBtn" class="primary">Import subscriptions</button></div>`;
+ <div class="row" style="margin-top:8px"><button id="podOpmlBtn" class="primary">Import subscriptions</button></div></details>`;
  if(podDetail)body+=podDetailHTML();
  return body;
 }
@@ -864,7 +885,7 @@ function podPlayerHTML(){
  if(!podNow)return '';
  const playing=!podAudio.paused;
  let html=`<div id="podMini">
- ${podNow.artwork?`<img src="${esc(podNow.artwork)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+ ${podArt(podNow.artwork,podNow.show_title||podNow.title)}
  <div class="mt" id="podMiniOpen"><b>${esc(podNow.title||'')}</b>
  <span>${esc(podNow.show_title||'')} · <span id="podMiniTime">${podFmt(podAudio.currentTime)}</span>${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}</span></div>
  <button id="podBack30" aria-label="Back 30 seconds">−30</button>
@@ -887,7 +908,7 @@ function podPlayerHTML(){
   <div class="npwash" style="background:linear-gradient(180deg,${tint}cc,#000000d9 78%)"></div>
   <div class="row"><button id="podNPClose">⌄ Close</button>
   <button id="podCarBtn">🚗 Car mode</button></div>
-  ${podNow.artwork?`<img class="art" id="podNPArt" src="${esc(podNow.artwork)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
+  <img class="art" id="podNPArt" src="${esc(podNow.artwork||podMono(podNow.show_title||podNow.title))}" alt="" referrerpolicy="no-referrer" data-art-title="${esc(podNow.show_title||podNow.title||'')}" onerror="podArtErr(this)">
   <h1>${esc(podNow.title||'')}</h1><p class="show">${esc(podNow.show_title||'')}</p>
   ${guests.length?`<div class="chips" style="justify-content:center">${guests.map(g=>`<button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}${g.confidence==='medium'?' (likely)':''}</button>`).join('')}</div>`:''}
   ${podSpanBarHTML()}
@@ -916,7 +937,7 @@ function podPlayerHTML(){
    <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc(c.title)}</div></div>
    <button class="chip" data-pod-np-seek="${c.start}">${podFmt(c.start)}</button></div>`).join(''):''}
   ${queue.length?`<h2>Up next (${queue.length})</h2>`+queue.slice(0,5).map(ep=>`
-   <div class="gig">${ep.artwork?`<img src="${esc(ep.artwork)}" alt="" referrerpolicy="no-referrer" style="width:44px;height:44px;border-radius:10px;object-fit:cover" onerror="this.style.visibility='hidden'">`:''}
+   <div class="gig">${podArt(ep.artwork,ep.show_title||ep.title,'width:44px;height:44px;border-radius:10px;object-fit:cover')}
    <div style="flex:1;min-width:0"><div class="gt">${esc(ep.title||'')}</div><div class="sub2">${esc(ep.show_title||'')}</div></div>
    <button class="chip" data-pod-skip-to="${esc(ep.key)}">▶ Play</button></div>`).join('')
    +(queue.length>5?`<p class="sub2">…and ${queue.length-5} more in the queue</p>`:'')

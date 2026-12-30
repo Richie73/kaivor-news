@@ -10,7 +10,7 @@ SW = (ROOT / "static/service-worker.js").read_text()
 
 
 def test_sw_bumped():
-    assert "fp226-v1" in SW
+    assert "fp229-v1" in SW
 
 
 def test_discovery_pack():
@@ -18,7 +18,7 @@ def test_discovery_pack():
     assert "check_mutation_access" in MAIN.split(
         "def api_podcasts_discover")[1][:600]
     assert "New episodes" in TPL and "Find a guest" in TPL
-    assert "You might like" in TPL
+    assert "For you" in TPL  # FP228 replaced You-might-like
     assert "history is still thin" in TPL  # honest recs labelling
 
 
