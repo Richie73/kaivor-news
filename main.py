@@ -7496,7 +7496,7 @@ def api_podcasts_episode_state():
     try:
         store.save_episode_state(
             data.get("episode") or {}, data.get("position"),
-            data.get("played"))
+            data.get("played"), reset=bool(data.get("reset")))
     except Exception:
         return _podcast_unavailable()
     return jsonify({"success": True})

@@ -1,0 +1,11 @@
+FP220 Encore Podcasts resume fix (30 Dec 2026)
+Richie: close/reopen Podcasts via Encore loses place, starts again.
+Causes: (1) first timeupdate on reopen fires at 0 before the resume
+seek lands and the 15s saver overwrote the saved position with ~0;
+(2) Continue/queue/ready episode payloads carry no position, so Play
+from those shelves resumed at 0; (3) no save on page close.
+Fixes: resume-pending guard client + server (~0 save cannot wipe a
+saved place unless explicit seek-back/finished), position merged from
+history into any episode Play is pressed on, save every 5s + pause +
+seeked + pagehide/visibilitychange via sendBeacon, resume applied on
+loadedmetadata/canplay with "Resumed at" toast. SW fp220-v1.

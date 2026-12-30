@@ -111,6 +111,6 @@ def test_wiring_and_gating():
                    "More like this", "Guest episodes",
                    "Under 30 min", "About this episode"):
         assert needle in ui, needle
-    assert "fp217-v1" in sw
+    assert "fp220-v1" in sw
     # Grid density approved 27 Dec stays three-across.
     assert "podgrid" in ui

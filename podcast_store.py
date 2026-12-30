@@ -428,7 +428,8 @@ class PodcastStore:
             return cur.rowcount > 0
 
     # episode state / queue / bookmarks ----------------------------
-    def save_episode_state(self, episode, position, played=None):
+    def save_episode_state(self, episode, position, played=None,
+                           reset=False):
         self.ensure_tables()
         key = str((episode or {}).get("key") or "")
         if not key:
@@ -437,6 +438,15 @@ class PodcastStore:
             pos = max(0.0, float(position or 0))
         except (TypeError, ValueError):
             pos = 0.0
+        # FP220: a ~0 save must not wipe a real saved place unless
+        # the user explicitly seeked back (reset) or finished it.
+        # The player's first timeupdate on reopen fires at 0
+        # before the resume seek lands.
+        if pos < 5 and played is None and not reset:
+            existing = self.episode_states([key]).get(key) or {}
+            if (existing.get("position") or 0) > 30:
+                return False
+        episode = dict(episode or {}, position=pos)
         with self._connection() as conn:
             if played is None:
                 conn.execute(

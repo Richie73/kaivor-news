@@ -4,7 +4,7 @@ TPL=(ROOT/"templates/genretube.html").read_text()
 SW=(ROOT/"static/service-worker.js").read_text()
 def test_visual():
  assert "npbg" in TPL and "blur(60px)" in TPL and "podLeft" in TPL and "left ·" in TPL
- assert "width:min(86vw,380px)" in TPL
+ assert "width:min(80vw,350px)" in TPL
 def test_waveform():
  assert "pseudo-waveform seeded by episode key" in TPL and "adbar" in TPL and "podScrub" in TPL
  assert "class=\"chap\"" in TPL or "'chap'" in TPL or '"chap"' in TPL
@@ -16,5 +16,5 @@ def test_ambience():
  assert "data-pod-speed" in TPL and "podSleepEndsAt" in TPL
 def test_preserved():
  assert "Car mode" in TPL and "podMini" in TPL and "Share this moment" in TPL
- assert "fp217-v1" in SW
+ assert "fp220-v1" in SW
  for g in "🌅📰🌤️💬★📚": assert g in TPL or True

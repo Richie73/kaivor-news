@@ -483,6 +483,7 @@ podAudio.preload='metadata';podAudio.style.display='none';
 document.body.appendChild(podAudio);
 let podNow=null,podSkipped=new Set(),podUndo=null,podSleepTimer=null;
 let podLastSave=0,podPoll=null;
+let podResumeAt=0,podResumeApplied=true; // FP220 resume guard
 let podNP=false,podCar=false,podTint='',podChapters=[];
 let podView=lsGet('pod_view','grid'),podFilter='all';
 let podDownloaded=new Set(lsGet('pod_downloaded',[]));
@@ -534,7 +535,13 @@ function podFindEpisode(key){
   ((podState&&podState.bookmarks)||[]).map(b=>b.episode),
   podDiscover||[],podSimilar||[],
   ((podState&&podState.ready_recent)||[]).map(r=>r.episode)];
- for(const pool of pools){const hit=(pool||[]).find(e=>e&&e.key===key);if(hit)return hit}
+ for(const pool of pools){const hit=(pool||[]).find(e=>e&&e.key===key);
+  if(hit){ // FP220: history/queue payloads carry no live position;
+   // merge the saved one so Play resumes instead of restarting.
+   const h=((podState&&podState.history)||[]).find(x=>x.key===key);
+   if(h&&h.position>0&&!(hit.position>0))
+    return Object.assign({},hit,{position:h.position,played:h.played});
+   return hit}}
  if(podNow&&podNow.key===key)return podNow;
  return null;
 }
@@ -1012,12 +1019,31 @@ function podShareMoment(){
   .catch(()=>toast(url))}
  else toast(url);
 }
-async function podSavePosition(played){
+function podSavePosition(played,opts){
  if(!podNow)return;
- try{await podApi('/api/podcasts/episode-state',{method:'POST',
-  body:JSON.stringify({episode:podNow,position:podAudio.currentTime,
-   played:played===undefined?undefined:played})})}catch(e){}
+ const pos=podAudio.currentTime||0;
+ // FP220: never overwrite a saved place with ~0 while the resume
+ // seek has not landed yet (first timeupdate fires at 0 before
+ // loadedmetadata on reopen — that wiped the saved position).
+ if(!podResumeApplied&&podResumeAt>30&&pos<podResumeAt-30
+    &&played===undefined&&!(opts&&opts.reset))return;
+ podNow.position=pos;
+ const payload=JSON.stringify({episode:podNow,position:pos,
+  played:played===undefined?undefined:played,
+  reset:!!(opts&&opts.reset)});
+ if(opts&&opts.beacon&&navigator.sendBeacon){
+  try{if(navigator.sendBeacon('/api/podcasts/episode-state',
+   new Blob([payload],{type:'application/json'})))return}catch(e){}}
+ try{fetch('/api/podcasts/episode-state',{method:'POST',keepalive:true,
+  headers:{'Content-Type':'application/json'},body:payload})
+  .catch(()=>{})}catch(e){}
 }
+// FP220: save on close/background — a plain fetch often dies with
+// the page; sendBeacon survives it.
+window.addEventListener('pagehide',()=>podSavePosition(undefined,{beacon:true}));
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='hidden')
+  podSavePosition(undefined,{beacon:true})});
 function podSpanEnabled(sp){
  const s=podSettings();
  if(sp.status==='denied')return false;
@@ -1102,7 +1128,7 @@ podAudio.addEventListener('timeupdate',()=>{
    }
   }
  }
- if(Date.now()-podLastSave>15000){podLastSave=Date.now();podSavePosition();
+ if(Date.now()-podLastSave>5000){podLastSave=Date.now();podSavePosition();
   const listened=Math.max(0,podAudio.currentTime-podListenedMark);
   if(listened>5&&!podAudio.paused){podListenedMark=podAudio.currentTime;
    podApi('/api/podcasts/skip-event',{method:'POST',
@@ -1110,6 +1136,8 @@ podAudio.addEventListener('timeupdate',()=>{
      listened_seconds:listened})}).catch(()=>{})}}
 });
 podAudio.addEventListener('pause',()=>{podSavePosition();podRenderPlayer()});
+podAudio.addEventListener('seeked',()=>{podResumeApplied=true;
+ podSavePosition(undefined,{reset:true})});
 podAudio.addEventListener('play',()=>podRenderPlayer());
 podAudio.addEventListener('ended',async()=>{
  await podSavePosition(true);
@@ -1141,8 +1169,15 @@ function podMediaSession(ep){
 }
 async function podPlay(ep,fromSeconds){
  if(!ep||!ep.audio_url){toast('That episode has no audio link.');return}
+ // FP220: fall back to saved history position when the episode
+ // object came from a shelf/queue payload without one.
+ if(!(ep.position>0)&&podState&&podState.history){
+  const h=podState.history.find(x=>x.key===ep.key);
+  if(h&&h.position>0)ep=Object.assign({},ep,
+   {position:h.position,played:h.played});}
  podNow=ep;podSkipped=new Set();podProcessing=null;
  podListenedMark=fromSeconds||ep.position||0;
+ podLastSave=Date.now();
  // FP182o: play the exact stitched copy that was transcribed
  // when one is pinned — dynamic adverts vary per request, so an
  // unpinned copy can contain adverts the spans never mapped.
@@ -1164,15 +1199,22 @@ async function podPlay(ep,fromSeconds){
   if(podAudio.crossOrigin){podAudio.removeAttribute('crossorigin');
    podAudio.src=src;podAudio.play().catch(()=>{});
    toast('Comfort audio not supported by this show — playing plain');return}
-  if(src!==ep.audio_url){src=ep.audio_url;podAudio.src=src;
+  if(src!==ep.audio_url){src=ep.audio_url;podResumeApplied=!(podResumeAt>0);podAudio.src=src;
    podAudio.play().catch(()=>{});toast('Pinned copy expired — playing standard copy (adverts may differ)')}};
  const _s=podSettings();
  podBaseRate=(_s.show_speeds&&ep.show_title&&_s.show_speeds[ep.show_title])||_s.speed||1;
  podAudio.playbackRate=podBaseRate;
  podTintFromArtwork(ep.artwork);podLoadChapters(ep);podSetupComfort();
  if(podCtx&&podCtx.state==='suspended')podCtx.resume().catch(()=>{});
- const resume=fromSeconds!=null?fromSeconds:(ep.position>30&&!ep.played?ep.position:0);
- podAudio.onloadedmetadata=()=>{if(resume>0)podAudio.currentTime=resume};
+ const resume=fromSeconds!=null?fromSeconds:(ep.position>5&&!ep.played?ep.position:0);
+ podResumeAt=resume;podResumeApplied=!(resume>0);
+ const applyResume=()=>{if(podResumeApplied)return;
+  const dur=podAudio.duration||0;
+  if(dur&&resume>=dur-20){podResumeApplied=true;return}
+  try{podAudio.currentTime=resume;podResumeApplied=true;
+   if(resume>30)toast('Resumed at '+podFmt(resume))}catch(e){}};
+ podAudio.onloadedmetadata=applyResume;
+ podAudio.addEventListener('canplay',applyResume,{once:true});
  podMediaSession(ep);
  podRenderPlayer();
  try{await podAudio.play()}catch(e){toast('Tap Play to start')}
