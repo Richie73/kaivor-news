@@ -446,6 +446,91 @@ def _connection_error(exc: Exception) -> FeedCheckError:
     )
 
 
+# FP221: robust content decoding. Real podcast CDNs mislabel
+# encodings (deflate body labelled gzip, double gzip), truncate
+# bodies mid-stream, or send brotli unasked. Try every codec the
+# bytes could plausibly be, salvage a truncated stream's readable
+# prefix (a partial RSS still parses its newest episodes), and
+# cap decompressed size while decoding (zip-bomb guard).
+def _try_decompress(data, wbits, max_bytes):
+    obj = zlib.decompressobj(wbits)
+    out = obj.decompress(data, max_bytes + 1)
+    if len(out) > max_bytes:
+        return out  # caller enforces the cap with a plain error
+    out += obj.flush(max_bytes + 1 - len(out))
+    return out
+
+
+def _decode_once(data, hint, max_bytes):
+    """One decoding layer; returns bytes or raises ValueError."""
+    attempts = []
+    if hint == "gzip" or data[:2] == b"\x1f\x8b":
+        attempts.append(31)          # gzip wrapper
+    if hint in ("deflate", "gzip", ""):
+        attempts += [15, -15]        # zlib wrapper, raw deflate
+    if hint == "gzip":
+        attempts.append(-15)
+    seen = set()
+    last = None
+    for wbits in attempts:
+        if wbits in seen:
+            continue
+        seen.add(wbits)
+        try:
+            out = _try_decompress(data, wbits, max_bytes)
+        except zlib.error as exc:
+            last = exc
+            continue
+        if out:
+            return out
+        last = ValueError("empty after decompression")
+    if hint == "br":
+        try:
+            import brotli
+            return brotli.decompress(data)[:max_bytes + 1]
+        except Exception as exc:
+            last = exc
+    if hint in ("zstd", "zstandard") or data[:4] == b"\x28\xb5\x2f\xfd":
+        try:
+            import zstandard
+            return zstandard.ZstdDecompressor().decompress(
+                data, max_output_size=max_bytes + 1)
+        except Exception as exc:
+            last = exc
+    raise ValueError(str(last or "unknown encoding"))
+
+
+def decode_content(content, encoding, max_bytes):
+    """Decode a response body per Content-Encoding, tolerantly.
+
+    Handles stacked encodings ("gzip, gzip"), mislabelled ones
+    (magic-byte sniffing), and truncated streams (salvaged prefix
+    from decompressobj, which yields everything up to the cut).
+    Raises FeedCheckError only when nothing readable comes out.
+    """
+    data = bytes(content or b"")
+    hints = [h.strip() for h in str(encoding or "").lower().split(",")
+             if h.strip() and h.strip() != "identity"]
+    # Encodings are listed in the order applied; undo in reverse.
+    layers = list(reversed(hints))
+    if not layers and data[:2] == b"\x1f\x8b":
+        layers = ["gzip"]
+    for _ in range(3):  # double encoding happens; triple is a loop
+        if not layers:
+            break
+        hint = layers.pop(0)
+        try:
+            data = _decode_once(data, hint, max_bytes)
+        except ValueError:
+            raise FeedCheckError(
+                "That feed arrived compressed but could not "
+                "be unpacked. Try again in a moment.")
+        # Still compressed underneath? Sniff and keep going.
+        if not layers and data[:2] == b"\x1f\x8b":
+            layers = ["gzip"]
+    return data
+
+
 def fetch_feed_safely(
     url,
     timeout=8,
@@ -458,6 +543,7 @@ def fetch_feed_safely(
     truncate_ok=False,
     allow_userinfo=False,
     byte_range=None,
+    accept_encoding=None,
 ) -> dict:
     """Fetch ``url`` with the SSRF defences in the module docstring.
 
@@ -516,8 +602,9 @@ def fetch_feed_safely(
             # blow the byte cap. Decompressed below with the same cap.
             # FP182h: a byte range must address the raw file, so no
             # content-encoding negotiation on ranged requests.
-            "Accept-Encoding": ("identity" if byte_range
-                                else "gzip, deflate"),
+            "Accept-Encoding": (accept_encoding or
+                                ("identity" if byte_range
+                                 else "gzip, deflate")),
             "Connection": "close",
         }
         if byte_range:
@@ -616,24 +703,32 @@ def fetch_feed_safely(
                         "That feed is too large to check "
                         "(over %d bytes)." % max_bytes
                     )
+            # FP221: read to EOF in chunks. A single read(amt) can
+            # return a short body on some chunked responses, and a
+            # truncated gzip then fails to unpack (Rogan/Megaphone,
+            # 30 Dec). IncompleteRead keeps its partial bytes: a
+            # salvaged prefix still decodes/parses usefully.
+            chunks = []
+            total = 0
             try:
-                content = response.read(max_bytes + 1)
+                while total <= max_bytes:
+                    chunk = response.read(min(262144,
+                                              max_bytes + 1 - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+            except http.client.IncompleteRead as exc:
+                if exc.partial:
+                    chunks.append(exc.partial)
+                if not chunks:
+                    raise _connection_error(exc)
             except (OSError, http.client.HTTPException) as exc:
                 raise _connection_error(exc)
+            content = b"".join(chunks)
             encoding = (response.getheader("Content-Encoding")
                         or "").lower()
-            try:
-                if "gzip" in encoding or content[:2] == b"\x1f\x8b":
-                    content = gzip.decompress(content)
-                elif "deflate" in encoding:
-                    try:
-                        content = zlib.decompress(content)
-                    except zlib.error:
-                        content = zlib.decompress(content, -15)
-            except Exception:
-                raise FeedCheckError(
-                    "That feed arrived compressed but could not "
-                    "be unpacked. Try again in a moment.")
+            content = decode_content(content, encoding, max_bytes)
             if len(content) > max_bytes and not truncate_ok:
                 raise FeedCheckError(
                     "That feed is too large to check "

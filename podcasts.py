@@ -295,22 +295,29 @@ def fetch_feed(feed_url, limit=60):
     # FP182e: bigger cap (some back-catalogue feeds are >5MB
     # uncompressed), more redirects (feedburner/megaphone chains),
     # basic-auth paid feeds, one retry on transient failure.
-    last = None
-    for attempt in range(2):
+    # FP221: compressed attempt, one transient retry, then an
+    # identity-encoding fallback — some CDNs (Megaphone/Rogan,
+    # 30 Dec) serve a compressed body our decoder cannot unpack
+    # from Cloud Run while the plain body is fine.
+    attempts = [None, None, "identity"]
+    for attempt, encoding in enumerate(attempts):
         try:
             result = fetch_feed_safely(
                 feed_url, timeout=20, max_bytes=48_000_000,  # FP182f huge back catalogues
                 max_redirects=8, user_agent=_UA, allow_userinfo=True,
+                accept_encoding=encoding,
                 accept=("application/rss+xml, application/atom+xml, "
                         "application/xml, text/xml, */*"))
             break
         except FeedCheckError as exc:
-            last = exc
             msg = str(exc)
-            transient = any(s in msg for s in (
+            unpack = "could not be unpacked" in msg
+            transient = unpack or any(s in msg for s in (
                 "too long", "Could not connect", "HTTP 5",
-                "HTTP 429", "could not be unpacked"))
-            if not transient or attempt == 1:
+                "HTTP 429"))
+            if not transient or attempt == len(attempts) - 1:
+                raise
+            if attempt == 1 and not unpack:
                 raise
             time.sleep(1.5)
     return parse_feed(result["content"], feed_url, limit)

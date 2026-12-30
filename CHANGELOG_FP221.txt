@@ -1,0 +1,14 @@
+FP221 Encore Podcasts compressed-feed unpack fix (30 Dec 2026)
+Richie screenshot: generic toast "That feed arrived compressed but
+could not be unpacked" over the podcast grid. Live audit: 36/37
+feeds readable; the failing show was The Joe Rogan Experience
+(Megaphone). Same feed decodes fine off Cloud Run, and its plain
+(identity) body is fine too.
+Fixes: (1) response body read to EOF in chunks, IncompleteRead
+partial bytes salvaged; (2) tolerant decoder — stacked/double
+gzip, mislabelled deflate-as-gzip, raw deflate, brotli/zstd when
+available, truncated-stream prefix salvage, decompressed cap
+enforced while decoding; (3) fetch_feed falls back to identity
+encoding after compressed attempts fail to unpack; (4) error toast
+names the show (all four open-show buttons carry the title).
+SW fp221-v1.

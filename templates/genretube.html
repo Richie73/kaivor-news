@@ -578,7 +578,7 @@ function podHTML(){
  const newEps=subs.filter(x=>x.latest_episode_at&&x.latest_episode_title)
   .sort((a,b)=>Date.parse(b.latest_episode_at)-Date.parse(a.latest_episode_at)).slice(0,10);
  if(newEps.length)body+=`<h2>New episodes</h2><div class="podcont">`
-  +newEps.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}">
+  +newEps.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">
    ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
    <div class="ct">${esc(sub.latest_episode_title)}</div>
    <div class="gs">${esc(sub.title||'')} · ${podDate(sub.latest_episode_at)}</div></button>`).join('')+'</div>';
@@ -600,7 +600,7 @@ function podHTML(){
  if(recs.length)body+=`<h2>You might like</h2><p class="sub2">${topShows.length
    ?'From your subscriptions — fresh episodes from shows you have not started yet, while you finish plenty of '+esc(topShows[0])+'.'
    :'From your subscriptions — listening history is still thin, so these are simply the freshest episodes.'}</p><div class="podcont">`
-  +recs.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}">
+  +recs.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">
    ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
    <div class="ct">${esc(sub.latest_episode_title||sub.title||'')}</div>
    <div class="gs">${esc(sub.title||'')}</div></button>`).join('')+'</div>';
@@ -621,7 +621,7 @@ function podHTML(){
  if(!subs.length)body+=`<p class="sub2">Nothing yet. Search above, paste a feed, or import from Pocket Casts below — Pocket Casts exports OPML from its settings.</p>`;
  else if(podView==='grid')body+='<div class="podgrid">'+shown.map(sub=>{
    const n=unplayedBy[sub.title]||0;
-   return `<button class="podtile" data-pod-open-show="${esc(sub.feed_url)}">
+   return `<button class="podtile" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">
    ${isNew(sub)?'<span class="podbadge">NEW</span>':''}${n?`<span class="podcount">${n}</span>`:''}
    ${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:'<img alt="">'}
    <div class="pt">${esc(sub.title||sub.feed_url)}</div>
@@ -636,7 +636,7 @@ function podHTML(){
   <div class="podsub">${sub.artwork?`<img src="${esc(sub.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=mono>\U0001f3a7</div>'">`:'<div class="mono">\U0001f3a7</div>'}
   <div style="flex:1;min-width:0"><div class="gt">${esc(sub.title||sub.feed_url)}${isNew(sub)?' <span class="podbadge" style="position:static">NEW</span>':''}${n?' <span class="podcount" style="position:static;display:inline-grid">'+n+'</span>':''}</div>
   <div class="gs">${meta}${sub.folder?' \u00b7 \U0001f4c1 '+esc(sub.folder):''}${sub.auto_prepare?' \u00b7 \u23f0 auto-prepare on':''}</div></div>
-  <div class="acts"><button class="primary" data-pod-open-show="${esc(sub.feed_url)}">Episodes</button>
+  <div class="acts"><button class="primary" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">Episodes</button>
   <button class="more" data-pod-sub-more="${sub.id}" data-pod-auto="${sub.auto_prepare?'1':'0'}" aria-label="More options">\u22ef</button></div></div>`}).join('');
  if(podFilter==='adready'||podFilter==='downloaded'){
   const pool=[...((podState&&podState.queue)||[]),
@@ -1283,7 +1283,7 @@ function podBind(){
   toast('Loading episodes…');
   try{const d=await podApi('/api/podcasts/feed?url='+encodeURIComponent(b.dataset.podOpenShow));
    podShow=Object.assign({},d.show,{feed_url:b.dataset.podOpenShow});podEpisodes=d.episodes;podStartHere=d.start_here||null;podEpLen='';podEpGuestOnly=podEpUnplayed=podEpAdReady=false;render();window.scrollTo(0,0)}
-  catch(e){toast(e.message)}});
+  catch(e){const t=b.dataset.podShowTitle;toast(t?t+': '+e.message:e.message)}});
  // FP182e: Folder/Remove live behind the compact card's overflow.
  document.querySelectorAll('[data-pod-sub-more]').forEach(b=>b.onclick=()=>{
   const id=b.dataset.podSubMore;
