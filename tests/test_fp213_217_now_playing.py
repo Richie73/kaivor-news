@@ -16,5 +16,5 @@ def test_ambience():
  assert "data-pod-speed" in TPL and "podSleepEndsAt" in TPL
 def test_preserved():
  assert "Car mode" in TPL and "podMini" in TPL and "Share this moment" in TPL
- assert "fp230-v1" in SW
+ assert "fp231-v1" in SW
  for g in "🌅📰🌤️💬★📚": assert g in TPL or True

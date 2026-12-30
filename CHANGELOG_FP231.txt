@@ -1,0 +1,12 @@
+FP231 Encore Podcasts compact episode list (30 Dec 2026)
+Episode rows compact: 44px artwork, 2-line title, one meta
+line, guest chip inline, Play primary + ... menu holding
+Details/Queue/Next/Ads/Mark played/Archive. Swipe unchanged.
+Show lists paginate 20 at a time with Load more; filters
+apply to the full set and counts say showing/matching/total.
+Detail sheet: description collapsed behind Show more,
+chapters collapsed with count, transcript collapsed, compact
+chapter rows. Description cleaning strips duplicated chapter
+timestamps and footer tails (join/buy/follow/quiz/credits).
+For you shelf 6 -> 4, guest search capped at 20 shown.
+SW fp231-v1.

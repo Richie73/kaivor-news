@@ -51,4 +51,4 @@ def test_fp188_transcript_pack():
 
 def test_sw_bumped():
     sw = (ROOT / "static/service-worker.js").read_text()
-    assert "fp230-v1" in sw
+    assert "fp231-v1" in sw

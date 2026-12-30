@@ -1746,12 +1746,22 @@ def transcribe_with_gemini(audio_url, key=None, **kwargs):
 # from the feed's own words, never invented.
 
 _DESC_JUNK = re.compile(
-    r"(patreon|subscribe|follow us|rate and review|leave a review|"
-    r"support the show|support us|merch|discord|instagram|twitter|"
-    r"facebook|tiktok|youtube\.com|linktr\.ee|sponsors?|"
-    r"advertis|promo code|use code|check out our|"
-    r"produced by|edited by|theme music|©|copyright)",
+    r"(patreon|subscribe|follow us|follow [A-Z]|rate and review|"
+    r"leave a review|support the show|support us|merch|discord|"
+    r"instagram|twitter|facebook|tiktok|youtube\.com|linktr\.ee|"
+    r"sponsors?|advertis|promo code|use code|check out our|"
+    r"produced by|edited by|theme music|\u00a9|copyright|"
+    r"join .*\b(circle|community|newsletter)\b|buy .*\bhere\b|"
+    r"shop .*\bhere\b|get email updates|pre-?order|"
+    r"previous guests mentioned|independent fact check|"
+    r"take .*\bquiz\b|linkedin marketing|"
+    r"learn more about your ad choices|privacy policy|"
+    r"terms (of|and) (use|service))",
     re.I)
+# FP231: chapter timestamps duplicated in show notes, and
+# short footer headings ("Follow X:", "The Diary Of A CEO:")
+_DESC_TS = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?\s+\S")
+_DESC_FOOTER_HEAD = re.compile(r"^.{2,50}:$")
 
 
 def clean_description(text, limit=4000):
@@ -1767,12 +1777,23 @@ def clean_description(text, limit=4000):
     raw = re.sub(r"<[^>]+>", " ", raw)
     raw = unescape(raw)
     lines, seen = [], set()
+    footer = False
     for line in raw.split("\n"):
         line = re.sub(r"https?://\S+", "", line)
         line = re.sub(r"\s+", " ", line).strip(" -–—·|")
-        if len(line) < 3:
+        if len(line) < 3 or line.lower() == "ads":
             continue
-        if _DESC_JUNK.search(line) and len(line) < 160:
+        if _DESC_TS.match(line):
+            continue  # chapters are shown separately
+        if _DESC_JUNK.search(line) and len(line) < 200:
+            # Strong footer marker: the tail after it is links
+            # and credits, so short lines from here are dropped.
+            if len(lines) >= 2:
+                footer = True
+            continue
+        if _DESC_FOOTER_HEAD.match(line) and len(lines) >= 2:
+            continue
+        if footer and len(line) < 80:
             continue
         key = line.lower()
         if key in seen:

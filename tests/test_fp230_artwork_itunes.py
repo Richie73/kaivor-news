@@ -52,4 +52,4 @@ def test_wiring_store_and_sw():
     assert "real_artwork" in main and "artwork_monogram" in main
     tpl=(ROOT/"templates/genretube.html").read_text()
     assert "{#" not in tpl and "replace(/^http:" in tpl
-    assert "fp230-v1" in (ROOT/"static/service-worker.js").read_text()
+    assert "fp231-v1" in (ROOT/"static/service-worker.js").read_text()
