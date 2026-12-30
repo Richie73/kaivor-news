@@ -106,7 +106,7 @@ def test_ui_paid_field_masked_copy_and_usage():
     assert "podPaidKeyTest" in ENCORE
     assert "podPaidKeyClear" in ENCORE
     assert "/api/podcasts/paid-key" in ENCORE
-    assert "fp221-v1" in SW
+    assert "fp226-v1" in SW
     # Familiar anchors unchanged.
     index = (ROOT / "templates/index.html").read_text()
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):

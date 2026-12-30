@@ -214,6 +214,7 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_podcasts_queue_remove",
     "api_podcasts_queue_reorder",
     "api_podcasts_episode_state",
+    "api_podcasts_episode_flags",
     "api_podcasts_bookmark_add",
     "api_podcasts_bookmark_remove",
     "api_podcasts_process",
@@ -7228,6 +7229,7 @@ def api_podcasts_feed():
         st = states.get(ep["key"]) or {}
         ep["position"] = st.get("position") or 0
         ep["played"] = bool(st.get("played"))
+        ep["archived"] = bool(st.get("archived"))
         ep["ad_ready"] = ep["key"] in ready_keys
         # FP208/FP209: cleaned description + named guests.
         podcast_lib.annotate_episode(ep)
@@ -7502,6 +7504,36 @@ def api_podcasts_episode_state():
     return jsonify({"success": True})
 
 
+@app.route("/api/podcasts/episode-flags", methods=["POST"])
+def api_podcasts_episode_flags():
+    """FP222-224: mark played/unplayed, archive/restore, bulk.
+    PIN-gated mutation, no cron bypass."""
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    episodes = data.get("episodes")
+    if not isinstance(episodes, list):
+        episodes = [data.get("episode") or {}]
+    played = data.get("played")
+    archived = data.get("archived")
+    if played is None and archived is None:
+        return jsonify({"success": False,
+                        "error": "Nothing to change."}), 400
+    try:
+        updated = store.set_episode_flags(
+            episodes,
+            played=None if played is None else bool(played),
+            archived=(None if archived is None
+                      else bool(archived)))
+    except Exception:
+        return _podcast_unavailable()
+    if not updated:
+        return jsonify({"success": False,
+                        "error": "No episode given."}), 400
+    return jsonify({"success": True, "updated": updated})
+
+
 @app.route("/api/podcasts/bookmarks", methods=["POST"])
 def api_podcasts_bookmark_add():
     store, error = _podcast_store_or_503()
@@ -7690,6 +7722,7 @@ def _podcast_annotate_states(store, episodes):
         st = states.get(ep["key"]) or {}
         ep["position"] = st.get("position") or 0
         ep["played"] = bool(st.get("played"))
+        ep["archived"] = bool(st.get("archived"))
         ep["ad_ready"] = ep["key"] in ready
     return episodes
 
@@ -7731,6 +7764,8 @@ def api_podcasts_discover():
                   reverse=True)
     results = (guest_hits + mention_hits)[:40]
     _podcast_annotate_states(store, results)
+    # FP223: archived episodes stay out of discovery.
+    results = [e for e in results if not e.get("archived")]
     return jsonify({"success": True, "results": results,
                     "guest_matches": len(guest_hits),
                     "searched": len(pool)})
@@ -7839,6 +7874,7 @@ def api_podcasts_similar():
     results = podcast_lib.similar_episodes(
         podcast_lib.annotate_episode(dict(target)), pool)
     _podcast_annotate_states(store, results)
+    results = [e for e in results if not e.get("archived")]
     return jsonify({"success": True, "results": results})
 
 

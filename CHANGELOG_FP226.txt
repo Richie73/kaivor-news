@@ -1,0 +1,6 @@
+FP226 Encore Podcasts swipe actions (30 Dec 2026)
+Swipe an episode row right for played/unplayed, left for
+archive/restore, with coloured reveal labels and an Undo toast.
+Vertical scrolling untouched (touch-action pan-y, horizontal
+intent check). SW fp226-v1. Resume FP220, Cut ads, pinned
+playback, grid density and glyphs preserved.

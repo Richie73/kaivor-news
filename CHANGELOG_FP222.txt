@@ -1,0 +1,6 @@
+FP222 Encore Podcasts mark played/unplayed (30 Dec 2026)
+Richie approved all five mark-played/archive packs. Row and detail
+sheet gain Mark played / Mark unplayed; played rows dim with a
+checkmark label and leave Continue and unplayed counts. Server
+persisted via PIN-gated POST /api/podcasts/episode-flags;
+position is preserved, nothing deleted. Undo toast on every change.

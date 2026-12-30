@@ -1,0 +1,6 @@
+FP223 Encore Podcasts archive (30 Dec 2026)
+Archive hides an episode from lists, Continue, queue, Ready,
+discovery and similar without deleting anything
+(podcast_episode_state.archived, RLS table unchanged). Archived
+view per show with Restore. Optional auto-archive when an episode
+finishes, default OFF, toggle beside auto-delete-offline.

@@ -35,6 +35,8 @@ DEFAULT_SETTINGS = {
     "wifi_only_downloads": False,
     "auto_delete_played": False,
     "keep_latest_n": 0,
+    # FP223 archive: auto-archive when an episode finishes
+    "auto_archive_played": False,
 }
 PROCESS_STATUSES = (
     "queued", "transcribing", "detecting", "ready", "failed",
@@ -66,7 +68,7 @@ def clean_settings(data):
     for key in ("skip_ads", "skip_self_promo", "skip_intro_outro",
                 "auto_process", "silence_trim", "voice_boost",
                 "autoplay_next", "wifi_only_downloads",
-                "auto_delete_played"):
+                "auto_delete_played", "auto_archive_played"):
         if key in data:
             out[key] = bool(data[key])
     try:
@@ -284,6 +286,11 @@ class PodcastStore:
                 "ALTER TABLE public.podcast_subscriptions "
                 "ADD COLUMN IF NOT EXISTS auto_prepare "
                 "BOOLEAN NOT NULL DEFAULT FALSE")
+            # FP223: archived flag beside played (hide, never delete).
+            conn.execute(
+                "ALTER TABLE public.podcast_episode_state "
+                "ADD COLUMN IF NOT EXISTS archived "
+                "BOOLEAN NOT NULL DEFAULT FALSE")
             # FP193: AI chapters cached beside the transcript.
             conn.execute(
                 "ALTER TABLE public.podcast_processing "
@@ -447,6 +454,14 @@ class PodcastStore:
             if (existing.get("position") or 0) > 30:
                 return False
         episode = dict(episode or {}, position=pos)
+        # FP223: finishing archives too, only if Richie opted in.
+        auto_archive = False
+        if played:
+            try:
+                auto_archive = bool(
+                    self.settings().get("auto_archive_played"))
+            except Exception:
+                auto_archive = False
         with self._connection() as conn:
             if played is None:
                 conn.execute(
@@ -461,13 +476,17 @@ class PodcastStore:
             else:
                 conn.execute(
                     "INSERT INTO public.podcast_episode_state "
-                    "(episode_key,payload,position_seconds,played) "
-                    "VALUES (%s,%s::jsonb,%s,%s) "
+                    "(episode_key,payload,position_seconds,played,"
+                    "archived) VALUES (%s,%s::jsonb,%s,%s,%s) "
                     "ON CONFLICT (episode_key) DO UPDATE SET "
                     "payload=EXCLUDED.payload, "
                     "position_seconds=EXCLUDED.position_seconds, "
-                    "played=EXCLUDED.played, updated_at=now()",
-                    (key, json.dumps(episode), pos, bool(played)))
+                    "played=EXCLUDED.played, "
+                    "archived=CASE WHEN %s THEN TRUE ELSE "
+                    "public.podcast_episode_state.archived END, "
+                    "updated_at=now()",
+                    (key, json.dumps(episode), pos, bool(played),
+                     auto_archive, auto_archive))
         return True
 
     def episode_states(self, keys=None):
@@ -476,22 +495,73 @@ class PodcastStore:
             with self._connection() as conn:
                 if keys:
                     rows = conn.execute(
-                        "SELECT episode_key,position_seconds,played "
-                        "FROM public.podcast_episode_state "
+                        "SELECT episode_key,position_seconds,played,"
+                        "archived FROM public.podcast_episode_state "
                         "WHERE episode_key = ANY(%s)",
                         (list(keys),)).fetchall()
                 else:
                     rows = conn.execute(
                         "SELECT episode_key,position_seconds,played,"
-                        "payload FROM public.podcast_episode_state "
-                        "ORDER BY updated_at DESC LIMIT 100").fetchall()
+                        "payload,archived "
+                        "FROM public.podcast_episode_state "
+                        "ORDER BY updated_at DESC LIMIT 200").fetchall()
             return rows
         rows = with_deadlock_retry(read)
         if keys:
-            return {r[0]: {"position": r[1], "played": r[2]}
+            return {r[0]: {"position": r[1], "played": r[2],
+                           "archived": bool(r[3])}
                     for r in rows}
         return [{"key": r[0], "position": r[1], "played": r[2],
+                 "archived": bool(r[4]),
                  "episode": _json(r[3], {})} for r in rows]
+
+    def set_episode_flags(self, episodes, played=None,
+                          archived=None):
+        """FP222-224: mark played/unplayed and/or archive/restore
+        one or many episodes. Position is preserved; archiving
+        also drops the episode from the queue. Nothing is deleted.
+        Returns how many episodes were updated."""
+        self.ensure_tables()
+        eps = []
+        seen = set()
+        for ep in (episodes or [])[:200]:
+            if not isinstance(ep, dict):
+                continue
+            key = str(ep.get("key") or "")
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            eps.append(ep)
+        if not eps or (played is None and archived is None):
+            return 0
+        played_val = None if played is None else bool(played)
+        archived_val = (None if archived is None
+                        else bool(archived))
+        with self._connection() as conn:
+            for ep in eps:
+                conn.execute(
+                    "INSERT INTO public.podcast_episode_state "
+                    "(episode_key,payload,position_seconds,played,"
+                    "archived) VALUES (%s,%s::jsonb,0,"
+                    "COALESCE(%s,FALSE),COALESCE(%s,FALSE)) "
+                    "ON CONFLICT (episode_key) DO UPDATE SET "
+                    "payload=CASE WHEN EXCLUDED.payload<>'{}'::jsonb "
+                    "THEN EXCLUDED.payload ELSE "
+                    "public.podcast_episode_state.payload END, "
+                    "played=COALESCE(%s,"
+                    "public.podcast_episode_state.played), "
+                    "archived=COALESCE(%s,"
+                    "public.podcast_episode_state.archived), "
+                    "updated_at=now()",
+                    (str(ep["key"]), json.dumps(ep),
+                     played_val, archived_val,
+                     played_val, archived_val))
+            if archived_val:
+                conn.execute(
+                    "DELETE FROM public.podcast_queue "
+                    "WHERE episode_key = ANY(%s)",
+                    (list(seen),))
+        return len(eps)
 
     def queue_list(self):
         self.ensure_tables()
@@ -974,6 +1044,10 @@ class PodcastStore:
         queue = self.queue_list()
         # FP185: honest unplayed counts from what Kaivor knows
         # (queued + started-but-unfinished), per show title.
+        archived_keys = {h.get("key") for h in history
+                         if h.get("archived")}
+        queue = [ep for ep in queue
+                 if (ep or {}).get("key") not in archived_keys]
         unplayed = {}
         seen = set()
         for ep in queue:
@@ -986,6 +1060,7 @@ class PodcastStore:
             ep = h.get("episode") or {}
             show = ep.get("show_title") or ""
             if show and not h.get("played") \
+                    and not h.get("archived") \
                     and h.get("key") not in seen:
                 seen.add(h.get("key"))
                 unplayed[show] = unplayed.get(show, 0) + 1

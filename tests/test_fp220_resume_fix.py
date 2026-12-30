@@ -35,5 +35,5 @@ def test_resume_applied_robustly():
 
 def test_preserved():
     assert "Cut ads" in TPL and "podMini" in TPL
-    assert "fp221-v1" in SW
+    assert "fp226-v1" in SW
     assert "{#podNP" not in TPL  # FP218 Jinja comment trap

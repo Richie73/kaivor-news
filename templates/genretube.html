@@ -98,6 +98,10 @@ dialog input,dialog select{margin:6px 0 12px;height:46px;width:100%;border-radiu
 .podcont{display:flex;gap:10px;overflow-x:auto;padding:6px 0;scrollbar-width:none}
 .podcont .cc{flex:0 0 150px;background:#141418;border:1px solid #26262e;border-radius:16px;padding:10px;color:#fff;text-align:left;cursor:pointer}
 .podcont .cc img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:#1f1f26}
+.podep.played{opacity:.55}
+.podswipe{position:relative;overflow:hidden;border-radius:16px;margin-bottom:10px}
+.podswipe .gig{margin-bottom:0;position:relative;transition:transform .18s;touch-action:pan-y}
+.podswipe-bg{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-weight:800;font-size:.85rem;border-radius:16px;background:linear-gradient(90deg,#14532d 0 50%,#7c2d12 50% 100%)}
 .podcont .ct{font-weight:700;font-size:.8rem;line-height:1.25;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .folderchip{display:inline-flex;align-items:center;gap:7px}
 .folderchip img{width:20px;height:20px;border-radius:5px;object-fit:cover}
@@ -490,6 +494,7 @@ let podDownloaded=new Set(lsGet('pod_downloaded',[]));
 let podDlMeta=lsGet('pod_dl_meta',{}),podDiscover=null,podListenedMark=0,podLastPos=0;
 let podSleepEndsAt=0,podBriefKey='';
 let podStartHere=null,podEpLen='',podEpGuestOnly=false,podEpUnplayed=false,podEpAdReady=false,podBrief=null,podSimilar=null;
+let podEpHidePlayed=false,podEpArchivedView=false,podSelectMode=false,podSelected=new Set(); // FP224-226
 async function podApi(path,opts){
  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
  const d=await r.json().catch(()=>({}));
@@ -505,7 +510,7 @@ function podFmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=M
 function podDate(iso){if(!iso)return '';const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
 function podSettings(){return (podState&&podState.settings)||{skip_ads:true,skip_self_promo:true,skip_intro_outro:false,speed:1,auto_process:true}}
 function podPanelHTML(){
- const cont=podState&&podState.history&&podState.history.find(h=>!h.played&&h.position>30);
+ const cont=podState&&podState.history&&podState.history.find(h=>!h.played&&!h.archived&&h.position>30);
  const subs=podState&&podState.subscriptions?podState.subscriptions.length:0;
  return `<h2>🎧 Podcasts</h2><p class="sub2">Your ad-skipping player, inside Encore</p>
  <div class="panel"><div class="big">Skip the ads. Keep the show.</div>
@@ -513,12 +518,12 @@ function podPanelHTML(){
  ${cont?`<p class="sub2" style="margin:6px 0 0">Continue: ${esc(cont.episode.title||'')} · ${podFmt(cont.position)} in</p>`:''}
  <div class="row"><button id="podOpenBtn" class="primary">▶ Open Podcasts</button></div></div>`;
 }
-function podEpisodeRow(ep){
+function podEpisodeRow(ep,inShow){
  const st=podProcessing&&podNow&&podNow.key===ep.key?podProcessing.status:'';
- return `<div class="gig" style="align-items:flex-start">
+ return `<div class="podswipe" data-pod-swipe="${esc(ep.key)}"><div class="podswipe-bg"><span>${ep.played?'↩ Unplayed':'✓ Played'}</span><span>${ep.archived?'Restore':'🗄 Archive'}</span></div><div class="gig podep${ep.played?' played':''}" style="align-items:flex-start">
  <img src="${esc(ep.artwork||'')}" alt="" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:12px;object-fit:cover;background:#1f1f26" onerror="this.style.visibility='hidden'">
  <div style="flex:1;min-width:0"><div class="gt">${esc(ep.title)}</div>
- <div class="gs">${esc(ep.show_title||'')} · ${podDate(ep.published)}${ep.duration?' · '+podFmt(ep.duration):''}${ep.played?' · Played':''}${ep.ad_ready?' · ✂ ad-ready':''}${podDownloaded.has(ep.key)?' · ⬇ downloaded':''}${ep.position>30&&!ep.played?' · '+podFmt(ep.position)+' in':''}${ep.match_basis==='guest'?' · 🎙 guest match':ep.match_basis==='mention'?' · mentioned':''}</div>
+ <div class="gs">${esc(ep.show_title||'')} · ${podDate(ep.published)}${ep.duration?' · '+podFmt(ep.duration):''}${ep.played?' · ✓ Played':''}${ep.archived?' · 🗄 Archived':''}${ep.ad_ready?' · ✂ ad-ready':''}${podDownloaded.has(ep.key)?' · ⬇ downloaded':''}${ep.position>30&&!ep.played?' · '+podFmt(ep.position)+' in':''}${ep.match_basis==='guest'?' · 🎙 guest match':ep.match_basis==='mention'?' · mentioned':''}</div>
  ${(ep.guests&&ep.guests.length)?`<div class="chips" style="margin-top:6px">${ep.guests.map(g=>`<button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}${g.confidence==='medium'?' ?':''}</button>`).join('')}</div>`:''}
  ${ep.similar_basis?`<div class="gs" style="margin-top:4px">Why: ${esc(ep.similar_basis.join(' · '))}</div>`:''}
  <div class="row" style="margin-top:8px">
@@ -527,7 +532,12 @@ function podEpisodeRow(ep){
  <button data-pod-queue="${esc(ep.key)}">＋ Queue</button>
  <button data-pod-next="${esc(ep.key)}">⏭ Next</button>
  <button data-pod-ads="${esc(ep.key)}">✂ Ads</button>
- </div></div></div>`;
+ </div>
+ <div class="row" style="margin-top:6px">
+ ${podSelectMode&&inShow===true?`<button data-pod-select="${esc(ep.key)}">${podSelected.has(ep.key)?'☑ Selected':'☐ Select'}</button>`:''}
+ <button data-pod-mark-played="${esc(ep.key)}">${ep.played?'↩ Mark unplayed':'✓ Mark played'}</button>
+ <button data-pod-archive="${esc(ep.key)}">${ep.archived?'↩ Restore':'🗄 Archive'}</button>
+ </div></div></div></div>`;
 }
 function podFindEpisode(key){
  const pools=[podEpisodes,(podState&&podState.queue)||[],
@@ -540,7 +550,7 @@ function podFindEpisode(key){
    // merge the saved one so Play resumes instead of restarting.
    const h=((podState&&podState.history)||[]).find(x=>x.key===key);
    if(h&&h.position>0&&!(hit.position>0))
-    return Object.assign({},hit,{position:h.position,played:h.played});
+    return Object.assign({},hit,{position:h.position,played:h.played,archived:!!h.archived});
    return hit}}
  if(podNow&&podNow.key===key)return podNow;
  return null;
@@ -565,7 +575,7 @@ function podHTML(){
  }
  // FP185 continue-listening shelf with progress
  const continueList=((podState&&podState.history)||[])
-  .filter(h=>h.episode&&h.episode.key&&!h.played&&h.position>30).slice(0,10);
+  .filter(h=>h.episode&&h.episode.key&&!h.played&&!h.archived&&h.position>30).slice(0,10);
  if(continueList.length)body+=`<h2>Continue listening</h2><div class="podcont">`
   +continueList.map(h=>{const ep=h.episode,dur=ep.duration||0;
    const pct=dur?Math.min(100,Math.round(h.position/dur*100)):0;
@@ -583,8 +593,9 @@ function podHTML(){
    <div class="ct">${esc(sub.latest_episode_title)}</div>
    <div class="gs">${esc(sub.title||'')} · ${podDate(sub.latest_episode_at)}</div></button>`).join('')+'</div>';
  // FP190 ready for today: recently ad-mapped (incl. overnight)
+ const archKeys=new Set(((podState&&podState.history)||[]).filter(h=>h.archived).map(h=>h.key));
  const readyToday=((podState&&podState.ready_recent)||[])
-  .filter(r=>r.episode&&r.episode.key).slice(0,10);
+  .filter(r=>r.episode&&r.episode.key&&!archKeys.has(r.episode.key)).slice(0,10);
  if(readyToday.length)body+=`<h2>✂ Ready for today</h2><div class="podcont">`
   +readyToday.map(r=>{const ep=r.episode;return `<button class="cc" data-pod-play="${esc(ep.key)}">
    ${ep.artwork?`<img src="${esc(ep.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}
@@ -642,7 +653,7 @@ function podHTML(){
   const pool=[...((podState&&podState.queue)||[]),
    ...((podState&&podState.history)||[]).map(h=>h.episode)].filter(Boolean);
   const seenK=new Set();
-  const eps=pool.filter(ep=>{if(seenK.has(ep.key))return false;seenK.add(ep.key);
+  const eps=pool.filter(ep=>{if(seenK.has(ep.key)||archKeys.has(ep.key))return false;seenK.add(ep.key);
    return podFilter==='adready'?readyKeys.has(ep.key):podDownloaded.has(ep.key)});
   body+=`<h2>${podFilter==='adready'?'✂ Ad-ready episodes':'⬇ Downloaded episodes'}</h2>`
    +(eps.length?eps.map(podEpisodeRow).join('')
@@ -653,25 +664,42 @@ function podHTML(){
   body+=`<h2>${esc(podShow.title||'Episodes')}</h2><p class="sub2">${esc(podShow.author||'')}</p>`
    +(curSub?`<label class="check"><input type="checkbox" data-pod-auto-toggle="${curSub.id}" ${curSub.auto_prepare?'checked':''}> ⏰ Auto-prepare new episodes overnight (free key only — paid fallback stays manual)</label>`:'');
   if(podStartHere&&podStartHere.key){const sh=podEpisodes.find(e=>e.key===podStartHere.key);
-   if(sh)body+=`<div class="panel"><div class="big">⭐ Start here</div>
+   if(sh&&!sh.archived)body+=`<div class="panel"><div class="big">⭐ Start here</div>
    <p class="sub2" style="margin:6px 0">Picked from ${podStartHere.of_episodes} episodes: ${esc((podStartHere.basis||[]).join(' · '))}. A metadata pick, not a taste model.</p>`
-   +podEpisodeRow(sh)+'</div>'}
+   +podEpisodeRow(sh,true)+'</div>'}
   body+=`<div class="chips">
    ${[['','Any length'],['short','Under 30 min'],['hour','Under an hour'],['long','Long listen']].map(([v,l])=>`<button class="chip ${podEpLen===v?'on':''}" data-pod-eplen="${v}">${l}</button>`).join('')}
    <button class="chip ${podEpGuestOnly?'on':''}" data-pod-epguest="1">🎙 Guest episodes</button>
    <button class="chip ${podEpUnplayed?'on':''}" data-pod-epunplayed="1">Unplayed</button>
-   <button class="chip ${podEpAdReady?'on':''}" data-pod-epadready="1">✂ Ad-ready</button></div>`;
+   <button class="chip ${podEpAdReady?'on':''}" data-pod-epadready="1">✂ Ad-ready</button>
+   <button class="chip ${podEpHidePlayed?'on':''}" data-pod-ephideplayed="1">Hide played</button>
+   <button class="chip ${podEpArchivedView?'on':''}" data-pod-eparchived="1">🗄 Archived (${podEpisodes.filter(e=>e.archived).length})</button></div>
+  <div class="chips">
+   <button class="chip" data-pod-bulk-older="1">✓ Mark older than latest played</button>
+   <button class="chip" data-pod-bulk-archive-played="1">🗄 Archive all played</button>
+   <button class="chip ${podSelectMode?'on':''}" data-pod-select-mode="1">${podSelectMode?'Done selecting':'☑ Select'}</button>
+  </div>
+  ${podSelectMode?`<div class="chips"><span class="lbl">${podSelected.size} selected</span>
+   <button class="chip" data-pod-sel-played="1">✓ Mark played</button>
+   <button class="chip" data-pod-sel-unplayed="1">↩ Mark unplayed</button>
+   <button class="chip" data-pod-sel-archive="1">🗄 Archive</button>
+   <button class="chip" data-pod-sel-restore="1">↩ Restore</button>
+   <button class="chip clear" data-pod-sel-clear="1">Clear</button></div>`:''}`;
   const shownEps=podEpisodes.filter(ep=>{const dur=ep.duration||0;
    if(podEpLen==='short'&&!(dur>0&&dur<=1800))return false;
    if(podEpLen==='hour'&&!(dur>0&&dur<=3600))return false;
    if(podEpLen==='long'&&!(dur>3600))return false;
    if(podEpGuestOnly&&!(ep.guests&&ep.guests.length))return false;
    if(podEpUnplayed&&ep.played)return false;
+   if(podEpHidePlayed&&ep.played)return false;
+   if(podEpArchivedView?!ep.archived:ep.archived)return false;
    if(podEpAdReady&&!ep.ad_ready)return false;
    return true});
-  body+=`<p class="sub2">${shownEps.length} of ${podEpisodes.length} episodes, newest first</p>`
-   +(shownEps.length?shownEps.map(podEpisodeRow).join('')
-    :'<p class="sub2">No episodes match those filters — loosen one.</p>');
+  const nPlayed=podEpisodes.filter(e=>e.played).length;
+  const nArch=podEpisodes.filter(e=>e.archived).length;
+  body+=`<p class="sub2">${shownEps.length} of ${podEpisodes.length} episodes, newest first · ${nPlayed} played · ${nArch} archived${podEpArchivedView?' (showing archived)':' (hidden)'} · swipe a row right for played, left to archive</p>`
+   +(shownEps.length?shownEps.map(ep=>podEpisodeRow(ep,true)).join('')
+    :`<p class="sub2">${podEpArchivedView?'Nothing archived for this show yet.':'No episodes match those filters — loosen one.'}</p>`);
  }
  const queue=(podState&&podState.queue)||[];
  if(queue.length)body+=`<h2>Up next</h2><label class="check"><input type="checkbox" id="podSetAutoplay" ${s.autoplay_next!==false?'checked':''}> Autoplay next queued episode when one ends</label>`+queue.map((ep,i)=>`
@@ -681,9 +709,9 @@ function podHTML(){
   <button data-pod-up="${i}" ${i===0?'disabled':''}>↑</button>
   <button data-pod-down="${i}" ${i===queue.length-1?'disabled':''}>↓</button>
   <button data-pod-dequeue="${esc(ep.key)}">Remove</button></div></div></div>`).join('');
- const hist=((podState&&podState.history)||[]).filter(h=>h.episode&&h.episode.key);
+ const hist=((podState&&podState.history)||[]).filter(h=>h.episode&&h.episode.key&&!h.archived);
  if(hist.length)body+=`<h2>History</h2>`+hist.slice(0,15).map(h=>podEpisodeRow(
-   Object.assign({},h.episode,{position:h.position,played:h.played}))).join('');
+   Object.assign({},h.episode,{position:h.position,played:h.played,archived:!!h.archived}))).join('');
  const marks=(podState&&podState.bookmarks)||[];
  if(marks.length)body+=`<h2>Bookmarks</h2><div class="row"><button id="podMarksExport">⬇ Export bookmarks (.md)</button></div>`+marks.map(b=>`
   <div class="gig"><div style="flex:1;min-width:0"><div class="gt">${esc((b.episode&&b.episode.title)||'')}</div>
@@ -714,6 +742,7 @@ function podHTML(){
  ${Object.keys(byShow).sort().map(show=>`<p class="sub2" style="margin:4px 0">${esc(show)} — ${fmtMB(byShow[show])}</p>`).join('')}
  <label class="check"><input type="checkbox" id="podSetWifi" ${s.wifi_only_downloads?'checked':''}> Wi-Fi only downloads</label>
  <label class="check"><input type="checkbox" id="podSetAutoDel" ${s.auto_delete_played?'checked':''}> Delete offline copy when an episode finishes</label>
+ <label class="check"><input type="checkbox" id="podSetAutoArchive" ${s.auto_archive_played?'checked':''}> 🗄 Archive episode when it finishes (hide it from lists)</label>
  <label class="check">Keep latest <select id="podSetKeep">
  ${[0,1,3,5,10].map(n=>`<option value="${n}" ${(+s.keep_latest_n||0)===n?'selected':''}>${n===0?'all':n}</option>`).join('')}
  </select> downloaded per show</label>
@@ -775,7 +804,7 @@ function podDetailHTML(){
    const spanIdx=(p.spans||[]).findIndex(sp=>sp.status!=='denied'&&seg.start>=sp.start&&seg.start<sp.end);
    return `<p class="podline${spanIdx>=0?' adline':''}" data-start="${seg.start}"><button class="chip" data-pod-seek="${seg.start}">${podFmt(seg.start)}</button> ${esc(seg.text)}${spanIdx>=0?` <button class="chip" data-pod-span-deny="${spanIdx}">✕ wasn't an advert</button>`:''}</p>`}).join('');
  return `<div class="panel" id="podDetailPanel"><div class="big">${esc(d.title||'')}</div>
- <p class="sub2" style="margin:6px 0 0">${esc(d.show_title||'')} · ${podDate(d.published)}${d.duration?' · '+podFmt(d.duration):''}${d.played?' · Played':''}${d.position>30&&!d.played?' · '+podFmt(d.position)+' in':''}</p>
+ <p class="sub2" style="margin:6px 0 0">${esc(d.show_title||'')} · ${podDate(d.published)}${d.duration?' · '+podFmt(d.duration):''}${d.played?' · ✓ Played':''}${d.archived?' · 🗄 Archived':''}${d.position>30&&!d.played?' · '+podFmt(d.position)+' in':''}</p>
  <p class="sub2" style="margin:4px 0 0">${statusText}</p>
  ${(d.guests&&d.guests.length)?`<div class="chips" style="margin-top:8px">${d.guests.map(g=>`<button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}${g.confidence==='medium'?' (likely)':''}</button>`).join('')}</div>
  <p class="sub2" style="margin:4px 0 0">Guest${d.guests.length===1?'':'s'} named in the episode ${d.guests[0].source==='title'?'title':'description'} — tap to find their other episodes.</p>`:''}
@@ -794,6 +823,8 @@ function podDetailHTML(){
  <button id="podDownloadBtn">⬇ Offline</button>
  <button id="podChaptersBtn">☰ Chapters</button>
  <button id="podShareBtn">🔗 Share this moment</button>
+ <button data-pod-mark-played="${esc(d.key)}">${d.played?'↩ Mark unplayed':'✓ Mark played'}</button>
+ <button data-pod-archive="${esc(d.key)}">${d.archived?'↩ Restore':'🗄 Archive'}</button>
  <button id="podDetailClose">Close</button></div>
  ${(podSimilar&&podSimilar.length)?`<h2>More like this</h2><p class="sub2">Same guest or shared topics across your shows — basis on each row.</p>`+podSimilar.map(podEpisodeRow).join(''):''}
  ${(!p.chapters||!p.chapters.length)&&podChapters.length?`<h2>Chapters (from the feed)</h2>`+podChapters.map(c=>`
@@ -1259,6 +1290,58 @@ async function podProcess(ep,silent){
   }
  }catch(e){if(!silent)toast(e.message)}
 }
+// FP222-226 mark played / archive, bulk, swipe, undo.
+function podUndoToast(msg,fn){
+ toast(msg);
+ const old=document.getElementById('podUndoBtn');if(old)old.remove();
+ const u=document.createElement('button');u.id='podUndoBtn';u.textContent='Undo';
+ u.style.cssText='position:fixed;right:14px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:25;background:#fff;color:#000;border:none;border-radius:999px;font-weight:800;padding:12px 18px;box-shadow:0 6px 24px rgba(0,0,0,.45)';
+ u.onclick=async()=>{u.remove();await fn()};
+ document.body.appendChild(u);setTimeout(()=>u.remove(),8000);
+}
+function podApplyFlagsLocal(keys,flags){
+ const keySet=new Set(keys);
+ const pools=[podEpisodes,podDiscover||[],podSimilar||[]];
+ pools.forEach(pool=>pool.forEach(ep=>{
+  if(ep&&keySet.has(ep.key)){
+   if(flags.played!==undefined)ep.played=flags.played;
+   if(flags.archived!==undefined)ep.archived=flags.archived;}}));
+ if(podDetail&&keySet.has(podDetail.key)){
+  if(flags.played!==undefined)podDetail.played=flags.played;
+  if(flags.archived!==undefined)podDetail.archived=flags.archived;}
+ if(podState){
+  (podState.history||[]).forEach(h=>{
+   if(keySet.has(h.key)){
+    if(flags.played!==undefined)h.played=flags.played;
+    if(flags.archived!==undefined)h.archived=flags.archived;}});
+  if(flags.archived)podState.queue=(podState.queue||[])
+   .filter(ep=>!keySet.has(ep.key));}
+}
+async function podSetFlags(episodes,flags,msg){
+ const eps=(episodes||[]).filter(ep=>ep&&ep.key);
+ if(!eps.length){toast('Nothing selected');return}
+ const prev=eps.map(ep=>({ep:ep,played:!!ep.played,
+  archived:!!ep.archived}));
+ podApplyFlagsLocal(eps.map(ep=>ep.key),flags);render();
+ try{
+  await podApi('/api/podcasts/episode-flags',{method:'POST',
+   body:JSON.stringify({episodes:eps,
+    played:flags.played,archived:flags.archived})});
+ }catch(e){toast(e.message);podLoad();return}
+ podUndoToast(msg,async()=>{
+  const groups={};
+  prev.forEach(x=>{const g=(x.played?'1':'0')+(x.archived?'1':'0');
+   (groups[g]=groups[g]||{played:x.played,archived:x.archived,
+    eps:[]}).eps.push(x.ep)});
+  for(const g of Object.values(groups)){
+   podApplyFlagsLocal(g.eps.map(ep=>ep.key),
+    {played:g.played,archived:g.archived});
+   try{await podApi('/api/podcasts/episode-flags',
+    {method:'POST',body:JSON.stringify({episodes:g.eps,
+     played:g.played,archived:g.archived})})}catch(e){}}
+  render();toast('Undone ↩');podLoad();});
+ podLoad();
+}
 function podBind(){
  const openBtn=$('podOpenBtn');
  if(openBtn)openBtn.onclick=()=>{podOpen=true;tab='Home';homeTab='Listen';render();window.scrollTo(0,0);if(!podState)podLoad()};
@@ -1282,7 +1365,7 @@ function podBind(){
  document.querySelectorAll('[data-pod-open-show]').forEach(b=>b.onclick=async()=>{
   toast('Loading episodes…');
   try{const d=await podApi('/api/podcasts/feed?url='+encodeURIComponent(b.dataset.podOpenShow));
-   podShow=Object.assign({},d.show,{feed_url:b.dataset.podOpenShow});podEpisodes=d.episodes;podStartHere=d.start_here||null;podEpLen='';podEpGuestOnly=podEpUnplayed=podEpAdReady=false;render();window.scrollTo(0,0)}
+   podShow=Object.assign({},d.show,{feed_url:b.dataset.podOpenShow});podEpisodes=d.episodes;podStartHere=d.start_here||null;podEpLen='';podEpGuestOnly=podEpUnplayed=podEpAdReady=podEpHidePlayed=podEpArchivedView=false;podSelectMode=false;podSelected=new Set();render();window.scrollTo(0,0)}
   catch(e){const t=b.dataset.podShowTitle;toast(t?t+': '+e.message:e.message)}});
  // FP182e: Folder/Remove live behind the compact card's overflow.
  document.querySelectorAll('[data-pod-sub-more]').forEach(b=>b.onclick=()=>{
@@ -1383,6 +1466,79 @@ function podBind(){
   podEpUnplayed=!podEpUnplayed;render()});
  document.querySelectorAll('[data-pod-epadready]').forEach(b=>b.onclick=()=>{
   podEpAdReady=!podEpAdReady;render()});
+ document.querySelectorAll('[data-pod-ephideplayed]').forEach(b=>b.onclick=()=>{
+  podEpHidePlayed=!podEpHidePlayed;render()});
+ document.querySelectorAll('[data-pod-eparchived]').forEach(b=>b.onclick=()=>{
+  podEpArchivedView=!podEpArchivedView;render()});
+ document.querySelectorAll('[data-pod-mark-played]').forEach(b=>b.onclick=()=>{
+  const ep=podFindEpisode(b.dataset.podMarkPlayed);if(!ep)return;
+  podSetFlags([ep],{played:!ep.played},
+   ep.played?'Marked unplayed ↩':'Marked played ✓')});
+ document.querySelectorAll('[data-pod-archive]').forEach(b=>b.onclick=()=>{
+  const ep=podFindEpisode(b.dataset.podArchive);if(!ep)return;
+  podSetFlags([ep],{archived:!ep.archived},
+   ep.archived?'Restored ↩':'Archived 🗄 — hidden from lists')});
+ document.querySelectorAll('[data-pod-select-mode]').forEach(b=>b.onclick=()=>{
+  podSelectMode=!podSelectMode;if(!podSelectMode)podSelected=new Set();render()});
+ document.querySelectorAll('[data-pod-select]').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.podSelect;
+  if(podSelected.has(k))podSelected.delete(k);else podSelected.add(k);
+  render()});
+ const selEps=()=>podEpisodes.filter(ep=>podSelected.has(ep.key));
+ document.querySelectorAll('[data-pod-sel-played]').forEach(b=>b.onclick=()=>{
+  const eps=selEps();podSelected=new Set();
+  podSetFlags(eps,{played:true},eps.length+' marked played ✓')});
+ document.querySelectorAll('[data-pod-sel-unplayed]').forEach(b=>b.onclick=()=>{
+  const eps=selEps();podSelected=new Set();
+  podSetFlags(eps,{played:false},eps.length+' marked unplayed ↩')});
+ document.querySelectorAll('[data-pod-sel-archive]').forEach(b=>b.onclick=()=>{
+  const eps=selEps();podSelected=new Set();
+  podSetFlags(eps,{archived:true},eps.length+' archived 🗄')});
+ document.querySelectorAll('[data-pod-sel-restore]').forEach(b=>b.onclick=()=>{
+  const eps=selEps();podSelected=new Set();
+  podSetFlags(eps,{archived:false},eps.length+' restored ↩')});
+ document.querySelectorAll('[data-pod-sel-clear]').forEach(b=>b.onclick=()=>{
+  podSelected=new Set();render()});
+ document.querySelectorAll('[data-pod-bulk-older]').forEach(b=>b.onclick=()=>{
+  const eps=podEpisodes.slice(1).filter(ep=>!ep.played);
+  if(!eps.length){toast('Nothing older left to mark');return}
+  if(!confirm('Mark '+eps.length+' episodes older than the latest as played?'))return;
+  podSetFlags(eps,{played:true},
+   eps.length+' older episodes marked played ✓')});
+ document.querySelectorAll('[data-pod-bulk-archive-played]').forEach(b=>b.onclick=()=>{
+  const eps=podEpisodes.filter(ep=>ep.played&&!ep.archived);
+  if(!eps.length){toast('No played episodes to archive');return}
+  if(!confirm('Archive '+eps.length+' played episodes? They hide from lists; nothing is deleted.'))return;
+  podSetFlags(eps,{archived:true},
+   eps.length+' played episodes archived 🗄')});
+ // FP226 swipe: right = played/unplayed, left = archive/restore.
+ document.querySelectorAll('[data-pod-swipe]').forEach(wrap=>{
+  const inner=wrap.querySelector('.gig');if(!inner)return;
+  let x0=0,y0=0,dx=0,active=false;
+  wrap.addEventListener('touchstart',e=>{
+   const t=e.changedTouches[0];x0=t.clientX;y0=t.clientY;dx=0;active=true;
+   inner.style.transition='none'},{passive:true});
+  wrap.addEventListener('touchmove',e=>{
+   if(!active)return;const t=e.changedTouches[0];
+   dx=t.clientX-x0;const dy=t.clientY-y0;
+   if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)){
+    e.preventDefault();
+    inner.style.transform='translateX('
+     +Math.max(-110,Math.min(110,dx))+'px)'}},{passive:false});
+  wrap.addEventListener('touchend',()=>{
+   if(!active)return;active=false;
+   inner.style.transition='';inner.style.transform='';
+   if(Math.abs(dx)<70)return;
+   const suppress=e=>{e.preventDefault();e.stopPropagation();
+    document.removeEventListener('click',suppress,true)};
+   document.addEventListener('click',suppress,true);
+   setTimeout(()=>document.removeEventListener('click',suppress,true),400);
+   const ep=podFindEpisode(wrap.dataset.podSwipe);if(!ep)return;
+   if(dx>0)podSetFlags([ep],{played:!ep.played},
+    ep.played?'Marked unplayed ↩':'Marked played ✓');
+   else podSetFlags([ep],{archived:!ep.archived},
+    ep.archived?'Restored ↩':'Archived 🗄 — hidden from lists')});
+ });
  const briefBtn=$('podBriefBtn');if(briefBtn)briefBtn.onclick=async()=>{
   if(!podDetail)return;toast('Making the brief…');
   try{podBrief=await podApi('/api/podcasts/brief',{method:'POST',
@@ -1417,11 +1573,12 @@ function podBind(){
    autoplay_next:$('podSetAutoplay')?$('podSetAutoplay').checked:true,
    wifi_only_downloads:$('podSetWifi')?$('podSetWifi').checked:false,
    auto_delete_played:$('podSetAutoDel')?$('podSetAutoDel').checked:false,
+   auto_archive_played:$('podSetAutoArchive')?$('podSetAutoArchive').checked:false,
    keep_latest_n:$('podSetKeep')?+$('podSetKeep').value:0};
   try{const d=await podApi('/api/podcasts/settings',{method:'PUT',body:JSON.stringify(payload)});
    if(podState)podState.settings=d.settings;toast('Saved ✓')}catch(e){toast(e.message)}};
  ['podSetAds','podSetPromo','podSetIntro','podSetAuto','podSetSilence','podSetVoice',
-  'podSetAutoplay','podSetWifi','podSetAutoDel','podSetKeep'].forEach(id=>{
+  'podSetAutoplay','podSetWifi','podSetAutoDel','podSetAutoArchive','podSetKeep'].forEach(id=>{
   const el=$(id);if(el)el.onchange=saveSettings});
 
  const fkSave=$('podFreeKeySave');if(fkSave)fkSave.onclick=async()=>{
