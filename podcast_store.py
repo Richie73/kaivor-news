@@ -381,6 +381,16 @@ class PodcastStore:
         now = datetime.now(timezone.utc).isoformat()
         show = show or {}
         latest = (episodes or [{}])[0] if episodes else {}
+        # FP230: never store a monogram placeholder or plain
+        # http artwork (mixed-content blocked on the phone);
+        # upgrade http, treat data: as no artwork so a real
+        # stored tile is never overwritten by a placeholder.
+        _art = str(show.get("artwork") or "")
+        if _art.startswith("data:"):
+            _art = ""
+        elif _art.startswith("http://"):
+            _art = "https://" + _art[len("http://"):]
+        show = {**show, "artwork": _art}
         with self._connection() as conn:
             if error:
                 conn.execute(

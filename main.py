@@ -7274,7 +7274,9 @@ def api_cron_podcasts_refresh():
             show, episodes = podcast_lib.fetch_feed(
                 sub["feed_url"], limit=5)
             store.update_feed_meta(sub["feed_url"], show, episodes)
-            real_art = podcast_lib.valid_artwork(
+            # FP230: real = https the browser will show;
+            # monogram/http count as missing, not real.
+            real_art = podcast_lib.real_artwork(
                 show.get("artwork")) and not show.get(
                     "artwork_generated")
             art_loads = None
@@ -7297,6 +7299,7 @@ def api_cron_podcasts_refresh():
                     "artwork": bool(show.get("artwork")),
                     "artwork_real": real_art,
                     "artwork_loads": art_loads,
+                    "artwork_source": show.get("artwork_source", "feed"),
                     "episodes_missing_artwork": sum(
                         1 for e in episodes
                         if not podcast_lib.valid_artwork(
@@ -7324,6 +7327,9 @@ def api_cron_podcasts_refresh():
                     "artwork_broken": [
                         r["title"] for r in ok
                         if r.get("artwork_loads") is False],
+                    "artwork_monogram": [
+                        r["title"] for r in ok
+                        if not r.get("artwork_real")],
                     "unreachable": [r for r in results if not r["ok"]],
                     "shows": results})
 

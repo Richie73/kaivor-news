@@ -503,7 +503,7 @@ function podMono(title){const w=String(title||'Podcast').split(/[^A-Za-z0-9]+/).
  let h=0;for(const c of String(title||''))h=(h*31+c.charCodeAt(0))%360;
  return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><rect width='600' height='600' fill='hsl(${h},45%,26%)'/><text x='300' y='360' font-family='sans-serif' font-size='240' font-weight='700' fill='#fff' text-anchor='middle'>${ini}</text></svg>`)}
 function podArtErr(img){img.onerror=null;img.src=podMono(img.dataset.artTitle||'Podcast')}
-function podArt(url,title,style){return `<img src="${esc(url||podMono(title))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-art-title="${esc(title||'')}" onerror="podArtErr(this)"${style?` style="${style}"`:''}>`}
+function podArt(url,title,style){url=String(url||'').replace(/^http:\/\//,'https://');return `<img src="${esc(url||podMono(title))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-art-title="${esc(title||'')}" onerror="podArtErr(this)"${style?` style="${style}"`:''}>`}
 async function podLoadRecs(){if(podRecs||podRecsLoading)return;podRecsLoading=true;
  try{podRecs=await podApi('/api/podcasts/recommendations')}catch(e){podRecs={results:[],error:e.message}}
  podRecsLoading=false;if(podOpen)render()}

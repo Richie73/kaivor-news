@@ -1,0 +1,7 @@
+FP230 Encore Podcasts artwork backfill (30 Dec 2026)
+Dan Carlin / Grounded monograms: feed artwork was plain
+http, blocked as mixed content on the https PWA. Chain now
+feed https art -> iTunes Search artwork (exact feed/title
+match) -> https-upgraded feed art -> monogram. Stored rows
+never hold monograms or http art; audit counts monogram/
+http as missing and names them. SW fp230-v1.

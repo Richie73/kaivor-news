@@ -66,4 +66,4 @@ def test_identity_fallback_and_named_toast_wiring():
     assert "b.dataset.podShowTitle" in tpl
     assert "{#" not in tpl
     sw = (ROOT / "static/service-worker.js").read_text()
-    assert "fp229-v1" in sw
+    assert "fp230-v1" in sw

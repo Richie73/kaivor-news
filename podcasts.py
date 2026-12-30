@@ -77,12 +77,30 @@ def valid_artwork(url):
         or url.startswith("data:image/"))
 
 
+def real_artwork(url):
+    """FP230: artwork the phone browser will actually show.
+    http:// on the https PWA is mixed content and gets blocked
+    (Dan Carlin / Grounded monograms, 30 Dec screenshot), and a
+    data: monogram is a placeholder, not real artwork."""
+    return isinstance(url, str) and url.startswith("https://")
+
+
+def upgrade_artwork(url):
+    """http -> https (most podcast art hosts serve both)."""
+    if isinstance(url, str) and url.startswith("http://"):
+        return "https://" + url[len("http://"):]
+    return url or ""
+
+
 def ensure_artwork(item, fallback_title=""):
     """Fill item['artwork'] with a monogram when missing/broken.
     Returns True when a real URL was already present."""
     if not isinstance(item, dict):
         return False
     if valid_artwork(item.get("artwork")):
+        # FP230: stored http artwork is blocked as mixed
+        # content on the phone; upgrade in the payload.
+        item["artwork"] = upgrade_artwork(item["artwork"])
         return True
     item["artwork"] = monogram_artwork(
         item.get("show_title") or item.get("title")
@@ -143,6 +161,65 @@ def search_podcasts(term, limit=25, getter=None):
             "episode_count": r.get("trackCount"),
         })
     return out
+
+
+_ITUNES_ART_CACHE = {}
+
+
+def _norm_title(t):
+    return re.sub(r"[^a-z0-9]+", " ", str(t or "").lower()).strip()
+
+
+def _norm_feed(u):
+    return re.sub(r"^https?://", "", str(u or "").strip().lower()).rstrip("/")
+
+
+def itunes_artwork(title, feed_url="", getter=None):
+    """FP230: Apple artwork backfill. Match by feed URL first,
+    then exact normalised title — never a fuzzy guess, so a
+    same-named different show cannot steal the tile."""
+    key = (_norm_title(title), _norm_feed(feed_url))
+    if key in _ITUNES_ART_CACHE:
+        return _ITUNES_ART_CACHE[key]
+    art = ""
+    try:
+        for r in search_podcasts(title, limit=10, getter=getter):
+            if feed_url and _norm_feed(r.get("feed_url")) == _norm_feed(feed_url):
+                art = r.get("artwork") or ""
+                break
+            if _norm_title(r.get("title")) == _norm_title(title) and r.get("artwork"):
+                art = r["artwork"]
+                # keep scanning for an exact feed match
+    except Exception:
+        art = ""
+    art = upgrade_artwork(art)
+    if not real_artwork(art):
+        art = ""
+    _ITUNES_ART_CACHE[key] = art
+    return art
+
+
+def backfill_artwork(show, episodes, getter=None):
+    """FP230 chain: feed https art -> iTunes art (feed art
+    missing/monogram or plain http) -> https-upgraded feed art
+    -> monogram. Episodes inheriting the show tile follow."""
+    art = show.get("artwork") or ""
+    if real_artwork(art):
+        return show
+    itunes = itunes_artwork(show.get("title"), show.get("feed_url"),
+                            getter=getter)
+    chosen = itunes or upgrade_artwork(art)
+    if real_artwork(chosen):
+        old = art
+        show["artwork"] = chosen
+        show.pop("artwork_generated", None)
+        show["artwork_source"] = "itunes" if itunes else "feed-https"
+        for ep in episodes or []:
+            if not real_artwork(ep.get("artwork")) or ep.get("artwork") == old:
+                ep["artwork"] = chosen
+    else:
+        ensure_artwork(show)
+    return show
 
 
 def _text(el, path):
@@ -404,7 +481,11 @@ def fetch_feed(feed_url, limit=60):
             if attempt == 1 and not unpack:
                 raise
             time.sleep(1.5)
-    return parse_feed(result["content"], feed_url, limit)
+    show, episodes = parse_feed(result["content"], feed_url, limit)
+    # FP230: http/missing feed art -> iTunes backfill so the
+    # stored row and grid get artwork the browser will show.
+    backfill_artwork(show, episodes)
+    return show, episodes
 
 
 def parse_opml(xml_bytes):

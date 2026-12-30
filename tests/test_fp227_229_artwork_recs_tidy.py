@@ -105,7 +105,7 @@ def test_home_tidy_wiring():
     assert "/api/podcasts/recommendations" in MAIN
     assert "artwork_broken" in MAIN
     sw = (ROOT / "static/service-worker.js").read_text()
-    assert "fp229-v1" in sw
+    assert "fp230-v1" in sw
     # Preserved features.
     for marker in ("data-pod-mark-played", "data-pod-archive",
                    "Cut ads", "podResumeAt"):
