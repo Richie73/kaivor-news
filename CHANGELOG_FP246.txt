@@ -1,0 +1,9 @@
+FP246 Encore Podcasts listening diary (31 Dec 2026)
+- stats() gains diary: recently finished episodes (played +
+  updated_at), listening by day for the last 14 days (zero days
+  shown, not hidden), and top guests this calendar month from
+  history payload guests, else extracted from episode titles
+  via podcasts.extract_guests (never invented).
+- New collapsed "Listening diary" fold under Your listening:
+  compact rows, 14-day bars, streak repeated in the diary
+  header (the streak itself stays FP192's).

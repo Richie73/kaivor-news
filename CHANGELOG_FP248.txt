@@ -1,0 +1,13 @@
+FP248 Encore Podcasts chapter-aware skipping (31 Dec 2026)
+- Chapters titled Ads/Sponsors/Advertisement/Ad break etc.
+  (publisher or AI, same shape) become ad skip spans merged
+  with transcript-mapped spans; explicit titles only, capped
+  at 30 minutes, unknown end dropped rather than guessed.
+- Respects the Skip adverts toggle; toast "Skipped chapter:
+  Ads" with the usual Undo and skip-event recording. Undo now
+  keeps the span marked skipped for this listen (deleting the
+  mark made timeupdate re-skip instantly).
+- Now Playing gains previous/next chapter buttons with the
+  current chapter title (updates during playback); chapter
+  lists mark advert chapters as skipped; publisher chapter at
+  0:00 is kept (pre-roll).

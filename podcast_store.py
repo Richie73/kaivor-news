@@ -180,6 +180,172 @@ def decrypt_secret(blob):
 
 
 
+# ---- FP244/FP246 pure aggregations (fixture-tested) ---------------
+def clean_skip_feedback(episode, at_seconds):
+    """Validate one 'advert slipped through' report.
+
+    Returns (episode_key, show_title, episode_title, at_seconds)
+    or None when there is no episode to attach it to. Position is
+    clamped to a sane episode length; a missing position is 0,
+    never invented.
+    """
+    ep = episode or {}
+    key = str(ep.get("key") or "")[:200]
+    if not key:
+        return None
+    try:
+        at = float(at_seconds or 0)
+    except (TypeError, ValueError):
+        at = 0.0
+    if not math.isfinite(at):
+        at = 0.0
+    at = max(0.0, min(6 * 3600.0, at))
+    return (key, str(ep.get("show_title") or "")[:300],
+            str(ep.get("title") or "")[:300], at)
+
+
+def aggregate_skip_report(skip_rows, feedback_rows):
+    """FP244 per-show ad report from raw rows.
+
+    skip_rows: (show_title, kind, seconds) from
+    podcast_skip_events — only kind='ad' counts as adverts cut
+    (promos/intros stay separate, FP240 rule).
+    feedback_rows: (show_title, count) slipped-through reports.
+    Shows with only slipped-through reports still appear, so a
+    show whose adverts are never mapped is visible, not hidden.
+    Sorted by minutes saved, then slipped count.
+    """
+    shows = {}
+    for row in skip_rows or []:
+        # rows are (show, kind, seconds[, count]) — count lets
+        # stats() pass SQL-grouped rows instead of every event.
+        parts = list(row)
+        show = parts[0] if len(parts) > 0 else ""
+        kind = parts[1] if len(parts) > 1 else ""
+        seconds = parts[2] if len(parts) > 2 else 0
+        count = parts[3] if len(parts) > 3 else 1
+        if kind != "ad":
+            continue
+        name = str(show or "").strip() or "Unknown show"
+        entry = shows.setdefault(name, {
+            "show_title": name, "ad_skips": 0,
+            "ad_skipped_seconds": 0, "slipped": 0})
+        try:
+            entry["ad_skips"] += max(0, int(count or 0))
+        except (TypeError, ValueError):
+            entry["ad_skips"] += 1
+        try:
+            entry["ad_skipped_seconds"] += max(
+                0.0, float(seconds or 0))
+        except (TypeError, ValueError):
+            pass
+    slipped_total = 0
+    for row in feedback_rows or []:
+        show, count = (list(row) + ["", 0])[:2]
+        try:
+            n = max(0, int(count or 0))
+        except (TypeError, ValueError):
+            n = 0
+        slipped_total += n
+        if not n:
+            continue
+        name = str(show or "").strip() or "Unknown show"
+        entry = shows.setdefault(name, {
+            "show_title": name, "ad_skips": 0,
+            "ad_skipped_seconds": 0, "slipped": 0})
+        entry["slipped"] += n
+    out = []
+    for entry in shows.values():
+        secs = round(entry["ad_skipped_seconds"])
+        out.append({**entry, "ad_skipped_seconds": secs,
+                    "minutes_saved": round(secs / 60.0, 1)})
+    out.sort(key=lambda e: (-e["ad_skipped_seconds"],
+                            -e["slipped"],
+                            e["show_title"].lower()))
+    return {"per_show": out, "slipped_total": slipped_total}
+
+
+def aggregate_diary(finished_rows, day_rows, today=None,
+                    guest_extractor=None):
+    """FP246 listening diary from raw rows.
+
+    finished_rows: dicts {episode: payload, updated_at: iso} for
+    played episodes, newest first (order preserved, capped 10).
+    day_rows: (day 'YYYY-MM-DD', seconds) listening totals; the
+    last 14 days ending today are returned oldest-first with
+    zero days filled, so gaps are honest, not hidden.
+    Top guests count this calendar month's finished episodes:
+    payload 'guests'/'guest' first, else guest_extractor(title,
+    description, show_title) (podcasts.extract_guests) — names
+    are never invented when neither source names one.
+    """
+    from datetime import date, datetime, timedelta, timezone
+    if today is None:
+        today = datetime.now(timezone.utc).date()
+    elif isinstance(today, str):
+        today = date.fromisoformat(today)
+    finished = []
+    guests = {}
+    month_prefix = today.strftime("%Y-%m")
+    for row in finished_rows or []:
+        ep = (row or {}).get("episode") or {}
+        updated = str((row or {}).get("updated_at") or "")
+        if len(finished) < 10:
+            finished.append({
+                "title": str(ep.get("title") or "")[:300],
+                "show_title": str(ep.get("show_title") or "")[:300],
+                "finished_at": updated,
+            })
+        if not updated.startswith(month_prefix):
+            continue
+        names = []
+        raw = ep.get("guests")
+        if isinstance(raw, list):
+            for g in raw:
+                if isinstance(g, dict) and g.get("name"):
+                    names.append(str(g["name"]))
+                elif isinstance(g, str) and g.strip():
+                    names.append(g.strip())
+        if not names and ep.get("guest"):
+            names.append(str(ep["guest"]).strip())
+        if not names and guest_extractor is not None:
+            try:
+                found = guest_extractor(
+                    ep.get("title") or "",
+                    ep.get("description") or "",
+                    ep.get("show_title") or "")
+            except Exception:
+                found = []
+            for g in found or []:
+                if isinstance(g, dict) and g.get("name"):
+                    names.append(str(g["name"]))
+        for name in dict.fromkeys(n for n in names if n):
+            guests[name] = guests.get(name, 0) + 1
+    by_day = {}
+    for row in day_rows or []:
+        day, seconds = (list(row) + ["", 0])[:2]
+        try:
+            by_day[str(day)] = by_day.get(str(day), 0.0) + max(
+                0.0, float(seconds or 0))
+        except (TypeError, ValueError):
+            continue
+    days = []
+    for offset in range(13, -1, -1):
+        day = today - timedelta(days=offset)
+        days.append({"day": day.isoformat(),
+                     "seconds": round(by_day.get(
+                         day.isoformat(), 0.0))})
+    top_guests = [{"name": name, "episodes": n}
+                  for name, n in sorted(
+                      guests.items(),
+                      key=lambda kv: (-kv[1], kv[0].lower()))[:5]]
+    return {"finished_recent": finished,
+            "listening_by_day": days,
+            "top_guests_month": top_guests,
+            "month": month_prefix}
+
+
+
 class PodcastStore:
     def __init__(self, database_url: str):
         if not database_url:
@@ -287,6 +453,16 @@ class PodcastStore:
                    minutes DOUBLE PRECISION NOT NULL DEFAULT 0,
                    est_gbp DOUBLE PRECISION NOT NULL DEFAULT 0,
                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+                # FP244: 'advert slipped through' reports, so
+                # the per-show report shows misses beside cuts.
+                """CREATE TABLE IF NOT EXISTS
+                   public.podcast_skip_feedback (
+                   id BIGSERIAL PRIMARY KEY,
+                   episode_key TEXT NOT NULL DEFAULT '',
+                   show_title TEXT NOT NULL DEFAULT '',
+                   episode_title TEXT NOT NULL DEFAULT '',
+                   at_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+                   created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
                 # FP239: overnight auto-prepare run log, so the
                 # settings status line is real data, not a guess.
                 # No feed URLs or episode audio URLs are stored.
@@ -316,6 +492,11 @@ class PodcastStore:
             conn.execute(
                 "ALTER TABLE public.podcast_subscriptions "
                 "ADD COLUMN IF NOT EXISTS auto_prepare "
+                "BOOLEAN NOT NULL DEFAULT FALSE")
+            # FP245: per-show new-episode alerts, default OFF.
+            conn.execute(
+                "ALTER TABLE public.podcast_subscriptions "
+                "ADD COLUMN IF NOT EXISTS notify_new "
                 "BOOLEAN NOT NULL DEFAULT FALSE")
             # FP223: archived flag beside played (hide, never delete).
             conn.execute(
@@ -353,6 +534,7 @@ class PodcastStore:
                           "podcast_settings", "podcast_secrets",
                           "podcast_paid_usage",
                           "podcast_skip_events",
+                          "podcast_skip_feedback",
                           "podcast_auto_prepare_runs",
                           "podcast_listening"):
                 conn.execute(
@@ -368,7 +550,7 @@ class PodcastStore:
                     "SELECT id,feed_url,title,author,artwork,folder,"
                     "latest_episode_at,latest_episode_title,"
                     "feed_status,feed_checked_at,feed_error,"
-                    "auto_prepare "
+                    "auto_prepare,notify_new "
                     "FROM public.podcast_subscriptions "
                     "ORDER BY lower(title)").fetchall()
             return [{"id": r[0], "feed_url": r[1], "title": r[2],
@@ -377,7 +559,8 @@ class PodcastStore:
                      "latest_episode_title": r[7],
                      "feed_status": r[8], "feed_checked_at": r[9],
                      "feed_error": r[10],
-                     "auto_prepare": bool(r[11])} for r in rows]
+                     "auto_prepare": bool(r[11]),
+                     "notify_new": bool(r[12])} for r in rows]
         return with_deadlock_retry(read)
 
     def add_subscription(self, data):
@@ -473,6 +656,16 @@ class PodcastStore:
             cur = conn.execute(
                 "UPDATE public.podcast_subscriptions "
                 "SET auto_prepare=%s WHERE id=%s",
+                (bool(enabled), sub_id))
+            return cur.rowcount > 0
+
+    def set_notify_new(self, sub_id, enabled):
+        """FP245: opt a show in/out of new-episode alerts."""
+        self.ensure_tables()
+        with self._connection() as conn:
+            cur = conn.execute(
+                "UPDATE public.podcast_subscriptions "
+                "SET notify_new=%s WHERE id=%s",
                 (bool(enabled), sub_id))
             return cur.rowcount > 0
 
@@ -1007,6 +1200,24 @@ class PodcastStore:
                  str(kind or "ad")[:40], secs))
             return cur.rowcount > 0
 
+    def record_skip_feedback(self, episode, at_seconds):
+        """FP244: Richie heard an advert that slipped through.
+
+        Stores show/episode/position only — no audio or feed URL
+        (the paid feed URL must never be logged or stored here).
+        Returns False when no episode was given.
+        """
+        cleaned = clean_skip_feedback(episode, at_seconds)
+        if cleaned is None:
+            return False
+        self.ensure_tables()
+        with self._connection() as conn:
+            conn.execute(
+                "INSERT INTO public.podcast_skip_feedback "
+                "(episode_key,show_title,episode_title,at_seconds) "
+                "VALUES (%s,%s,%s,%s)", cleaned)
+        return True
+
     def stats(self):
         """FP192: honest stats, counting from 27 Dec 2026 only."""
         self.ensure_tables()
@@ -1037,8 +1248,35 @@ class PodcastStore:
                     "SELECT kind,COUNT(*),COALESCE(SUM(seconds),0) "
                     "FROM public.podcast_skip_events "
                     "GROUP BY kind").fetchall()
-            return skips, listened, top, days, by_kind
-        skips, listened, top, days, by_kind = \
+                # FP244: per-show ad cuts + slipped-through.
+                skip_rows = conn.execute(
+                    "SELECT show_title,kind,"
+                    "COALESCE(SUM(seconds),0),COUNT(*) "
+                    "FROM public.podcast_skip_events "
+                    "WHERE kind='ad' GROUP BY show_title,kind"
+                ).fetchall()
+                feedback_rows = conn.execute(
+                    "SELECT show_title,COUNT(*) "
+                    "FROM public.podcast_skip_feedback "
+                    "GROUP BY show_title").fetchall()
+                # FP246 diary: finished episodes + last 14 days.
+                finished_rows = conn.execute(
+                    "SELECT payload,updated_at "
+                    "FROM public.podcast_episode_state "
+                    "WHERE played ORDER BY updated_at DESC "
+                    "LIMIT 200").fetchall()
+                from datetime import datetime, timedelta, timezone
+                since = (datetime.now(timezone.utc).date()
+                         - timedelta(days=13)).isoformat()
+                day_rows = conn.execute(
+                    "SELECT day,SUM(seconds) "
+                    "FROM public.podcast_listening "
+                    "WHERE day>=%s GROUP BY day", (since,)).fetchall()
+            return (skips, listened, top, days, by_kind,
+                    skip_rows, feedback_rows, finished_rows,
+                    day_rows)
+        (skips, listened, top, days, by_kind, skip_rows,
+         feedback_rows, finished_rows, day_rows) = \
             with_deadlock_retry(read)
         kinds = {r[0]: {"count": int(r[1] or 0),
                         "seconds": round(float(r[2] or 0))}
@@ -1053,7 +1291,23 @@ class PodcastStore:
         while cursor.isoformat() in dayset:
             streak += 1
             cursor -= timedelta(days=1)
+        # FP244/FP246 aggregations (pure helpers, fixture-tested).
+        report = aggregate_skip_report(skip_rows, feedback_rows)
+        try:
+            from podcasts import extract_guests as _extract
+        except Exception:
+            _extract = None
+        diary = aggregate_diary(
+            [{"episode": _json(r[0], {}),
+              "updated_at": (r[1].isoformat()
+                             if r[1] and hasattr(r[1], "isoformat")
+                             else str(r[1] or ""))}
+             for r in finished_rows],
+            day_rows, guest_extractor=_extract)
         return {
+            "per_show_skips": report["per_show"],
+            "slipped_total": report["slipped_total"],
+            "diary": diary,
             "since": "27 Dec 2026",
             "skips": int(skips[0] or 0),
             "skipped_seconds": round(float(skips[1] or 0)),

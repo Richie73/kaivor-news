@@ -1,0 +1,21 @@
+FP249 Encore interface tidy (31 Dec 2026)
+- Audit counts (template elements): Podcasts home shelves
+  6/4/6/6 -> 4/4/4/4 items (22 -> 16 max above the
+  subscriptions grid), chip rows 5 -> 4 (show-page filters and
+  bulk actions merged into one row), folds 10 -> 11 (diary
+  added collapsed), headings unchanged at 10. Player headings
+  4 -> 3 (chapters folded), Up next 5 -> 3, description
+  600 -> 400 chars; player buttons 24 -> 27 for the new
+  chapter/slipped controls, laid out as one 3-across grid.
+- One compact rhythm scoped to Podcasts home (heading/fold
+  spacing, shared row lines for stats/diary), duplicate
+  "Adverts mapped" status line shortened (the Cut ads button
+  already says it), "Trip downloads" heading inside the
+  Downloads fold renamed "Trip picks".
+- Preserved: 3-across subscription grid, bottom-nav glyphs,
+  PIN letter keyboard (untouched), FP220 resume, Cut ads,
+  pinned playback, paid feed URL never logged/shared.
+- SW fp249-v1. Tests: tests/test_fp244_249_encore_packs.py
+  (18 tests: report/feedback, alert detection, diary, journey
+  fill + chapter spans in Python and JS, Jinja compile,
+  no '{#' trap, SW pin). Nothing visually verified behind PIN.

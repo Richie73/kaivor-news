@@ -1,0 +1,12 @@
+FP244 Encore Podcasts skip report per show + slipped-through (31 Dec 2026)
+- stats() gains per_show_skips (adverts cut + minutes saved per
+  show, podcast_skip_events kind='ad' only) and slipped_total.
+- New podcast_skip_feedback table (RLS on, no policies) and
+  PIN-gated POST /api/podcasts/skip-feedback {episode,
+  at_seconds}; endpoint name added to the guarded mutation list.
+- Player gains an "Advert slipped through" button recording the
+  current position, with a confirming toast and double-tap guard.
+- "Your listening" fold gains compact "Adverts by show" rows
+  (cuts, time saved, slipped count); a show with only
+  slipped-through reports still appears.
+- No audio/feed URL stored in feedback rows.

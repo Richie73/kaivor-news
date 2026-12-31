@@ -228,7 +228,9 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_podcasts_paid_key_clear",
     "api_podcasts_paid_key_test",
     "api_podcasts_auto_prepare",
+    "api_podcasts_notify_new",
     "api_podcasts_skip_event",
+    "api_podcasts_skip_feedback",
     "api_podcasts_processing_map",
     "api_podcasts_skip_event_undo",
     "api_podcasts_chapters",
@@ -7281,7 +7283,28 @@ def api_cron_podcasts_refresh():
         try:
             show, episodes = podcast_lib.fetch_feed(
                 sub["feed_url"], limit=5)
+            # FP245: previous latest must be captured BEFORE
+            # update_feed_meta overwrites it, or a new episode
+            # can never be told from the stored one. Alert only
+            # for opted-in shows (default off), never on the
+            # first-ever meta fill, deduped per episode.
+            prev_at = sub.get("latest_episode_at") or ""
+            prev_title = sub.get("latest_episode_title") or ""
             store.update_feed_meta(sub["feed_url"], show, episodes)
+            alert_sent = False
+            if sub.get("notify_new") and episodes:
+                try:
+                    alert = podcast_lib.new_episode_alert(
+                        prev_at, prev_title, episodes[0],
+                        show.get("title") or sub.get("title") or "")
+                    if alert:
+                        result = record_and_dispatch(
+                            "encore", alert["title"], alert["body"],
+                            "/media?podcasts=1",
+                            dedupe_key=alert["dedupe_key"])
+                        alert_sent = bool(result.get("recorded"))
+                except Exception:
+                    alert_sent = False
             # FP230: real = https the browser will show;
             # monogram/http count as missing, not real.
             real_art = podcast_lib.real_artwork(
@@ -7313,7 +7336,8 @@ def api_cron_podcasts_refresh():
                         if not podcast_lib.valid_artwork(
                             e.get("artwork"))),
                     "latest": (episodes[0]["published"]
-                               if episodes else "")}
+                               if episodes else ""),
+                    "new_episode_alert": alert_sent}
         except Exception as exc:
             reason = str(exc)[:300] or "unreadable"
             try:
@@ -7339,6 +7363,9 @@ def api_cron_podcasts_refresh():
                         r["title"] for r in ok
                         if not r.get("artwork_real")],
                     "unreachable": [r for r in results if not r["ok"]],
+                    "new_episode_alerts": sum(
+                        1 for r in ok
+                        if r.get("new_episode_alert")),
                     "shows": results})
 
 
@@ -7408,6 +7435,24 @@ def api_podcasts_auto_prepare(sub_id):
         return error
     try:
         saved = store.set_auto_prepare(
+            sub_id, bool((request.json or {}).get("enabled")))
+    except Exception:
+        return _podcast_unavailable()
+    if not saved:
+        return jsonify({"success": False,
+                        "error": "No subscription with that id."}), 404
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/subscriptions/<int:sub_id>/notify-new",
+           methods=["PUT"])
+def api_podcasts_notify_new(sub_id):
+    """FP245: per-show opt-in for new-episode alerts."""
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    try:
+        saved = store.set_notify_new(
             sub_id, bool((request.json or {}).get("enabled")))
     except Exception:
         return _podcast_unavailable()
@@ -8017,6 +8062,28 @@ def api_podcasts_skip_event_undo():
             data.get("seconds"))
     except Exception:
         return _podcast_unavailable()
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/skip-feedback", methods=["POST"])
+def api_podcasts_skip_feedback():
+    """FP244: 'advert slipped through' report from the player.
+
+    PIN-gated like every podcast mutation (guarded list above);
+    records show/episode/position for the per-show report.
+    """
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    try:
+        saved = store.record_skip_feedback(
+            data.get("episode") or {}, data.get("at_seconds"))
+    except Exception:
+        return _podcast_unavailable()
+    if not saved:
+        return jsonify({"success": False,
+                        "error": "No episode given."}), 400
     return jsonify({"success": True})
 
 

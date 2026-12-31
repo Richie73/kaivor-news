@@ -1,0 +1,15 @@
+FP245 Encore Podcasts new-episode alerts (31 Dec 2026)
+- podcast_subscriptions.notify_new BOOLEAN, default OFF (like
+  auto_prepare); exposed in state; PUT
+  /api/podcasts/subscriptions/<id>/notify-new toggle endpoint
+  (guarded mutation list), mirroring the auto-prepare pattern.
+- Toggles: show page beside auto-prepare, favourites quick list
+  (now "Auto-prepare & alerts"), and the subscription overflow
+  menu; grid/list meta shows a bell when alerts are on.
+- Cron podcasts-refresh captures the stored latest episode
+  BEFORE update_feed_meta; for opted-in shows a changed latest
+  episode sends an "encore" alert via record_and_dispatch
+  (quiet hours respected), title = show, body = episode title
+  plus guest only when the feed names one, dedupe_key =
+  show + episode date + title hash. No alert on first-ever
+  meta fill or an unchanged/backwards latest episode.

@@ -1,0 +1,13 @@
+FP247 Encore Podcasts trip downloads finish (31 Dec 2026)
+- Journey length picker (1h/2h/4h/8h) in Trip picks: auto-
+  selects unplayed, ad-ready, not-yet-downloaded episodes from
+  the existing queue + recent pool until the journey is covered;
+  unknown durations count as a stated 30-minute estimate and a
+  shortfall is said plainly. Existing manual picker kept.
+- Wi-Fi-only setting respected via one shared check: known
+  mobile data blocks with an honest toast before anything
+  starts; unknown connection type is stated, then proceeds
+  (existing behaviour).
+- Trip downloads are marked in download metadata and delete
+  themselves when the episode finishes, reusing the FP191
+  auto-delete mechanism whether or not that setting is on.

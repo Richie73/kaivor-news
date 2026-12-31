@@ -948,6 +948,79 @@ def generate_chapters(segments, show_title, episode_title,
     return parse_chapters(content, max_seconds=max_seconds)
 
 
+
+# FP248: chapter-aware skipping. Publisher chapters sometimes
+# label the advert break outright ("Ads", "Sponsors"…); AI
+# chapters are told never to make one from an advert, but the
+# same check applies to both. Explicit titles only — a chapter
+# merely mentioning a sponsor in a longer title is content.
+_AD_CHAPTER_RE = re.compile(
+    r"^\s*(?:\d+[.):\-]?\s*)?"
+    r"(?:ads?|adverts?|advertisements?|ad\s*breaks?|"
+    r"commercials?|commercial\s*breaks?|sponsors?|"
+    r"sponsored(?:\s+(?:segment|break|message))?|"
+    r"promo|promotions?|house\s*ads?)"
+    r"(?:\s*(?:break|segment|message|spot))?"
+    r"\s*[!.:\-–—]*\s*$", re.I)
+# A mislabelled chapter must never swallow half an episode.
+CHAPTER_AD_MAX_SECONDS = 1800
+
+
+def is_ad_chapter_title(title):
+    """True only for a chapter titled as an advert break."""
+    return bool(_AD_CHAPTER_RE.match(str(title or "")))
+
+
+def chapter_ad_spans(chapters, duration=0):
+    """Skip spans for ad-titled chapters.
+
+    chapters: [{start, title}] (publisher or AI, same shape).
+    A span runs to the next chapter, or to duration for the
+    last chapter; with no known end it is dropped rather than
+    guessed. Spans are capped and returned in start order with
+    kind 'ad' so the existing skip-ads toggle governs them.
+    """
+    try:
+        dur = max(0.0, float(duration or 0))
+    except (TypeError, ValueError):
+        dur = 0.0
+    clean = []
+    for ch in chapters or []:
+        if not isinstance(ch, dict):
+            continue
+        try:
+            start = float(ch.get("start"))
+        except (TypeError, ValueError):
+            continue
+        title = str(ch.get("title") or "").strip()
+        if start < 0 or not title:
+            continue
+        clean.append({"start": start, "title": title})
+    clean.sort(key=lambda c: c["start"])
+    spans = []
+    for i, ch in enumerate(clean):
+        if not is_ad_chapter_title(ch["title"]):
+            continue
+        end = (clean[i + 1]["start"] if i + 1 < len(clean)
+               else dur)
+        if not end or end <= ch["start"]:
+            continue
+        end = min(end, ch["start"] + CHAPTER_AD_MAX_SECONDS)
+        if dur:
+            end = min(end, dur)
+        if end - ch["start"] < 3:
+            continue
+        spans.append({
+            "start": round(ch["start"], 1),
+            "end": round(end, 1),
+            "kind": "ad",
+            "label": "Chapter: " + ch["title"][:80],
+            "source": "chapter",
+            "chapter_title": ch["title"][:80],
+        })
+    return spans
+
+
 def gemini_chat(system, user, key=None,
                 model="gemini-3.8-flash", timeout=180):
     """FP182m: text call on Richie's free-tier Gemini key.
@@ -1917,6 +1990,55 @@ def annotate_episode(episode):
         episode.get("show_title"))
     ensure_artwork(episode)
     return episode
+
+
+
+def new_episode_alert(prev_published, prev_title, episode,
+                      show_title=""):
+    """FP245: decide a new-episode alert from stored metadata.
+
+    prev_* is what the subscription row held BEFORE this feed
+    check (capture it before update_feed_meta). Returns
+    {title, body, dedupe_key} or None. No alert on the
+    first-ever meta fill (both prev fields empty), and none
+    when the latest episode is unchanged. The guest is named
+    only when the feed's own words name one (extract_guests).
+    """
+    ep = episode or {}
+    published = str(ep.get("published") or "").strip()
+    ep_title = str(ep.get("title") or "").strip()
+    if not ep_title and not published:
+        return None
+    prev_at = str(prev_published or "").strip()
+    prev_t = str(prev_title or "").strip()
+    if not prev_at and not prev_t:
+        return None  # first-ever fill: baseline, not news
+    if published and prev_at and published == prev_at \
+            and ep_title == prev_t:
+        return None
+    if not published and ep_title and ep_title == prev_t:
+        return None
+    if published and prev_at and published < prev_at:
+        return None  # feed went backwards; not a new episode
+    show = str(show_title or ep.get("show_title") or "").strip()
+    guests = extract_guests(ep_title, ep.get("description") or "",
+                            show)
+    body = ep_title or "New episode"
+    if guests and guests[0]["name"].lower() not in body.lower():
+        body += " · with " + guests[0]["name"]
+    slug = re.sub(r"[^a-z0-9]+", "-",
+                  show.lower()).strip("-")[:40] or "show"
+    stamp = (published[:10] if published else
+             hashlib.sha1(ep_title.encode()).hexdigest()[:10])
+    return {
+        "title": "🎧 " + (show or "Encore Podcasts"),
+        "body": body[:300],
+        "dedupe_key": "encore-new-episode-{}-{}-{}".format(
+            slug, stamp,
+            hashlib.sha1(
+                (show + "|" + published + "|" + ep_title)
+                .encode()).hexdigest()[:10]),
+    }
 
 
 BRIEF_SYSTEM = (
