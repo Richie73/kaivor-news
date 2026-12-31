@@ -1,0 +1,9 @@
+FP256 Encore Podcasts Spotify-style bottom bar (31 Dec 2026)
+Mini-player was fixed inside Encore but vanished on reopen and
+never showed on other Kaivor pages. Now: artwork/title/show,
+progress line, +30, play/pause, tap to expand Now Playing,
+swipe away or X to stop (position saved first). A light
+snapshot (no audio/feed URLs) restores the bar paused after
+reopen; play re-resolves the episode and resumes. Other
+Kaivor pages show the same paused bar via /static/podbar.js;
+tap returns to Encore (audio cannot survive page navigation).

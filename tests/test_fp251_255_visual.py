@@ -21,7 +21,7 @@ class Visual(unittest.TestCase):
             self.assertIn(m,T)
     def test_grid_unchanged(self):
         self.assertIn("grid-template-columns:repeat(3,1fr)",T)
-    def test_sw(self): self.assertIn("fp255-v1",SW)
+    def test_sw(self): self.assertIn("fp256-v1",SW)
     def test_js_syntax(self):
         js=re.search(r"<script>(.*)</script>",T,re.S).group(1)
         p=pathlib.Path("/tmp/gt251.js");p.write_text(js)
