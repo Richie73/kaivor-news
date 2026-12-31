@@ -19,4 +19,4 @@ def test_cross_page():
     for f in ('index','reading','investing','cis'):
         assert '/static/podbar.js' in (ROOT/f'templates/{f}.html').read_text(),f
     assert '/media?podcasts=1' in BAR and 'pod_now_bar' in BAR
-def test_sw(): assert 'fp257-v1' in SW
+def test_sw(): assert 'fp258-v1' in SW

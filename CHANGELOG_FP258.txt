@@ -1,0 +1,7 @@
+FP258 Encore bottom bar disappeared (31 Dec 2026)
+Swipe-to-dismiss on the mini bar fired while scrolling with a
+finger starting on the bar, clearing the snapshot. Removed:
+only the close button dismisses (and remembers that episode so
+the bar does not resurrect). Bar raised above the nav, snapshot
+saved on pause/background/close, and if the snapshot is missing
+the bar restores paused from the latest in-progress history.

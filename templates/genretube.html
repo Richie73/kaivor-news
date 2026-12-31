@@ -119,7 +119,7 @@ details.podfold{margin:14px 0 0}details.podfold>summary{font-size:1.08rem;font-w
 .podcont .ct{font-weight:700;font-size:.8rem;line-height:1.25;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .folderchip{display:inline-flex;align-items:center;gap:7px}
 .folderchip img{width:20px;height:20px;border-radius:5px;object-fit:cover}
-#podMini{position:fixed;left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:11;background:rgba(24,24,30,.98);border:1px solid #33333d;border-radius:18px;padding:8px 10px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+#podMini{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;background:rgba(24,24,30,.98);border:1px solid #33333d;border-radius:18px;padding:8px 10px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 28px rgba(0,0,0,.5)}
 #podMini img{width:46px;height:46px;border-radius:12px;object-fit:cover;background:#1f1f26;flex-shrink:0}
 #podMini .mt{flex:1;min-width:0}
 #podMini .mt b{display:block;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -603,6 +603,7 @@ function podBarSave(){if(!podNow)return;
   at:Date.now()})}
 function podBarClear(){try{localStorage.removeItem('pod_now_bar')}catch(e){}}
 function podStopBar(){if(!podRestored)podSavePosition(); // restored: audio at 0, saving would wipe the place (FP220)try{podAudio.pause()}catch(e){}
+ if(podNow)lsSet('pod_bar_dismissed',podNow.key);
  podNow=null;podNP=false;podCar=false;podRestored=false;podBarClear();
  podRenderPlayer()}
 async function podBarPlay(){ // restored bar: resolve full episode, then play
@@ -630,6 +631,15 @@ async function podApi(path,opts){
 }
 async function podLoad(){
  try{podState=await podApi('/api/podcasts/state')}catch(e){podState={error:e.message,subscriptions:[],queue:[],history:[],bookmarks:[],settings:{}}}
+ // FP258: if the snapshot is missing (cleared/never written), restore
+ // the bar paused from the most recent in-progress history episode.
+ if(!podNow&&podState&&podState.history){
+  const dismissed=lsGet('pod_bar_dismissed','');
+  const h=podState.history.find(x=>x&&x.key&&x.key!==dismissed&&!x.played&&!x.archived
+   &&x.episode&&x.episode.title);
+  if(h){const e=h.episode;podNow={key:h.key,title:e.title,show_title:e.show_title,
+    artwork:e.artwork,duration:e.duration||0,position:h.position||0};
+   podRestored=true;podBarSave();podRenderPlayer()}}
  if(podOpen||homeTab==='Listen')render();
  if(podOpen)podLoadRecs();
 }
@@ -1678,11 +1688,8 @@ function podRenderPlayer(){
   const el=$(id);if(el)el.onclick=fn});
  const open=()=>{podNP=true;podRenderPlayer()};
  const mc=$('podMiniClose');if(mc)mc.onclick=podStopBar;
- const miniEl=$('podMini');
- if(miniEl){let sx=0,sy=0;
-  miniEl.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
-  miniEl.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
-   if(dy>48||Math.abs(dx)>90)podStopBar()},{passive:true})}
+ // FP258: no swipe-to-dismiss — scrolling with a finger starting
+ // on the bar was killing it and clearing the snapshot. Only \u2715 dismisses.
  if(podNow)podBarSave();
  const mo=$('podMiniOpen');if(mo)mo.onclick=open;
  const close=$('podNPClose');if(close)close.onclick=()=>{podNP=false;podRenderPlayer()};
@@ -1930,7 +1937,9 @@ podAudio.addEventListener('timeupdate',()=>{
     body:JSON.stringify({episode:podNow,kind:'',seconds:0,
      listened_seconds:listened})}).catch(()=>{})}}
 });
-podAudio.addEventListener('pause',()=>{podSavePosition();podRenderPlayer()});
+podAudio.addEventListener('pause',()=>{podSavePosition();podBarSave();podRenderPlayer()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&podNow)podBarSave()});
+window.addEventListener('pagehide',()=>{if(podNow)podBarSave()});
 podAudio.addEventListener('seeked',()=>{podResumeApplied=true;
  podSavePosition(undefined,{reset:true})});
 podAudio.addEventListener('play',()=>podRenderPlayer());
@@ -1996,7 +2005,7 @@ async function podPlay(ep,fromSeconds){
   if(h&&h.position>0)ep=Object.assign({},ep,
    {position:h.position,played:h.played});}
  if(gen!==podPlayGen)return;
- podNow=ep;podSkipped=new Set();podProcessing=null;podSkipLog=[]; // FP240
+ podNow=ep;try{localStorage.removeItem('pod_bar_dismissed')}catch(e){}podSkipped=new Set();podProcessing=null;podSkipLog=[]; // FP240
  podListenedMark=fromSeconds||ep.position||0;
  podLastSave=Date.now();
  // FP182o: play the exact stitched copy that was transcribed
