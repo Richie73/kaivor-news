@@ -758,6 +758,21 @@ class PodcastStore:
             pos = max(0.0, float(position or 0))
         except (TypeError, ValueError):
             pos = 0.0
+        # FP257: impossible / stale positions never land. A save
+        # beyond the episode's own duration is wrong data, and a
+        # non-seek save jumping >15 min past the saved place is
+        # another episode's clock (switch race) — explicit seeks
+        # arrive with reset=True via the seeked handler.
+        try:
+            dur = float((episode or {}).get("duration") or 0)
+        except (TypeError, ValueError):
+            dur = 0
+        if dur and pos > dur + 60:
+            return False
+        if played is None and not reset and pos > 900:
+            existing = self.episode_states([key]).get(key) or {}
+            if pos > (existing.get("position") or 0) + 900:
+                return False
         # FP220: a ~0 save must not wipe a real saved place unless
         # the user explicitly seeked back (reset) or finished it.
         # The player's first timeupdate on reopen fires at 0

@@ -1,0 +1,7 @@
+FP257 Encore position guard (31 Dec 2026)
+Lex Fridman #506 showed 3:18:37 on first play: during an episode
+switch podNow changed before the new audio loaded, so the previous
+episode's clock could save against the new episode. Saves are now
+bound to the episode actually loaded in the audio element, switches
+pause/detach first with a generation guard, and the server rejects
+positions beyond duration or non-seek jumps over 15 minutes.
