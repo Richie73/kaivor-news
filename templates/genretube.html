@@ -537,6 +537,8 @@ let podLastSkipReport=lsGet('pod_last_skip_report',null); // FP240
 let podDescOpen=false,podChaptersOpen=false,podTranscriptOpen=false;
 let podTripJourney=0; // FP247 journey length in hours (0 = manual picks)
 let podSlippedBusy=false; // FP244 double-tap guard
+let podDlRows=null,podDlChecking=false,podDlError='',podDlLastCheck=0; // FP250 reconciled download rows (null = not checked yet)
+let podDlMenuKey='',podDlConfirmKey=''; // FP250 row menu / inline delete confirm
 // FP227: broken/missing artwork becomes a monogram tile, never blank.
 function podMono(title){const w=String(title||'Podcast').split(/[^A-Za-z0-9]+/).filter(x=>x&&!['the','a','an','of','and'].includes(x.toLowerCase()));
  const ini=(w.slice(0,2).map(x=>x[0]).join('')||'🎧').toUpperCase();
@@ -728,6 +730,257 @@ function podWifiBlock(settings,connection){
  if(!type)return 'unknown';
  return ''}
 // FP247-248 pure helpers end
+
+// FP250 pure helpers start
+// Downloads visibility: reconcile what is actually in Cache
+// Storage against the localStorage metadata, so every offline
+// copy lists as an episode row — including copies whose
+// metadata was lost, and stale entries whose copy is gone.
+function podDlNormUrl(u){
+ try{return new URL(String(u||''),'https://kaivor.invalid/').href}
+ catch(e){return String(u||'')}}
+function podDlMetaEpisode(key,meta){
+ if(!key||!meta||!meta.audio_url)return null;
+ const ep=(meta.episode&&typeof meta.episode==='object')
+  ?Object.assign({},meta.episode):{};
+ ep.key=key;
+ ep.title=ep.title||meta.title||'';
+ ep.show_title=ep.show_title||meta.show_title||'';
+ ep.audio_url=meta.audio_url;
+ ep.artwork=ep.artwork||meta.artwork||'';
+ ep.published=ep.published||meta.published||'';
+ ep.duration=ep.duration||meta.duration||0;
+ ep.feed_url=ep.feed_url||meta.feed_url||'';
+ return ep}
+function podDlReconcile(downloadedKeys,meta,cacheEntries){
+ // cacheEntries: [{url,bytes}] actually in 'kaivor-podcasts'.
+ // Returns rows (newest download first, missing last), the
+ // stale keys whose copy is gone, orphan cache urls with no
+ // metadata, and the real total bytes on the phone.
+ const metaObj=(meta&&typeof meta==='object')?meta:{};
+ const cacheByUrl={};
+ (cacheEntries||[]).forEach(e=>{
+  if(e&&e.url)cacheByUrl[podDlNormUrl(e.url)]=e});
+ const claimed=new Set(),rows=[],staleKeys=[];
+ const keys=[...new Set([...(downloadedKeys||[]),
+  ...Object.keys(metaObj)])];
+ keys.forEach(key=>{
+  const m=metaObj[key]||null;
+  const url=(m&&m.audio_url)||'';
+  const hit=url?cacheByUrl[podDlNormUrl(url)]:null;
+  if(hit){
+   claimed.add(podDlNormUrl(url));
+   rows.push({key:key,cache_url:hit.url,meta:m,
+    episode:podDlMetaEpisode(key,m),
+    bytes:+hit.bytes||+(m&&m.bytes)||0,
+    missing:false,orphan:false});
+  }else{
+   staleKeys.push(key);
+   rows.push({key:key,cache_url:url,meta:m,
+    episode:podDlMetaEpisode(key,m),bytes:0,
+    missing:true,orphan:false});
+  }});
+ const orphanUrls=[];
+ (cacheEntries||[]).forEach(e=>{
+  if(!e||!e.url||claimed.has(podDlNormUrl(e.url)))return;
+  orphanUrls.push(e.url);
+  rows.push({key:'cache:'+e.url,cache_url:e.url,meta:null,
+   episode:null,bytes:+e.bytes||0,missing:false,orphan:true})});
+ rows.sort((a,b)=>{
+  if(a.missing!==b.missing)return a.missing?1:-1;
+  return ((b.meta&&b.meta.at)||0)-((a.meta&&a.meta.at)||0)});
+ const totalBytes=rows.filter(r=>!r.missing)
+  .reduce((sum,r)=>sum+(r.bytes||0),0);
+ return{rows:rows,staleKeys:staleKeys,orphanUrls:orphanUrls,
+  totalBytes:totalBytes}}
+function podDlLabels(meta,episode,adReadyKeys){
+ const labels=[];
+ const ready=!!((meta&&meta.ad_ready===true)
+  ||(episode&&episode.ad_ready)
+  ||(episode&&adReadyKeys&&adReadyKeys.includes(episode.key)));
+ if(ready)labels.push('✂ ad-ready');
+ if(meta&&meta.pinned===true)labels.push('📌 pinned copy');
+ else if(meta&&meta.pinned===false)
+  labels.push('not pinned — adverts may differ');
+ if(meta&&meta.trip)labels.push('🧳 trip');
+ return labels}
+function podDlMetaForDownload(ep,bytes,pinned,trip,at,adReady){
+ // Enriched metadata (FP250): everything a downloads row and
+ // an offline Play need later, without re-fetching the feed.
+ // Description is capped so localStorage stays small.
+ const snap={key:ep.key,guid:ep.guid||'',title:ep.title||'',
+  show_title:ep.show_title||'',audio_url:ep.audio_url||'',
+  artwork:ep.artwork||'',published:ep.published||'',
+  duration:ep.duration||0,feed_url:ep.feed_url||'',
+  description:String(ep.description||'').slice(0,6000),
+  guests:ep.guests||[],chapters_url:ep.chapters_url||'',
+  transcripts:ep.transcripts||[],
+  position:ep.position||0,played:!!ep.played,
+  archived:!!ep.archived};
+ return{show_title:ep.show_title||'',title:ep.title||'',
+  bytes:bytes||0,at:at||Date.now(),audio_url:ep.audio_url||'',
+  pinned:!!pinned,trip:!!trip,artwork:ep.artwork||'',
+  published:ep.published||'',duration:ep.duration||0,
+  feed_url:ep.feed_url||'',ad_ready:!!adReady,episode:snap}}
+function podDlBackfillMeta(meta,live,adReadyKeys){
+ // Fill gaps in older metadata from a live episode object;
+ // never overwrite what the download recorded. True if changed.
+ if(!meta||!live)return false;
+ let changed=false;
+ const fill=(field,value)=>{
+  if((meta[field]==null||meta[field]===''||meta[field]===0)
+     &&value){meta[field]=value;changed=true}};
+ fill('title',live.title);fill('show_title',live.show_title);
+ fill('artwork',live.artwork);fill('published',live.published);
+ fill('duration',live.duration);fill('feed_url',live.feed_url);
+ if(!meta.episode&&live.audio_url){
+  meta.episode=podDlMetaForDownload(live,meta.bytes||0,
+   meta.pinned,meta.trip,meta.at,false).episode;changed=true}
+ if(meta.ad_ready==null&&(live.ad_ready
+    ||(adReadyKeys&&adReadyKeys.includes(live.key)))){
+  meta.ad_ready=true;changed=true}
+ return changed}
+// FP250 pure helpers end
+async function podDlReconcileNow(force){
+ if(podDlChecking)return;
+ if(podDlRows&&!force)return;
+ // A re-rendered open <details> can re-fire toggle; never let
+ // that turn into a reconcile/render loop.
+ if(force&&podDlRows&&Date.now()-podDlLastCheck<3000)return;
+ podDlChecking=true;podDlLastCheck=Date.now();
+ try{
+  const entries=[];
+  if('caches' in window){
+   const cache=await caches.open('kaivor-podcasts');
+   for(const req of await cache.keys()){
+    let bytes=0;
+    try{const hit=await cache.match(req);
+     if(hit){const len=hit.headers.get('content-length');
+      bytes=len?(+len||0):(await hit.clone().blob()).size}}
+    catch(e){}
+    entries.push({url:req.url,bytes:bytes})}}
+  const res=podDlReconcile([...podDownloaded],podDlMeta,entries);
+  // Backfill older metadata (artwork/dates/duration) from any
+  // live episode we already hold, so existing downloads list
+  // in full without re-downloading.
+  const readyKeys=(podState&&podState.ad_ready_keys)||[];
+  let metaChanged=false;
+  res.rows.forEach(row=>{
+   if(row.orphan||!row.meta)return;
+   const live=podFindEpisode(row.key);
+   if(live&&podDlBackfillMeta(row.meta,live,readyKeys)){
+    metaChanged=true;row.episode=podDlMetaEpisode(row.key,row.meta)}});
+  // Stale entries: copy gone, so the entry goes too — the row
+  // stays visible this once, labelled missing, until removed.
+  if(res.staleKeys.length){
+   res.staleKeys.forEach(k=>{
+    podDownloaded.delete(k);delete podDlMeta[k]});
+   metaChanged=true}
+  if(metaChanged){
+   lsSet('pod_downloaded',[...podDownloaded]);
+   lsSet('pod_dl_meta',podDlMeta)}
+  podDlRows=res.rows;podDlError='';
+ }catch(e){
+  podDlError='Could not check the offline copies on this phone.';
+  if(!podDlRows)podDlRows=[]}
+ podDlChecking=false;
+ if(podOpen)render();
+}
+function podDlProvisionalRows(){
+ // Before the cache check lands, rows come from metadata alone
+ // so existing downloads are never hidden behind a spinner.
+ return [...new Set([...podDownloaded,...Object.keys(podDlMeta)])]
+  .map(key=>{const m=podDlMeta[key]||null;
+   return{key:key,cache_url:(m&&m.audio_url)||'',meta:m,
+    episode:podDlMetaEpisode(key,m),bytes:+(m&&m.bytes)||0,
+    missing:false,orphan:false,unchecked:true}})
+  .sort((a,b)=>((b.meta&&b.meta.at)||0)-((a.meta&&a.meta.at)||0))}
+function podDlDisplayEpisode(row){
+ const live=row.orphan?null:podFindEpisode(row.key);
+ const disp=Object.assign({},row.episode||{});
+ if(live)Object.keys(live).forEach(k=>{
+  if(live[k]!=null&&live[k]!==''&&live[k]!==0)disp[k]=live[k]});
+ if(live){disp.played=!!live.played;disp.archived=!!live.archived;
+  if(live.position>0)disp.position=live.position}
+ return disp}
+function podDlRowHTML(row){
+ const ep=podDlDisplayEpisode(row);
+ const meta=row.meta||{};
+ const title=row.orphan?'Downloaded episode — details unknown'
+  :(ep.title||meta.title||'Downloaded episode — details unknown');
+ const show=row.orphan?'':(ep.show_title||meta.show_title||'');
+ const readyKeys=(podState&&podState.ad_ready_keys)||[];
+ const parts=[];
+ if(show)parts.push(esc(show));
+ if(ep.published)parts.push(podDate(ep.published));
+ if(ep.duration)parts.push(podFmt(ep.duration));
+ parts.push(row.missing?'offline copy missing':podMB(row.bytes));
+ if(meta.at)parts.push('downloaded '
+  +podDate(new Date(meta.at).toISOString()));
+ podDlLabels(row.meta,ep,readyKeys).forEach(l=>parts.push(esc(l)));
+ if(ep.played)parts.push('✓ Played');
+ if(ep.archived)parts.push('🗄 Archived');
+ if(ep.position>30&&!ep.played)parts.push(podFmt(ep.position)+' in');
+ if(row.orphan)parts.push('details unknown — the copy is on '
+  +'this phone but Encore has no episode details for it');
+ const menuOpen=podDlMenuKey===row.key;
+ const confirming=podDlConfirmKey===row.key;
+ return `<div class="gig podep${ep.played?' played':''}" style="align-items:flex-start">
+ ${podArt(ep.artwork,show||title,'width:44px;height:44px;border-radius:10px;object-fit:cover;background:#1f1f26;flex-shrink:0')}
+ <div style="flex:1;min-width:0"><div class="gt">${esc(title)}</div>
+ <div class="gs" style="white-space:normal">${parts.join(' · ')}</div>
+ ${row.missing?`<div class="gs" style="white-space:normal;color:#fbbf24">⚠ The offline copy is no longer on this phone, so this entry has been removed from your downloads.</div>
+ <div class="podacts"><button data-pod-dl-remove="${esc(row.key)}">Remove entry</button></div>`
+ :confirming?`<div class="gs" style="white-space:normal">Delete this offline copy? The episode, subscription and history stay.</div>
+ <div class="podacts"><button class="primary" data-pod-dl-delete-yes="${esc(row.key)}">Delete copy</button>
+ <button data-pod-dl-delete-no="${esc(row.key)}">Keep</button></div>`
+ :`<div class="podacts">
+ <button class="primary" data-pod-dl-play="${esc(row.key)}">▶ Play</button>
+ <button data-pod-dl-delete="${esc(row.key)}">Delete copy</button>
+ ${row.orphan?'':`<button class="morebtn" data-pod-dl-menu="${esc(row.key)}" aria-label="More actions" aria-expanded="${menuOpen?'true':'false'}">⋯</button>`}
+ </div>
+ ${menuOpen?`<div class="podmenu">
+ <button data-pod-dl-details="${esc(row.key)}">ℹ Details</button>
+ <button data-pod-dl-mark="${esc(row.key)}">${ep.played?'↩ Mark unplayed':'✓ Mark played'}</button>
+ <button data-pod-dl-archive="${esc(row.key)}">${ep.archived?'↩ Restore':'🗄 Archive'}</button>
+ </div>`:''}`}
+ </div></div>`;
+}
+function podDownloadsHTML(s){
+ // FP250: every offline copy as its own compact row, checked
+ // against Cache Storage when the panel opens.
+ if(podOpenFolds.has('downloads')&&podDlRows===null&&!podDlChecking)
+  podDlReconcileNow();
+ const rows=podDlRows||podDlProvisionalRows();
+ const copies=rows.filter(r=>!r.missing);
+ const total=copies.reduce((sum,r)=>sum+(r.bytes||0),0);
+ const unknownSize=copies.filter(r=>!r.bytes).length;
+ const tripN=copies.filter(r=>r.meta&&r.meta.trip).length;
+ const header=copies.length
+  ?copies.length+' downloaded episode'+(copies.length===1?'':'s')
+   +' · '+(total?podMB(total):'size unknown')
+   +(unknownSize&&total?' known':'')+' on this phone'
+   +(unknownSize?' · '+unknownSize+' size unknown':'')
+   +(tripN?' · 🧳 '+tripN+' trip download'+(tripN===1?'':'s')
+     +' (delete themselves when finished)':'')
+  :'No offline copies on this phone yet.';
+ return `<details class="podfold" data-fold="downloads" ${podOpenFolds.has('downloads')?'open':''}><summary>Downloads (${copies.length})</summary><div class="panel">
+ <p class="sub2" style="margin:0 0 8px">${header} Deleting here only removes the offline copy — subscriptions and history stay.</p>
+ ${podDlChecking?'<p class="sub2" style="margin:0 0 8px">Checking offline copies on this phone…</p>':''}
+ ${podDlError?'<p class="sub2" style="margin:0 0 8px;color:#fbbf24">⚠ '+esc(podDlError)+'</p>':''}
+ ${rows.length?rows.map(podDlRowHTML).join('')
+  :(podDlRows===null||podDlChecking?''
+   :'<p class="sub2" style="margin:0 0 8px">Nothing downloaded yet — use ⬇ Offline on an episode, or pick trip downloads below, and each copy will list here.</p>')}
+ <label class="check"><input type="checkbox" id="podSetWifi" ${s.wifi_only_downloads?'checked':''}> Wi-Fi only downloads</label>
+ <label class="check"><input type="checkbox" id="podSetAutoDel" ${s.auto_delete_played?'checked':''}> Delete offline copy when an episode finishes</label>
+ <label class="check"><input type="checkbox" id="podSetAutoArchive" ${s.auto_archive_played?'checked':''}> 🗄 Archive episode when it finishes (hide it from lists)</label>
+ <label class="check">Keep latest <select id="podSetKeep">
+ ${[0,1,3,5,10].map(n=>`<option value="${n}" ${(+s.keep_latest_n||0)===n?'selected':''}>${n===0?'all':n}</option>`).join('')}
+ </select> downloaded per show</label>
+ ${copies.length?'<div class="row" style="margin-top:8px"><button id="podDlClear">Delete all offline copies</button></div>':''}
+ ${podTripHTML()}
+ </div></details>`;
+}
 function podAllSpans(){
  // FP248: mapped spans + ad-titled chapter spans, merged.
  const mapped=(podProcessing&&podProcessing.spans)||[];
@@ -1095,24 +1348,7 @@ function podHTML(){
   +diary.top_guests_month.map(g=>`<div class="podrowline"><span class="grow">🎙 ${esc(g.name)}</span><span class="mut">${g.episodes} episode${g.episodes===1?'':'s'}</span></div>`).join('')
   :'<p class="sub2" style="margin:10px 0 0">No named guests in this month\'s finished episodes yet.</p>'}
  </div></details>`;
- // FP191 downloads manager
- const dlKeys=[...podDownloaded];
- const byShow={};let dlTotal=0;
- dlKeys.forEach(k=>{const m=podDlMeta[k]||{};const show=m.show_title||'Unknown show';
-  byShow[show]=(byShow[show]||0)+(m.bytes||0);dlTotal+=(m.bytes||0)});
- const fmtMB=b=>b?(b/1048576).toFixed(1)+' MB':'size unknown';
- body+=`<details class="podfold" data-fold="downloads" ${podOpenFolds.has('downloads')?'open':''}><summary>Downloads (${dlKeys.length})</summary><div class="panel">
- <p class="sub2" style="margin:0 0 8px">${dlKeys.length} downloaded episode${dlKeys.length===1?'':'s'} · ${fmtMB(dlTotal)} on this phone${(()=>{const n=dlKeys.filter(k=>(podDlMeta[k]||{}).trip).length;return n?' · 🧳 '+n+' trip download'+(n===1?'':'s')+' (delete themselves when finished)':''})()}. Deleting here only removes the offline copy — subscriptions and history stay.</p>
- ${Object.keys(byShow).sort().map(show=>`<p class="sub2" style="margin:4px 0">${esc(show)} — ${fmtMB(byShow[show])}</p>`).join('')}
- <label class="check"><input type="checkbox" id="podSetWifi" ${s.wifi_only_downloads?'checked':''}> Wi-Fi only downloads</label>
- <label class="check"><input type="checkbox" id="podSetAutoDel" ${s.auto_delete_played?'checked':''}> Delete offline copy when an episode finishes</label>
- <label class="check"><input type="checkbox" id="podSetAutoArchive" ${s.auto_archive_played?'checked':''}> 🗄 Archive episode when it finishes (hide it from lists)</label>
- <label class="check">Keep latest <select id="podSetKeep">
- ${[0,1,3,5,10].map(n=>`<option value="${n}" ${(+s.keep_latest_n||0)===n?'selected':''}>${n===0?'all':n}</option>`).join('')}
- </select> downloaded per show</label>
- ${dlKeys.length?'<div class="row" style="margin-top:8px"><button id="podDlClear">Delete all offline copies</button></div>':''}
- ${podTripHTML()}
- </div></details>`;
+ body+=podDownloadsHTML(s);
  body+=`<details class="podfold" ${podSearchResults?'open':''}><summary>Transcript search</summary>
  <div class="row"><input class="search" id="podTQ" placeholder="Search processed episodes…" style="flex:1;margin:0">
  <button id="podTSearchBtn" style="flex:0 0 96px">Search</button></div>`;
@@ -1615,6 +1851,7 @@ podAudio.addEventListener('ended',async()=>{
   try{const cache=await caches.open('kaivor-podcasts');
    await cache.delete(finished.audio_url);
    podDownloaded.delete(finished.key);delete podDlMeta[finished.key];
+   if(podDlRows)podDlRows=podDlRows.filter(r=>r.key!==finished.key);
    lsSet('pod_downloaded',[...podDownloaded]);lsSet('pod_dl_meta',podDlMeta);
    toast(finishedMeta.trip?'Trip download deleted 🧳':'Offline copy deleted ⬇')}catch(e){}}
  if(podSettings().autoplay_next===false){
@@ -1664,7 +1901,7 @@ async function podPlay(ep,fromSeconds){
   const hit=await cache.match(ep.audio_url);
   if(hit){src=URL.createObjectURL(await hit.blob());toast('Playing offline copy ⬇')}
  }catch(e){}
- if(podComfortOn())podAudio.crossOrigin='anonymous';
+ if(podComfortOn()&&!ep._offline_only)podAudio.crossOrigin='anonymous';
  podAudio.src=src;
  // FP182p: pinned copies may be signed URLs that expire; fall
  // back to the plain enclosure once rather than not playing.
@@ -1674,6 +1911,7 @@ async function podPlay(ep,fromSeconds){
   if(podAudio.crossOrigin){podAudio.removeAttribute('crossorigin');
    podAudio.src=src;podApplyRate(podBaseRate);podAudio.play().catch(()=>{});
    toast('Comfort audio not supported by this show — playing plain');return}
+  if(ep._offline_only){toast('That offline copy could not play — it has not streamed instead');return}
   if(src!==ep.audio_url){src=ep.audio_url;podResumeApplied=!(podResumeAt>0);podAudio.src=src;
    podApplyRate(podBaseRate);
    podAudio.play().catch(()=>{});toast('Pinned copy expired — playing standard copy (adverts may differ)')}};
@@ -1794,8 +2032,8 @@ async function podDownloadEpisode(ep,opts){
  if(wifiBlock==='unknown')
   toast('Wi-Fi only is on (connection type unknown — downloading anyway)');
  else if(wifiBlock)throw new Error(wifiBlock);
- let url=ep.audio_url,pinned=false;
- try{const proc=await podApi('/api/podcasts/processing?key='+encodeURIComponent(ep.key));
+ let url=ep.audio_url,pinned=false,proc=null;
+ try{proc=await podApi('/api/podcasts/processing?key='+encodeURIComponent(ep.key));
   if(proc&&proc.episode&&proc.episode.playback_url){url=proc.episode.playback_url;pinned=true}}catch(e){}
  let resp=null;
  try{resp=await fetch(url);if(!resp.ok)throw new Error('fetch failed')}
@@ -1810,10 +2048,11 @@ async function podDownloadEpisode(ep,opts){
  await cache.put(ep.audio_url,
   new Response(blob,{headers:{'Content-Type':blob.type||'audio/mpeg'}}));
  podDownloaded.add(ep.key);
- podDlMeta[ep.key]={show_title:ep.show_title||'',
-  title:ep.title||'',bytes:blob.size,at:Date.now(),
-  audio_url:ep.audio_url,pinned:pinned,
-  trip:!!(opts&&opts.trip)||!!(podDlMeta[ep.key]||{}).trip};
+ const adReady=!!(ep.ad_ready||(proc&&proc.status==='ready')
+  ||((podState&&podState.ad_ready_keys)||[]).includes(ep.key));
+ podDlMeta[ep.key]=podDlMetaForDownload(ep,blob.size,pinned,
+  !!(opts&&opts.trip)||!!(podDlMeta[ep.key]||{}).trip,
+  Date.now(),adReady);
  const keepN=+podSettings().keep_latest_n||0;
  if(keepN>0){
   const same=Object.keys(podDlMeta)
@@ -1823,6 +2062,7 @@ async function podDownloadEpisode(ep,opts){
    if(podDlMeta[old].audio_url)await cache.delete(podDlMeta[old].audio_url);
    podDownloaded.delete(old);delete podDlMeta[old]}}
  lsSet('pod_downloaded',[...podDownloaded]);lsSet('pod_dl_meta',podDlMeta);
+ podDlRows=null; // FP250 re-check the list against the cache
  return{pinned:pinned,bytes:blob.size};
 }
 // FP238: cut ads for one trip pick, poll its own status (never
@@ -1960,14 +2200,87 @@ function podBind(){
  const dlClear=$('podDlClear');if(dlClear)dlClear.onclick=async()=>{
   if(!confirm('Delete all offline copies? Subscriptions and history stay.'))return;
   try{await caches.delete('kaivor-podcasts');
-   podDownloaded=new Set();podDlMeta={};
+   podDownloaded=new Set();podDlMeta={};podDlRows=[];
+   podDlMenuKey='';podDlConfirmKey='';
    lsSet('pod_downloaded',[]);lsSet('pod_dl_meta',{});
    toast('Offline copies deleted');render()}catch(e){toast('Could not clear downloads')}};
  // FP238/239: keep settings folds open across re-renders so
  // ticking a trip pick or favourite never collapses the panel.
  document.querySelectorAll('details[data-fold]').forEach(d=>{
   d.ontoggle=()=>{if(d.open)podOpenFolds.add(d.dataset.fold);
-   else podOpenFolds.delete(d.dataset.fold)}});
+   else podOpenFolds.delete(d.dataset.fold);
+   // FP250: opening Downloads re-checks the phone's copies.
+   if(d.open&&d.dataset.fold==='downloads')podDlReconcileNow(true)}});
+ // FP250 download row actions
+ const dlRow=key=>(podDlRows||podDlProvisionalRows())
+  .find(r=>r.key===key);
+ document.querySelectorAll('[data-pod-dl-menu]').forEach(b=>b.onclick=()=>{
+  podDlMenuKey=podDlMenuKey===b.dataset.podDlMenu?'':b.dataset.podDlMenu;
+  podDlConfirmKey='';render()});
+ document.querySelectorAll('[data-pod-dl-delete]').forEach(b=>b.onclick=()=>{
+  podDlConfirmKey=b.dataset.podDlDelete;podDlMenuKey='';render()});
+ document.querySelectorAll('[data-pod-dl-delete-no]').forEach(b=>b.onclick=()=>{
+  podDlConfirmKey='';render()});
+ document.querySelectorAll('[data-pod-dl-remove]').forEach(b=>b.onclick=()=>{
+  if(podDlRows)podDlRows=podDlRows.filter(
+   r=>r.key!==b.dataset.podDlRemove);
+  toast('Stale download entry removed');render()});
+ document.querySelectorAll('[data-pod-dl-delete-yes]').forEach(b=>b.onclick=async()=>{
+  const row=dlRow(b.dataset.podDlDeleteYes);if(!row)return;
+  try{const cache=await caches.open('kaivor-podcasts');
+   if(row.cache_url)await cache.delete(row.cache_url);
+   const ep=row.episode||{};
+   if(ep.audio_url&&ep.audio_url!==row.cache_url)
+    await cache.delete(ep.audio_url);
+   if(!row.orphan){podDownloaded.delete(row.key);
+    delete podDlMeta[row.key];
+    lsSet('pod_downloaded',[...podDownloaded]);
+    lsSet('pod_dl_meta',podDlMeta)}
+   if(podDlRows)podDlRows=podDlRows.filter(r=>r.key!==row.key);
+   podDlConfirmKey='';podDlMenuKey='';
+   toast('Offline copy deleted ⬇');render()}
+  catch(e){toast('Could not delete that offline copy')}});
+ document.querySelectorAll('[data-pod-dl-play]').forEach(b=>b.onclick=async()=>{
+  const row=dlRow(b.dataset.podDlPlay);if(!row||row.missing)return;
+  const ep=row.orphan
+   ?{key:row.key,title:'Downloaded episode',show_title:'',
+     audio_url:row.cache_url}
+   :podDlDisplayEpisode(row);
+  if(!ep.audio_url){toast('That download has no audio link.');return}
+  // Play must use the offline copy: prove it is in the cache
+  // first, and never fall back to streaming from here.
+  let hit=null;
+  try{const cache=await caches.open('kaivor-podcasts');
+   hit=await cache.match(row.cache_url||ep.audio_url)}catch(e){}
+  if(!hit){toast('⚠ That offline copy is no longer on this phone');
+   podDlRows=null;podDlReconcileNow(true);return}
+  // Pin playback to the exact cache key, whatever the feed's
+  // current enclosure address says.
+  ep.audio_url=row.cache_url||ep.audio_url;
+  ep._offline_only=true;
+  podPlay(ep)});
+ document.querySelectorAll('[data-pod-dl-details]').forEach(b=>b.onclick=async()=>{
+  const row=dlRow(b.dataset.podDlDetails);if(!row)return;
+  const ep=podDlDisplayEpisode(row);
+  podBrief=null;podSimilar=null;podDescOpen=false;
+  podChaptersOpen=false;podTranscriptOpen=false;podDlMenuKey='';
+  await podFetchProcessing(ep,true);
+  podLoadChapters(ep).then(()=>{
+   if(podDetail&&podDetail.key===ep.key)render()});
+  try{const d=await podApi('/api/podcasts/similar?key='
+    +encodeURIComponent(ep.key));
+   podSimilar=d.results||[];
+   if(podDetail&&podDetail.key===ep.key)render()}catch(e){}});
+ document.querySelectorAll('[data-pod-dl-mark]').forEach(b=>b.onclick=()=>{
+  const row=dlRow(b.dataset.podDlMark);if(!row)return;
+  const ep=podDlDisplayEpisode(row);podDlMenuKey='';
+  podSetFlags([ep],{played:!ep.played},
+   ep.played?'Marked unplayed ↩':'Marked played ✓')});
+ document.querySelectorAll('[data-pod-dl-archive]').forEach(b=>b.onclick=()=>{
+  const row=dlRow(b.dataset.podDlArchive);if(!row)return;
+  const ep=podDlDisplayEpisode(row);podDlMenuKey='';
+  podSetFlags([ep],{archived:!ep.archived},
+   ep.archived?'Restored ↩':'Archived 🗄 — hidden from lists')});
  document.querySelectorAll('[data-pod-trip]').forEach(el=>el.onchange=()=>{
   if(el.checked)podTripSelected.add(el.dataset.podTrip);
   else podTripSelected.delete(el.dataset.podTrip);
