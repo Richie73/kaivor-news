@@ -541,6 +541,86 @@ function podFmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=M
  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
 function podDate(iso){if(!iso)return '';const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
 function podSettings(){return (podState&&podState.settings)||{skip_ads:true,skip_self_promo:true,skip_intro_outro:false,speed:1,auto_process:true}}
+// FP243 per-show speed memory. settings.speed is the global
+// default (changed only in Listening comfort); show_speeds
+// holds per-show overrides keyed by feed_url (survives a show
+// rename), falling back to the legacy show_title key written
+// before FP243. No feed and no title = no identity to remember
+// against, so that speed lasts for the episode only.
+function podRate(v){const n=parseFloat(v);
+ return isFinite(n)?Math.max(.5,Math.min(3,Math.round(n*100)/100)):null}
+function podDefaultSpeed(){return podRate(podSettings().speed)||1}
+function podShowTitleKey(ep){
+ return String((ep&&ep.show_title)||'').trim().replace(/\s+/g,' ')}
+function podShowSpeedKey(ep){
+ const feed=String((ep&&ep.feed_url)||'').trim();
+ if(feed&&feed.length<=500)return feed;
+ return podShowTitleKey(ep)}
+function podShowSpeed(ep){ // override for this show, or null
+ const map=podSettings().show_speeds||{};
+ const key=podShowSpeedKey(ep);
+ if(key&&map[key]!=null)return podRate(map[key]);
+ // legacy entries were keyed by the raw, untrimmed title
+ const raw=ep&&ep.show_title,trim=podShowTitleKey(ep);
+ if(trim&&map[trim]!=null)return podRate(map[trim]);
+ if(raw&&raw!==trim&&map[raw]!=null)return podRate(map[raw]);
+ return null}
+function podSpeedFor(ep){
+ const own=podShowSpeed(ep);
+ return own!=null?own:podDefaultSpeed()}
+// podBaseRate is the show's speed; silence-trim temporarily
+// raises playbackRate above it and always returns to it.
+// defaultPlaybackRate too: swapping src (pinned-copy fallback)
+// resets playbackRate to it in some browsers.
+function podApplyRate(rate){podBaseRate=rate;
+ podAudio.defaultPlaybackRate=rate;podAudio.playbackRate=rate}
+// Settings writes are chained so rapid taps cannot land out of
+// order and revert each other; each sends only its own field,
+// so the server merge keeps the other (default vs per-show).
+let podSpeedSaveChain=Promise.resolve();
+function podSaveSpeedSettings(payload){
+ const run=async()=>{
+  try{const d=await podApi('/api/podcasts/settings',
+    {method:'PUT',body:JSON.stringify(payload)});
+   if(podState&&!podState.error)podState.settings=d.settings;
+   return true}
+  catch(e){toast('Speed not saved — it will still apply now');return false}};
+ podSpeedSaveChain=podSpeedSaveChain.then(run,run);
+ return podSpeedSaveChain}
+async function podEnsureSettings(){
+ if(podState&&!podState.error&&podState.settings)return true;
+ await podLoad();
+ return !!(podState&&!podState.error&&podState.settings)}
+// Set (next!=null) or clear (next==null, back to default) the
+// current show's remembered speed. Never touches the global
+// default. The whole map is sent, so settings must be loaded
+// first — otherwise an empty local map would wipe every other
+// show's speed on the server.
+async function podSetShowSpeed(next){
+ const ep=podNow,key=podShowSpeedKey(ep);
+ podApplyRate(next!=null?next:podDefaultSpeed());
+ podRenderPlayer();
+ if(!key)return; // no show identity: episode-only speed
+ if(!await podEnsureSettings()){
+  toast('Speed applies now, but could not be remembered');return}
+ const map=Object.assign({},podSettings().show_speeds||{});
+ // drop the legacy title key either way: the feed key (or the
+ // default, on reset) is the one source of truth now
+ const trim=podShowTitleKey(ep);
+ if(trim&&trim!==key)delete map[trim];
+ if(ep.show_title&&ep.show_title!==key)delete map[ep.show_title];
+ delete map[key]; // re-insert at the end = most recent
+ if(next!=null)map[key]=next;
+ const keys=Object.keys(map);
+ while(keys.length>100)delete map[keys.shift()];
+ const prev=podState.settings?podState.settings.show_speeds:null;
+ if(podState.settings)podState.settings.show_speeds=map;
+ podRenderPlayer();
+ const saved=await podSaveSpeedSettings({show_speeds:map});
+ if(!saved&&podState&&podState.settings
+    &&podState.settings.show_speeds===map)
+  podState.settings.show_speeds=prev||{};
+ podRenderPlayer()}
 // FP240: "6m 30s" / "1h 05m" for saved-time lines.
 function podDurHuman(s){s=Math.max(0,Math.round(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
  return h?h+'h '+String(m).padStart(2,'0')+'m':(m?m+'m '+String(x).padStart(2,'0')+'s':x+'s')}
@@ -924,7 +1004,10 @@ function podHTML(){
  body+=`<details class="podfold"><summary>Listening comfort</summary><div class="panel">
  <label class="check"><input type="checkbox" id="podSetSilence" ${s.silence_trim?'checked':''}> Trim long silences (speeds through quiet gaps)</label>
  <label class="check"><input type="checkbox" id="podSetVoice" ${s.voice_boost?'checked':''}> Voice boost (evens out quiet and loud voices)</label>
- <p class="sub2" style="margin:0">Both off unless you switch them on. Speed is remembered per show; the sleep timer fades out gently; car mode lives on the player.</p></div></details>`;
+ <label class="check">Default speed <select id="podSetSpeed">
+ ${[...new Set([0.8,1,1.25,1.5,1.75,2,2.5,3,podDefaultSpeed()])].sort((a,b)=>a-b).map(v=>`<option value="${v}" ${podDefaultSpeed()===v?'selected':''}>${v}×</option>`).join('')}
+ </select> for shows without their own speed</label>
+ <p class="sub2" style="margin:0">Both off unless you switch them on. A speed picked on the player is remembered for that show only and never changes the default; the sleep timer fades out gently; car mode lives on the player.</p></div></details>`;
  body+=podAutoFavHTML();
  body+=`<details class="podfold" data-fold="adskipping" ${podOpenFolds.has('adskipping')?'open':''}><summary>Ad skipping &amp; keys</summary><div class="panel">
  <label class="check"><input type="checkbox" id="podSetAds" ${s.skip_ads?'checked':''}> Skip adverts</label>
@@ -1033,7 +1116,7 @@ function podPlayerHTML(){
  let html=`<div id="podMini">
  ${podArt(podNow.artwork,podNow.show_title||podNow.title)}
  <div class="mt" id="podMiniOpen"><b>${esc(podNow.title||'')}</b>
- <span>${esc(podNow.show_title||'')} · <span id="podMiniTime">${podFmt(podAudio.currentTime)}</span>${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}</span></div>
+ <span>${esc(podNow.show_title||'')} · <span id="podMiniTime">${podFmt(podAudio.currentTime)}</span>${podShowSpeed(podNow)!=null?' · '+podBaseRate+'× for this show':''}${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}</span></div>
  <button id="podBack30" aria-label="Back 30 seconds">−30</button>
  <button id="podPlayPause" class="primary" aria-label="Play or pause">${playing?'⏸':'▶'}</button>
  <button id="podExpand" aria-label="Now playing">⤢</button></div>`;
@@ -1062,7 +1145,13 @@ function podPlayerHTML(){
   <button id="podBack30NP" aria-label="Back 30 seconds">−30</button>
   <button id="podPlayPauseNP" class="primary" aria-label="${playing?'Pause':'Play'}">${playing?'⏸':'▶'}</button>
   <button id="podFwd30" aria-label="Forward 30 seconds">+30</button></div>
-  <div class="speeddial" aria-label="Playback speed">${[0.8,1,1.25,1.5,1.75,2].map(v=>`<button data-pod-speed="${v}" class="${podAudio.playbackRate===v?'on':''}">${v}×</button>`).join('')}</div>
+  <div class="speeddial" aria-label="Playback speed">${[0.8,1,1.25,1.5,1.75,2].map(v=>`<button data-pod-speed="${v}" class="${podBaseRate===v?'on':''}">${v}×</button>`).join('')}</div>
+  ${(()=>{const own=podShowSpeed(podNow),def=podDefaultSpeed();
+   if(!podShowSpeedKey(podNow))
+    return '<p class="sub2" style="text-align:center;margin:0">No show name on this episode — speed applies to this episode only</p>';
+   if(own!=null)
+    return `<p class="sub2" style="text-align:center;margin:0">${own}× remembered for this show · <button class="chip" id="podSpeedReset" style="padding:2px 10px">Use default (${def}×)</button></p>`;
+   return `<p class="sub2" style="text-align:center;margin:0">Default speed (${def}×) — pick a speed and it is remembered for this show</p>`})()}
   ${(()=>{const st=(podProcessing&&podProcessing.status)||'none';
    const busy=['queued','transcribing','detecting'].includes(st);
    const label=st==='ready'?'✂ Ads mapped ✓':busy?'✂ Mapping…':(['failed','needs_free_key','no_transcript'].includes(st)?'✂ Retry cut ads':'✂ Cut ads');
@@ -1142,13 +1231,11 @@ function podRenderPlayer(){
    b.style.display='block';b.style.left=(seek.value/seek.max*100)+'%';
    b.textContent=podFmt(parseFloat(seek.value))};
   seek.onpointerup=seek.onblur=()=>{const b=$('podScrub');if(b)b.style.display='none'}}
- document.querySelectorAll('[data-pod-speed]').forEach(b=>b.onclick=async()=>{
-  const next=parseFloat(b.dataset.podSpeed);podAudio.playbackRate=next;podBaseRate=next;podRenderPlayer();
-  const s=podSettings();const showSpeeds=Object.assign({},s.show_speeds||{});
-  if(podNow&&podNow.show_title)showSpeeds[podNow.show_title]=next;
-  try{const d=await podApi('/api/podcasts/settings',{method:'PUT',
-   body:JSON.stringify({speed:next,show_speeds:showSpeeds})});
-   if(podState)podState.settings=d.settings}catch(e){}});
+ document.querySelectorAll('[data-pod-speed]').forEach(b=>b.onclick=()=>{
+  // FP243: per-show only — the global default is untouched
+  podSetShowSpeed(parseFloat(b.dataset.podSpeed))});
+ const speedReset=$('podSpeedReset');
+ if(speedReset)speedReset.onclick=()=>podSetShowSpeed(null);
  document.querySelectorAll('[data-pod-skip-to]').forEach(b=>b.onclick=()=>{
   const ep=((podState&&podState.queue)||[]).find(e=>e.key===b.dataset.podSkipTo);
   if(ep)podPlay(ep)});
@@ -1163,15 +1250,12 @@ function podRenderPlayer(){
   try{podBrief=await podApi('/api/podcasts/brief',{method:'POST',
    body:JSON.stringify({episode:podNow})});podBriefKey=podNow.key;podRenderPlayer()}
   catch(e){toast(e.message);podRenderPlayer()}};
- const sp=$('podSpeed');if(sp)sp.onclick=async()=>{
+ const sp=$('podSpeed');if(sp)sp.onclick=()=>{
   const speeds=[0.8,1,1.25,1.5,1.75,2,2.5,3];
-  const next=speeds[(speeds.indexOf(podAudio.playbackRate)+1)%speeds.length]||1;
-  podAudio.playbackRate=next;podBaseRate=next;podRenderPlayer();
-  const s=podSettings();const showSpeeds=Object.assign({},s.show_speeds||{});
-  if(podNow&&podNow.show_title)showSpeeds[podNow.show_title]=next;
-  try{const d=await podApi('/api/podcasts/settings',{method:'PUT',
-   body:JSON.stringify({speed:next,show_speeds:showSpeeds})});
-   if(podState)podState.settings=d.settings}catch(e){}};
+  // cycle from podBaseRate, not playbackRate: silence-trim may
+  // have playbackRate boosted above the show's speed right now
+  const next=speeds[(speeds.indexOf(podBaseRate)+1)%speeds.length]||1;
+  podSetShowSpeed(next)};
  const sl=$('podSleep');if(sl)sl.onclick=()=>{
   if(podSleepTimer){clearTimeout(podSleepTimer);podSleepTimer=null;podSleepEndsAt=0;podRenderPlayer();
    clearInterval(podFadeTimer);podAudio.volume=1;toast('Sleep timer off');return}
@@ -1273,7 +1357,13 @@ function podSetupComfort(){
 }
 function podSilenceTick(){
  const s=podSettings();
- if(!s.silence_trim||!podAnalyser||podAudio.paused)return;
+ // FP243: trim switched off mid-boost must hand the rate back
+ // to the show's speed, not leave it boosted
+ if(!s.silence_trim){podSilenceSince=0;
+  if(podAudio.playbackRate!==podBaseRate)
+   podAudio.playbackRate=podBaseRate;
+  return}
+ if(!podAnalyser||podAudio.paused)return;
  try{
   const buf=new Uint8Array(podAnalyser.fftSize);
   podAnalyser.getByteTimeDomainData(buf);
@@ -1385,6 +1475,12 @@ function podMediaSession(ep){
 }
 async function podPlay(ep,fromSeconds){
  if(!ep||!ep.audio_url){toast('That episode has no audio link.');return}
+ // FP243: settings (default + per-show speeds) must be in
+ // before the rate is chosen — covers resume after a reload
+ // and any play tapped before the first state load lands.
+ // Queue/autoplay reach here too, so the next show's own
+ // speed applies, not the finishing show's.
+ await podEnsureSettings();
  // FP220: fall back to saved history position when the episode
  // object came from a shelf/queue payload without one.
  if(!(ep.position>0)&&podState&&podState.history){
@@ -1412,14 +1508,15 @@ async function podPlay(ep,fromSeconds){
  // FP182p: pinned copies may be signed URLs that expire; fall
  // back to the plain enclosure once rather than not playing.
  podAudio.onerror=()=>{
+  // FP243: a src swap can reset playbackRate — re-apply the
+  // show's speed on either fallback
   if(podAudio.crossOrigin){podAudio.removeAttribute('crossorigin');
-   podAudio.src=src;podAudio.play().catch(()=>{});
+   podAudio.src=src;podApplyRate(podBaseRate);podAudio.play().catch(()=>{});
    toast('Comfort audio not supported by this show — playing plain');return}
   if(src!==ep.audio_url){src=ep.audio_url;podResumeApplied=!(podResumeAt>0);podAudio.src=src;
+   podApplyRate(podBaseRate);
    podAudio.play().catch(()=>{});toast('Pinned copy expired — playing standard copy (adverts may differ)')}};
- const _s=podSettings();
- podBaseRate=(_s.show_speeds&&ep.show_title&&_s.show_speeds[ep.show_title])||_s.speed||1;
- podAudio.playbackRate=podBaseRate;
+ podApplyRate(podSpeedFor(ep));
  podTintFromArtwork(ep.artwork);podLoadChapters(ep);podSetupComfort();
  if(podCtx&&podCtx.state==='suspended')podCtx.resume().catch(()=>{});
  const resume=fromSeconds!=null?fromSeconds:(ep.position>5&&!ep.played?ep.position:0);
@@ -1883,6 +1980,14 @@ function podBind(){
  ['podSetAds','podSetPromo','podSetIntro','podSetAuto','podSetSilence','podSetVoice',
   'podSetAutoplay','podSetWifi','podSetAutoDel','podSetAutoArchive','podSetKeep'].forEach(id=>{
   const el=$(id);if(el)el.onchange=saveSettings});
+ // FP243: the global default changes here and nowhere else;
+ // sending only {speed} leaves every per-show override intact
+ const speedSel=$('podSetSpeed');
+ if(speedSel)speedSel.onchange=async()=>{
+  const next=podRate(speedSel.value)||1;
+  if(podState&&podState.settings)podState.settings.speed=next;
+  if(podNow&&podShowSpeed(podNow)==null){podApplyRate(next);podRenderPlayer()}
+  if(await podSaveSpeedSettings({speed:next}))toast('Default speed '+next+'× ✓')};
 
  const fkSave=$('podFreeKeySave');if(fkSave)fkSave.onclick=async()=>{
   const input=$('podFreeKey'),key=input.value.trim();

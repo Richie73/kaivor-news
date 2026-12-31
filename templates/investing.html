@@ -108,13 +108,16 @@ a{color:var(--accent)}
 details.sellbox summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
 .sellq{border-top:1px solid var(--line);padding:12px 0}
 .sellq:first-of-type{border-top:none}
+.targetrow{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.targetrow label{margin:0;white-space:nowrap;font-size:.84rem}
+.targetrow input{flex:1;min-width:0;min-height:42px;padding:8px 10px}
 .toggle{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
 .toggle input{width:26px;height:26px;min-height:26px;accent-color:var(--accent)}
 @media (max-width:420px){.grid{grid-template-columns:1fr 1fr}h1{font-size:1.32rem}}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP237</div></header>
+<div class="ver">FP242</div></header>
 <main>
 <h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -496,6 +499,11 @@ setInterval(async()=>{
    const c=(STATE.companies||[]).find(x=>x.ticker===el.dataset.px);
    if(c)el.innerHTML=priceOnly(c);
   });
+  // FP242: target distances ride the same 60s refresh.
+  document.querySelectorAll('[data-target-dist]').forEach(el=>{
+   const c=findCompany(el.dataset.targetDist);
+   if(c)el.innerHTML=targetDistHtml(c);
+  });
  }catch(e){}
 },60000);
 const FREQ_LABELS={weekly:'every week',most_weeks:'most weeks',monthly:'monthly',when_can:'when I can'};
@@ -570,6 +578,7 @@ function alertsCardHtml(){
  const earn=STATE.earnings||{};
  return '<article class="card"><h2>Price alerts</h2>'
   +'<p class="meta">Quiet, in this app only: a note at the top of the Dashboard if something you own moves 5% or more in a day, shown once a day. No emails, no buzzing your phone at 3am.</p>'
+  +'<p class="meta">Buy targets: set one on any Watchlist card, in the same currency as its price. If the price reaches it while this page is open, a quiet note appears at the top of Dashboard and Watchlist, once a day per company. It is your number and your call — nothing is bought for you, and there is no check while the page is closed.</p>'
   +(earn.available?'':'<p class="meta">'+esc(earn.note||'Earnings dates are not available in this app yet, so no earnings warnings are shown.')+'</p>')
   +'<label class="toggle"><input type="checkbox" id="alertToggle"'+(st.price_alerts?' checked':'')+'> Also pop up 3%+ watchlist moves while this page is open</label></article>';
 }
@@ -702,6 +711,112 @@ function bindPlanner(){
  document.querySelectorAll('[data-plan-amt]').forEach(b=>b.onclick=()=>{
   PLAN_AMOUNT=Number(b.dataset.planAmt);input.value=PLAN_AMOUNT;renderPlanOut()});
 }
+// FP242 buy-target prices: one optional target per watchlist
+// company, in the same currency as the price on its card,
+// saved server-side through the existing companies PUT. The
+// pure functions are JS twins of buy_target_status /
+// format_price / buy_target_alerts in investing_store.py.
+// A hit (live price at or below target) joins the FP236
+// quiet strip below: dismiss remembered per day per ticker,
+// empty = hidden, no toast, no push. Checked only while
+// this page is open (Dashboard load, Watchlist 60s refresh).
+/* FP242-TARGET-START */
+function buyTargetStatus(price,target){
+ price=Number(price);target=Number(target);
+ if(!isFinite(price)||!isFinite(target)||price<=0||target<=0)
+  return {hit:false,distance_pct:null};
+ return {hit:price<=target,
+  distance_pct:Math.round((price/target-1)*1000)/10};
+}
+function fmtPrice(currency,value){
+ const sym={USD:'$',GBP:'£',EUR:'€',KRW:'₩'}[String(currency||'').toUpperCase()]
+  ||(currency?String(currency).toUpperCase()+' ':'');
+ return sym+Number(value).toLocaleString('en-GB',
+  {minimumFractionDigits:2,maximumFractionDigits:4});
+}
+function buyTargetAlerts(companies,prices,dismissed){
+ const gone=dismissed||[];
+ prices=prices||{};
+ const out=[],seen={};
+ (companies||[]).forEach(c=>{
+  if(c.archived)return;
+  const ticker=String(c.ticker||'').trim().toUpperCase();
+  const pr=prices[ticker]||{};
+  const status=buyTargetStatus(pr.price,c.buy_target_price);
+  if(!ticker||seen[ticker]||!status.hit)return;
+  seen[ticker]=1;
+  const id='target:'+ticker;
+  if(gone.includes(id))return;
+  const currency=pr.currency||'';
+  out.push({id:id,ticker:ticker,name:c.name||ticker,
+   price:Number(pr.price),target:Number(c.buy_target_price),
+   currency:currency,distance_pct:status.distance_pct,
+   text:(c.name||ticker)+' ('+ticker+') is at '
+    +fmtPrice(currency,pr.price)+', at or below your '
+    +fmtPrice(currency,c.buy_target_price)+' buy target ('
+    +(pr.label||'delayed')+'). Your target, your call — '
+    +'nothing is bought for you.'});
+ });
+ return out;
+}
+/* FP242-TARGET-END */
+function hasTarget(c){
+ return c.buy_target_price!==null&&c.buy_target_price!==undefined;
+}
+function targetDistHtml(c){
+ if(!hasTarget(c)||c.archived)return '';
+ const pr=(DECISION&&DECISION.prices||{})[c.ticker];
+ const target=esc(fmtPrice(pr?pr.currency:'',c.buy_target_price));
+ if(!pr)return 'Target '+target+' · waiting for price';
+ const status=buyTargetStatus(pr.price,c.buy_target_price);
+ if(status.hit)
+  return '<span class="up">Target '+target+' · at or below ✓</span>';
+ if(status.distance_pct===null)return 'Target '+target;
+ return 'Target '+target+' · '
+  +(status.distance_pct>0?status.distance_pct+'% above':'just above');
+}
+function targetRowHtml(c){
+ if(c.archived||!c.ticker)return '';
+ const pr=(DECISION&&DECISION.prices||{})[c.ticker];
+ const cur=pr?curSym(pr.currency):'';
+ return '<div class="targetrow">'
+  +'<label for="target-'+c.id+'">Buy target'+(cur?' '+esc(cur):'')+'</label>'
+  +'<input id="target-'+c.id+'" type="number" min="0" step="0.01" inputmode="decimal" placeholder="optional" value="'
+  +(hasTarget(c)?esc(c.buy_target_price):'')+'" aria-label="Buy target price for '
+  +esc(c.name)+(pr&&pr.currency?' in '+esc(pr.currency):'')+'">'
+  +'<button class="btn small" data-target-set="'+c.id+'">Set</button>'
+  +(hasTarget(c)?'<button class="btn small" data-target-clear="'+c.id+'">Clear</button>':'')
+  +'</div>';
+}
+function bindTargetRows(){
+ const save=async(c,value)=>{
+  const y=window.scrollY;
+  await api('/api/investing/companies/'+c.id,'PUT',
+   {buy_target_price:value});
+  c.buy_target_price=value;
+  render();window.scrollTo(0,y);
+ };
+ document.querySelectorAll('[data-target-set]').forEach(b=>b.onclick=async()=>{
+  const c=findCompany(b.dataset.targetSet);
+  const input=$('target-'+b.dataset.targetSet);
+  const value=input?Number(input.value):NaN;
+  if(!c)return;
+  if(!isFinite(value)||value<=0){
+   toast('Type a buy target over 0, or tap Clear to remove it.');
+   return;
+  }
+  try{
+   await save(c,value);
+   toast('Target set for '+c.name+'. Your number, your call.');
+  }catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-target-clear]').forEach(b=>b.onclick=async()=>{
+  const c=findCompany(b.dataset.targetClear);
+  if(!c)return;
+  try{
+   await save(c,null);
+   toast('Target cleared for '+c.name+'.');
+  }catch(e){toast(e.message)}});
+}
 // FP236 move alerts: quiet strip, holdings only, ±5% on the
 // day from the existing prices payload, plus earnings within
 // 7 days only if the store ever supplies real dates (it does
@@ -723,7 +838,8 @@ function moveAlerts(){
  const threshold=Number(STATE.move_alert_threshold_pct||5);
  const prices=(DECISION&&DECISION.prices)||{};
  const gone=dismissedAlerts();
- const out=[];
+ // FP242 target hits lead the same quiet strip.
+ const out=buyTargetAlerts(STATE.companies||[],prices,gone);
  (STATE.holdings||[]).forEach(h=>{
   const t=String(h.ticker||'').trim().toUpperCase();
   const pr=prices[t];
@@ -1082,8 +1198,12 @@ function companyCard(c){
   +sparkSvg(c)
   +'<span class="right"><span class="pxv" data-px="'+esc(c.ticker)+'">'+priceOnly(c)+'</span>'
   +'<div>'+changePill(c)+'</div>'
-  +'<div class="meta">'+esc(((DECISION&&DECISION.prices||{})[c.ticker]||{}).label||'')+'</div></span>'
+  +'<div class="meta">'+esc(((DECISION&&DECISION.prices||{})[c.ticker]||{}).label||'')+'</div>'
+  +(hasTarget(c)&&!c.archived
+    ?'<div class="meta" data-target-dist="'+c.id+'">'+targetDistHtml(c)+'</div>':'')
+  +'</span>'
   +'</button>'
+  +targetRowHtml(c)
   +'<div class="row" style="margin:0 0 14px"><button class="btn small" data-open="'+c.id+'">Checks</button>'
   +'<button class="btn small" data-edit="'+c.id+'">Edit</button>'
   +'<button class="btn small" data-archive="'+c.id+'">'+(c.archived?'Restore':'Archive')+'</button>'
@@ -1096,6 +1216,7 @@ function renderWatchlist(){
  const lp=STATE.live_prices||{};
  let h='<p class="meta" style="margin:0 0 12px">Companies you are keeping an eye on. “You own this” marks your actual holdings; the rest are research ideas, not bought. '
   +(lp.set?'Prices refresh every minute while this screen is open.':'Prices are delayed — add your free Finnhub key on the Dashboard for live prices.')+'</p>'
+  +moveAlertsHtml()
   +filterHtml('wlFilter')
   +'<button class="addbtn" id="addCompany">＋ Add a company to research</button>';
  if(!shown.length){
@@ -1111,7 +1232,7 @@ function renderWatchlist(){
  if(archivedCount||SHOW_ARCHIVED)h+='<div class="row"><button class="btn" id="toggleArchived">'+(SHOW_ARCHIVED?'Show active companies':'Show archived ('+archivedCount+')')+'</button></div>';
  h+=glossaryHtml();
  $('view').innerHTML=h;
- bindFilter('wlFilter');
+ bindFilter('wlFilter');bindMoveAlerts();bindTargetRows();
  $('addCompany').onclick=()=>openCompanyDlg(null);
  const t=$('toggleArchived');if(t)t.onclick=()=>{SHOW_ARCHIVED=!SHOW_ARCHIVED;render()};
  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{OPEN_ID=Number(b.dataset.open);render();window.scrollTo(0,0)});

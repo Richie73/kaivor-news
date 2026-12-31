@@ -6379,6 +6379,9 @@ def api_investing_company_add():
         return jsonify({"success": False, "error": "Name the company."}), 400
     try:
         company_id = store.add_company(request.json or {})
+    except ValueError as exc:
+        # FP242: e.g. a buy target that is not over 0.
+        return jsonify({"success": False, "error": str(exc)}), 400
     except Exception:
         return jsonify({"success": False,
                         "error": "Investing is unavailable right now."}), 503
@@ -6392,6 +6395,10 @@ def api_investing_company_update(company_id):
         return error
     try:
         updated = store.update_company(company_id, request.json or {})
+    except ValueError as exc:
+        # FP242: e.g. a buy target that is not over 0. The
+        # existing PUT is already PIN-guarded; no new route.
+        return jsonify({"success": False, "error": str(exc)}), 400
     except Exception:
         return jsonify({"success": False,
                         "error": "Investing is unavailable right now."}), 503

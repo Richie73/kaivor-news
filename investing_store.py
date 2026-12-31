@@ -559,6 +559,7 @@ GLOSSARY = [
     ("ISA", "A tax-free wrapper. Gains and dividends inside a stocks and shares ISA are not taxed. Yours is with Trading 212."),
     ("Scorecard", "Seven plain questions asked about a company before you'd buy. It never adds up to a buy verdict."),
     ("Watchlist", "Companies you're keeping an eye on. Being on the list means nothing is bought."),
+    ("Buy target", "A price you choose for a watchlist company, in the same currency as its price here. If the price reaches it while the page is open, you get a quiet note. It buys nothing; the decision stays yours."),
     ("Ticker", "The short code for a company on the stock market, like NVDA for Nvidia."),
 ]
 # FP197/FP198: deposits are NOT invested money. Only the stocks
@@ -862,6 +863,124 @@ def why_sell_question(ticker, name):
     index = sum((i + 1) * ord(c)
                 for i, c in enumerate(key)) % len(questions)
     return questions[index].format(name=name or ticker or "this")
+
+
+# FP242 (31 Dec 2026): watchlist buy-target prices. Richie may
+# set one target per watchlist company, in the same currency
+# as the price shown on its card (US listings in dollars, so
+# ASML's target is against its New York dollar price, exactly
+# as displayed). It is his number and his call: hitting it is
+# a quiet in-app note, never a buy instruction and nothing is
+# bought. Stored on the company row (buy_target_price, NULL =
+# no target), saved through the existing companies PUT like
+# FP237's why_sell. The JS twins of the pure functions below
+# live in templates/investing.html (FP242-TARGET-START/END) —
+# keep the maths and wording identical.
+BUY_TARGET_MAX = 9999999.99
+
+
+def parse_buy_target(value):
+    """Target to store: None clears, float sets, else ValueError.
+
+    Empty/missing means clear. Anything present must be a real
+    number over 0 (booleans, NaN and infinity are not prices).
+    """
+    if value is None or (isinstance(value, str)
+                         and not value.strip()):
+        return None
+    if isinstance(value, bool):
+        raise ValueError("Buy target must be a number over 0.")
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("Buy target must be a number over 0.")
+    import math as _math
+    amount = round(amount, 4) if _math.isfinite(amount) else amount
+    if not _math.isfinite(amount) or amount <= 0 \
+            or amount > BUY_TARGET_MAX:
+        raise ValueError("Buy target must be a number over 0.")
+    return amount
+
+
+def buy_target_status(price, target):
+    """Hit/distance for one price against one target.
+
+    distance_pct is how far the price sits above the target
+    ((price/target - 1) * 100, 1dp): positive = still above,
+    0 or negative = at or below (a hit). No usable price or
+    target = no hit and no distance, never a guess.
+    """
+    try:
+        price = float(price)
+        target = float(target)
+    except (TypeError, ValueError):
+        return {"hit": False, "distance_pct": None}
+    import math as _math
+    if not (_math.isfinite(price) and _math.isfinite(target)) \
+            or price <= 0 or target <= 0:
+        return {"hit": False, "distance_pct": None}
+    return {
+        "hit": price <= target,
+        "distance_pct": round((price / target - 1) * 100, 1),
+    }
+
+
+_CURRENCY_SYMBOLS = {"USD": "$", "GBP": "£", "EUR": "€",
+                     "KRW": "₩"}
+
+
+def format_price(currency, value):
+    """Price in its own currency, e.g. $150.00 / KRW 70,000.00."""
+    symbol = _CURRENCY_SYMBOLS.get(
+        str(currency or "").upper(),
+        (str(currency).upper() + " ") if currency else "")
+    text = f"{float(value):,.4f}"
+    text = text.rstrip("0")
+    if text.endswith("."):
+        text += "00"
+    elif len(text.rsplit(".", 1)[1]) == 1:
+        text += "0"
+    return symbol + text
+
+
+def buy_target_alerts(companies, prices, dismissed=()):
+    """Quiet-strip alerts: target set, price at/below it, not
+    dismissed today, company not archived. One per ticker."""
+    gone = set(dismissed or ())
+    prices = prices or {}
+    out = []
+    seen = set()
+    for c in companies or []:
+        if c.get("archived"):
+            continue
+        ticker = str(c.get("ticker") or "").strip().upper()
+        target = c.get("buy_target_price")
+        pr = prices.get(ticker) or {}
+        status = buy_target_status(pr.get("price"), target)
+        if not ticker or ticker in seen or not status["hit"]:
+            continue
+        seen.add(ticker)
+        alert_id = "target:" + ticker
+        if alert_id in gone:
+            continue
+        currency = pr.get("currency") or ""
+        label = pr.get("label") or "delayed"
+        out.append({
+            "id": alert_id,
+            "ticker": ticker,
+            "name": c.get("name") or ticker,
+            "price": float(pr["price"]),
+            "target": float(target),
+            "currency": currency,
+            "distance_pct": status["distance_pct"],
+            "text": (
+                f"{c.get('name') or ticker} ({ticker}) is at "
+                f"{format_price(currency, pr['price'])}, at or "
+                f"below your {format_price(currency, target)} "
+                f"buy target ({label}). Your target, your call "
+                "— nothing is bought for you."),
+        })
+    return out
 # Dated research suggestions (28 Dec 2026). Figures checked live
 # that day against company results reporting; source links kept.
 SUGGESTIONS = [
@@ -1191,6 +1310,15 @@ class InvestingStore:
                 archived BOOLEAN NOT NULL DEFAULT FALSE,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+            # FP242: Richie's optional buy-target price per
+            # watchlist company; NULL = no target set. Same
+            # migration-on-first-authenticated-use pattern as
+            # FP237's why_sell (ensure_tables runs before any
+            # company read/write).
+            conn.execute(
+                "ALTER TABLE public.investing_companies "
+                "ADD COLUMN IF NOT EXISTS buy_target_price "
+                "NUMERIC")
             conn.execute(
                 "ALTER TABLE public.investing_companies "
                 "ENABLE ROW LEVEL SECURITY")
@@ -1547,6 +1675,10 @@ class InvestingStore:
             "stage": row[3], "source": row[4],
             "next_question": row[5], "notes": row[6],
             "archived": bool(row[7]),
+            # FP242; row guard keeps old test rows readable.
+            "buy_target_price": (
+                float(row[8]) if len(row) > 8
+                and row[8] is not None else None),
             "checks": checks,
             "checks_done": done,
             "checks_total": len(CHECK_KEYS),
@@ -1557,7 +1689,8 @@ class InvestingStore:
         with self._connection() as conn:
             rows = conn.execute(
                 "SELECT id,name,ticker,stage,source,next_question,"
-                "notes,archived FROM public.investing_companies "
+                "notes,archived,buy_target_price "
+                "FROM public.investing_companies "
                 "ORDER BY archived, name").fetchall()
             check_rows = conn.execute(
                 "SELECT company_id,check_key,rating,notes "
@@ -1570,6 +1703,9 @@ class InvestingStore:
         return [self._company(r, checks.get(r[0], {})) for r in rows]
 
     def add_company(self, data):
+        # FP242: validate before touching the DB; an absent or
+        # empty target is simply no target (NULL).
+        target = parse_buy_target(data.get("buy_target_price"))
         self.ensure_tables()
         name = clean_text(data.get("name"), 120)
         if not name:
@@ -1577,16 +1713,24 @@ class InvestingStore:
         with self._connection() as conn:
             row = conn.execute(
                 "INSERT INTO public.investing_companies "
-                "(name,ticker,stage,source,next_question,notes) "
-                "VALUES (%s,%s,%s,%s,%s,%s) "
+                "(name,ticker,stage,source,next_question,notes,"
+                "buy_target_price) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s) "
                 "ON CONFLICT (name) DO UPDATE SET "
-                "archived=FALSE, updated_at=now() "
+                "archived=FALSE, "
+                # Re-adding an existing company without a
+                # target never wipes one Richie already set.
+                "buy_target_price=COALESCE("
+                "EXCLUDED.buy_target_price,"
+                "public.investing_companies.buy_target_price), "
+                "updated_at=now() "
                 "RETURNING id",
                 (name, clean_text(data.get("ticker"), 20),
                  clean_stage(data.get("stage")),
                  clean_text(data.get("source"), 120),
                  clean_text(data.get("next_question"), 500),
-                 clean_text(data.get("notes"), 2000))).fetchone()
+                 clean_text(data.get("notes"), 2000),
+                 target)).fetchone()
         return row[0] if row else None
 
     def update_company(self, company_id, data):
@@ -1607,6 +1751,14 @@ class InvestingStore:
             fields["notes"] = clean_text(data.get("notes"), 2000)
         if "archived" in data:
             fields["archived"] = bool(data.get("archived"))
+        # FP242: saved through the existing companies PUT; the
+        # route already passes the whole JSON body through.
+        # Absent key = untouched (the Edit dialog sends none);
+        # null/empty clears; anything else must be over 0 or
+        # parse_buy_target raises and the route answers 400.
+        if "buy_target_price" in data:
+            fields["buy_target_price"] = parse_buy_target(
+                data.get("buy_target_price"))
         if not fields:
             return False
         assignments = ", ".join(f"{k}=%s" for k in fields)

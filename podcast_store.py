@@ -12,6 +12,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 from contextlib import contextmanager
 from typing import Iterator
@@ -27,7 +28,9 @@ DEFAULT_SETTINGS = {
     # FP187 listening comfort (both default off, Richie's toggle)
     "silence_trim": False,
     "voice_boost": False,
-    # FP187 per-show speed memory {show_title: speed}
+    # FP187/FP243 per-show speed memory {feed_url or show_title:
+    # speed}; "speed" above stays the global default for shows
+    # with no entry of their own.
     "show_speeds": {},
     # FP190 smart queue: autoplay next queued episode on end
     "autoplay_next": True,
@@ -71,20 +74,37 @@ def clean_settings(data):
                 "auto_delete_played", "auto_archive_played"):
         if key in data:
             out[key] = bool(data[key])
-    try:
-        speed = float(data.get("speed", out["speed"]))
-    except (TypeError, ValueError):
-        speed = out["speed"]
-    out["speed"] = max(0.5, min(3.0, round(speed, 2)))
+    def _rate(val, fallback):
+        # bool is an int subclass (True -> 1.0) and NaN/inf would
+        # clamp silently to an extreme; reject all three.
+        if isinstance(val, bool):
+            return fallback
+        try:
+            num = float(val)
+        except (TypeError, ValueError):
+            return fallback
+        if not math.isfinite(num):
+            return fallback
+        return max(0.5, min(3.0, round(num, 2)))
+
+    out["speed"] = _rate(data.get("speed", out["speed"]),
+                         out["speed"])
     speeds = {}
     raw = data.get("show_speeds")
     if isinstance(raw, dict):
-        for name, val in list(raw.items())[:100]:
-            try:
-                speeds[str(name)[:200]] = max(
-                    0.5, min(3.0, round(float(val), 2)))
-            except (TypeError, ValueError):
+        # FP243: keys are feed URLs (rename-proof) or, for legacy
+        # entries / episodes without a feed, show titles. Keep
+        # the most recent 100 (the client moves a show to the
+        # end when its speed changes), so a new show is never
+        # the entry dropped. Keys are stripped, never truncated:
+        # a truncated feed URL could never match on lookup.
+        for name, val in list(raw.items())[-100:]:
+            key = str(name).strip()
+            if not key or len(key) > 500:
                 continue
+            rate = _rate(val, None)
+            if rate is not None:
+                speeds[key] = rate
     out["show_speeds"] = speeds
     try:
         keep = int(data.get("keep_latest_n", out["keep_latest_n"]))
