@@ -1,0 +1,4 @@
+FP255 Encore Podcasts visual pack (31 Dec 2026)
+Motion: shelf snap scrolling, fade-in rows/cards, player
+slide-up; all disabled under prefers-reduced-motion.
+Grid stays 3-across as approved.

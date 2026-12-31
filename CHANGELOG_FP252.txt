@@ -1,0 +1,3 @@
+FP252 Encore Podcasts visual pack (31 Dec 2026)
+Show page header: artwork, colour wash, description, episode/
+unplayed/played counts and played progress bar.

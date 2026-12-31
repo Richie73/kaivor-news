@@ -183,6 +183,51 @@ details.podfold{margin:14px 0 0}details.podfold>summary{font-size:1.08rem;font-w
 .chapnav button{height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;font-weight:700;flex-shrink:0}
 .chapnav button:disabled{opacity:.35}
 .chapnav .now{flex:1;min-width:0;text-align:center;font-size:.86rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* FP251-255 visual packs: artwork shelves, show header, player
+   polish, one design system, motion. Compact, non-repetitive. */
+:root{--pod-r:18px;--pod-gap:10px;--pod-surface:#141418;--pod-line:#26262e;--pod-mut:#a1a1aa;--pod-amber:#f59e0b}
+.podhome .chip,.podhome .podacts button,.podhome .podmenu button{border-radius:999px;font-weight:700}
+.podhome .chip{border:1px solid var(--pod-line);background:#1f1f26}
+.podhome .chip.on{background:#fff;color:#000;border-color:#fff}
+.podhome h2{letter-spacing:-.01em}
+.podshelf{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -16px;padding:6px 16px 12px}
+.podshelf::-webkit-scrollbar{display:none}
+.podcard{flex:0 0 166px;scroll-snap-align:start;position:relative;border:1px solid var(--pod-line);padding:0;border-radius:20px;overflow:hidden;background:var(--pod-surface);color:#fff;text-align:left;cursor:pointer;aspect-ratio:4/5;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.podcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1f1f26}
+.podcard .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 32%,rgba(0,0,0,.92) 88%)}
+.podcard .meta{position:absolute;left:11px;right:11px;bottom:10px}
+.podcard .ct{font-weight:800;font-size:.86rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.podcard .cs{color:#d4d4d8;font-size:.72rem;margin-top:4px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.podcard .playbadge{position:absolute;top:9px;right:9px;width:34px;height:34px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:.85rem;font-weight:900;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.podcard .tag{position:absolute;top:9px;left:9px;background:rgba(0,0,0,.72);color:#fbbf24;font-size:.64rem;font-weight:900;padding:4px 8px;border-radius:999px}
+.podcard .podprog{position:absolute;left:11px;right:11px;bottom:5px;margin:0}
+.podshowhead{position:relative;border-radius:24px;overflow:hidden;border:1px solid var(--pod-line);margin:18px 0 12px;padding:16px;background:var(--pod-surface)}
+.podshowhead .bg{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(42px) saturate(1.35) brightness(.5);opacity:.9}
+.podshowhead .wash{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.78))}
+.podshowhead .in{position:relative}
+.podshowhead .top{display:flex;gap:14px;align-items:center}
+.podshowhead .art{width:92px;height:92px;border-radius:18px;object-fit:cover;flex-shrink:0;box-shadow:0 14px 34px rgba(0,0,0,.6);background:#1f1f26}
+.podshowhead h2{margin:0;font-size:1.28rem;line-height:1.2}
+.podshowhead .author{color:#e4e4e7;font-size:.84rem;margin-top:4px}
+.podshowhead .desc{color:#e4e4e7;font-size:.86rem;line-height:1.5;margin:12px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.podshowhead .stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.podshowhead .stats span{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 10px;font-size:.74rem;font-weight:700}
+#podNP .art{transition:transform .7s ease}
+#podNP.playing .art{transform:scale(1.03)}
+#podNP:not(.playing) .art{transform:scale(.985)}
+#podNP h1{font-size:1.42rem;letter-spacing:-.015em;text-wrap:balance}
+#podNP .show{text-transform:uppercase;letter-spacing:.09em;font-size:.76rem;font-weight:800;color:#d4d4d8}
+.spanbar .wave i{transition:background .3s}
+.spanbar .wave i.adbar.passed{background:#92400e;opacity:.65}
+.spanbar .wave i.adbar.now{background:#fbbf24;box-shadow:0 0 8px rgba(245,158,11,.8)}
+@keyframes podfade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes podslideup{from{transform:translateY(42px);opacity:.4}to{transform:none;opacity:1}}
+.podcard,.podtile,.podhome .podep{animation:podfade .35s ease both}
+#podNP{animation:podslideup .32s ease both}
+.shelf,.podcont{scroll-snap-type:x mandatory}
+.shelf>* ,.podcont>*{scroll-snap-align:start}
+@media (prefers-reduced-motion:reduce){.podcard,.podtile,.podhome .podep,#podNP{animation:none}#podNP .art{transition:none;transform:none}.podshelf,.shelf,.podcont{scroll-snap-type:none}}
 </style></head><body>
 <header><a href="/" style="color:#a1a1aa;text-decoration:none;font-size:1.2rem" aria-label="Back to Kaivor">‹</a><div class="logo"><i>▶</i> Encore</div><div class="sp"></div>
 <button class="icon" id="searchBtn" aria-label="Search">⌕</button>
@@ -1139,6 +1184,21 @@ function podAutoFavHTML(){
  <p class="sub2" style="margin:8px 0 0">${status} Runs overnight; Kaivor does not record the exact next-run time.</p>
  </div></details>`;
 }
+
+function podShelfCard(ep,opts){
+ opts=opts||{};
+ const guest=(ep.guests&&ep.guests.length)?'🎙 '+ep.guests.map(g=>g.name).join(', '):'';
+ const sub=opts.sub||[guest,ep.show_title].filter(Boolean).join(' · ');
+ const basis=ep.recommend_basis?ep.recommend_basis.join(' · '):'';
+ const attr=opts.openShow?`data-pod-open-show="${esc(opts.openShow)}" data-pod-show-title="${esc(ep.show_title||'')}"`:`data-pod-play="${esc(ep.key)}"`;
+ return `<button class="podcard" ${attr} aria-label="${esc(ep.title||'')}">
+ ${podArt(ep.artwork,ep.show_title||ep.title)}
+ <span class="shade"></span>${opts.tag?`<span class="tag">${esc(opts.tag)}</span>`:''}
+ <span class="playbadge">${opts.openShow?'›':'▶'}</span>
+ <span class="meta"><span class="ct">${esc(ep.title||'')}</span>
+ <span class="cs">${esc(sub)}${basis?' · '+esc(basis):''}</span></span>
+ ${opts.pct?`<span class="podprog"><i style="width:${opts.pct}%"></i></span>`:''}</button>`;
+}
 function podHTML(){
  const s=podSettings();
  const subs=(podState&&podState.subscriptions)||[];
@@ -1165,14 +1225,10 @@ function podHTML(){
  const continueList=((podState&&podState.history)||[])
   .filter(h=>h.episode&&h.episode.key&&!h.played&&!h.archived&&h.position>30).slice(0,4);
  continueList.forEach(h=>seenKeys.add(h.episode.key));
- if(continueList.length)body+=`<h2>Continue listening</h2><div class="podcont">`
+ if(continueList.length)body+=`<h2>Continue listening</h2><div class="podshelf">`
   +continueList.map(h=>{const ep=h.episode,dur=ep.duration||0;
    const pct=dur?Math.min(100,Math.round(h.position/dur*100)):0;
-   return `<button class="cc" data-pod-play="${esc(ep.key)}">
-   ${podArt(ep.artwork,ep.show_title||ep.title)}
-   <div class="ct">${esc(ep.title||'')}</div>
-   <div class="gs">${esc(ep.show_title||'')} · ${podFmt(h.position)} in</div>
-   <div class="podprog"><i style="width:${pct}%"></i></div></button>`}).join('')+'</div>';
+   return podShelfCard(ep,{sub:(ep.show_title||'')+' · '+podFmt(h.position)+' in',pct:pct})}).join('')+'</div>';
  // FP228 For you: honest-basis recommendations, deduped
  // against Continue; replaces the old You-might-like shelf.
  const recList=((podRecs&&podRecs.results)||[])
@@ -1181,7 +1237,7 @@ function podHTML(){
  if(recList.length)body+=`<h2>⭐ For you</h2><p class="sub2">${podRecs.history_thin
    ?'Listening history is still thin, so these lean on freshness and what is already ad-mapped — the basis is on every pick, no pretend taste model.'
    :'Picked from guests, topics and shows in episodes you finished — basis on every pick.'}</p>`
-  +recList.map(ep=>podEpisodeRow(ep)).join('');
+  +'<div class="podshelf">'+recList.map(ep=>podShelfCard(ep,{tag:'⭐ For you'})).join('')+'</div>';
  else if(podRecsLoading)body+=`<h2>⭐ For you</h2><p class="sub2">Picking from your library…</p>`;
  // FP189 new episodes across shows (stored feed metadata)
  const shownShows=new Set([...continueList.map(h=>h.episode.show_title),
@@ -1189,21 +1245,17 @@ function podHTML(){
  const newEps=subs.filter(x=>x.latest_episode_at&&x.latest_episode_title&&!shownShows.has(x.title))
   .sort((a,b)=>Date.parse(b.latest_episode_at)-Date.parse(a.latest_episode_at)).slice(0,4);
  newEps.forEach(x=>shownShows.add(x.title));
- if(newEps.length)body+=`<h2>New episodes</h2><div class="podcont">`
-  +newEps.map(sub=>`<button class="cc" data-pod-open-show="${esc(sub.feed_url)}" data-pod-show-title="${esc(sub.title||'')}">
-   ${podArt(sub.artwork,sub.title)}
-   <div class="ct">${esc(sub.latest_episode_title)}</div>
-   <div class="gs">${esc(sub.title||'')} · ${podDate(sub.latest_episode_at)}</div></button>`).join('')+'</div>';
+ if(newEps.length)body+=`<h2>New episodes</h2><div class="podshelf">`
+  +newEps.map(sub=>podShelfCard({title:sub.latest_episode_title,show_title:sub.title,artwork:sub.artwork},
+   {openShow:sub.feed_url,tag:'NEW',sub:(sub.title||'')+' · '+podDate(sub.latest_episode_at)})).join('')+'</div>';
  // FP190 ready for today: recently ad-mapped (incl. overnight)
  const archKeys=new Set(((podState&&podState.history)||[]).filter(h=>h.archived).map(h=>h.key));
  const readyToday=((podState&&podState.ready_recent)||[])
   .filter(r=>r.episode&&r.episode.key&&!archKeys.has(r.episode.key)&&!seenKeys.has(r.episode.key)).slice(0,4);
  readyToday.forEach(r=>seenKeys.add(r.episode.key));
- if(readyToday.length)body+=`<h2>✂ Ready for today</h2><div class="podcont">`
-  +readyToday.map(r=>{const ep=r.episode;return `<button class="cc" data-pod-play="${esc(ep.key)}">
-   ${podArt(ep.artwork,ep.show_title||ep.title)}
-   <div class="ct">${esc(ep.title||'')}</div>
-   <div class="gs">${esc(ep.show_title||'')} · adverts mapped ✓</div></button>`}).join('')+'</div>';
+ if(readyToday.length)body+=`<h2>✂ Ready for today</h2><div class="podshelf">`
+  +readyToday.map(r=>podShelfCard(r.episode,{tag:'✂ ad-ready',
+   sub:((r.episode.guests&&r.episode.guests.length)?'🎙 '+r.episode.guests.map(g=>g.name).join(', ')+' · ':'')+(r.episode.show_title||'')+' · adverts mapped ✓'})).join('')+'</div>';
  body+=`<h2>Your subscriptions</h2>`;
  if(folders.length)body+=`<div class="chips"><button class="chip ${podFolder===''?'on':''}" data-pod-folder="">All</button>${folders.map(f=>{
    const covers=subs.filter(x=>x.folder===f&&x.artwork).slice(0,4);
@@ -1250,7 +1302,17 @@ function podHTML(){
  }
  if(podShow){
   const curSub=subs.find(x=>x.feed_url===podShow.feed_url);
-  body+=`<h2>${esc(podShow.title||'Episodes')}</h2><p class="sub2">${esc(podShow.author||'')}</p>`
+  const nPlayedAll=podEpisodes.filter(e=>e.played).length;
+  const nUnplayedAll=podEpisodes.filter(e=>!e.played&&!e.archived).length;
+  const showArt=podShow.artwork||(curSub&&curSub.artwork)||'';
+  body+=`<div class="podshowhead">${showArt?`<div class="bg" style="background-image:url('${esc(showArt)}')"></div>`:''}<div class="wash"></div><div class="in">
+  <div class="top">${podArt(showArt,podShow.title,'width:92px;height:92px;border-radius:18px;object-fit:cover;flex-shrink:0;box-shadow:0 14px 34px rgba(0,0,0,.6);background:#1f1f26')}
+  <div style="flex:1;min-width:0"><h2>${esc(podShow.title||'Episodes')}</h2>
+  ${podShow.author?`<div class="author">${esc(podShow.author)}</div>`:''}
+  <div class="stats"><span>${podEpisodes.length} episodes</span><span>${nUnplayedAll} unplayed</span><span>${nPlayedAll} played</span></div></div></div>
+  ${podShow.description?`<p class="desc">${esc(podShow.description)}</p>`:''}
+  ${podEpisodes.length?`<div class="podprog" style="margin-top:12px"><i style="width:${Math.round(nPlayedAll/podEpisodes.length*100)}%"></i></div>`:''}
+  </div></div>`
    +(curSub?`<div class="podtogglepair"><label class="check"><input type="checkbox" data-pod-auto-toggle="${curSub.id}" ${curSub.auto_prepare?'checked':''}> ⏰ Auto-prepare overnight (free key only)</label>
    <label class="check"><input type="checkbox" data-pod-notify-toggle="${curSub.id}" ${curSub.notify_new?'checked':''}> 🔔 Alert me about new episodes</label></div>`:'');
   if(podStartHere&&podStartHere.key){const sh=podEpisodes.find(e=>e.key===podStartHere.key);
@@ -1459,7 +1521,7 @@ function podSpanBarHTML(){
  for(let i=0;i<N;i++){seed=(seed*1103515245+12345)>>>0;
   const h=22+((seed>>8)%70),mid=(i+.5)/N;
   const isAd=spans.some(sp=>sp.status!=='denied'&&dur>0&&mid>=sp.start/dur&&mid<=sp.end/dur);
-  bars+=`<i class="${isAd?'adbar':(mid<=frac?'done':'')}" style="height:${h}%"></i>`}
+  bars+=`<i class="${isAd?('adbar'+(mid<=frac?' passed':'')+(Math.abs(mid-frac)<1/N?' now':'')):(mid<=frac?'done':'')}" style="height:${h}%"></i>`}
  return `<div class="spanbar"><div class="wave">${bars}</div>${marks}<span id="podScrub"></span>
  <input type="range" id="podSeek" min="0" max="${dur}" value="${podAudio.currentTime||0}" aria-label="Seek"></div>
  <div style="display:flex;justify-content:space-between;color:#e4e4e7;font-size:.85rem;font-variant-numeric:tabular-nums">
