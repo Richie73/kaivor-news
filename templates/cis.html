@@ -158,4 +158,4 @@ fetch('/api/cis').then(r=>r.json()).then(d=>{
  if(d.success){entries=d.entries;render()}
  else $('entries').innerHTML='<div class="empty">'+esc(d.error||'Tracker unavailable.')+'</div>'})
  .catch(()=>{$('entries').innerHTML='<div class="empty">Tracker unavailable — check your connection.</div>'});
-</script><script src="/static/podbar.js" defer></script></body></html>
+</script></body></html>

@@ -1,0 +1,6 @@
+FP259 Bottom bar scoped to Encore Podcasts (31 Dec 2026)
+Richie asked for the now-playing bar only in the podcast section,
+not throughout Kaivor. Removed podbar.js from home, Reading,
+Investing and CIS templates; podbar.js is now a no-op stub for
+cached pages. The bar inside Encore Podcasts (all tabs, snapshot
+restore, close-only dismiss) is unchanged. SW fp259-v1.
