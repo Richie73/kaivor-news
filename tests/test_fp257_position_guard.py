@@ -13,5 +13,5 @@ def test_server_jump_and_duration_guards():
     assert "pos > dur + 60" in S
     assert "pos > (existing.get(\"position\") or 0) + 900" in S
 def test_sw():
-    assert "fp259-v1" in (ROOT/'static/service-worker.js').read_text()
+    assert "fp260-v1" in (ROOT/'static/service-worker.js').read_text()
     assert "{#" not in T

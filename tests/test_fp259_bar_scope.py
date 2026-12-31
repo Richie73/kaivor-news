@@ -10,4 +10,4 @@ def test_bar_only_in_podcasts():
 def test_stub_and_sw():
     bar=(ROOT/"static/podbar.js").read_text()
     assert "pod_now_bar" not in bar and "createElement" not in bar
-    assert "fp259-v1" in (ROOT/"static/service-worker.js").read_text()
+    assert "fp260-v1" in (ROOT/"static/service-worker.js").read_text()

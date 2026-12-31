@@ -1,0 +1,11 @@
+FP260 Bottom bar Podcasts-section only + stale snapshot reconcile (31 Dec 2026)
+Richie's screenshot showed the now-playing bar on the Encore For you
+hub tab. FP259 had removed it from other Kaivor pages but the hub
+tabs still showed it. Bar now renders only in the Podcasts view or
+Listen tab (podInPodcasts), hidden on For you/Music/Watch/Gigs and
+other hub views; render() re-evaluates on every tab/view change so
+returning to Podcasts restores it, audio untouched. Restored
+snapshot position reconciles with server history on load (server
+wins; played/archived/gone drops the bar) and stays hidden until
+reconciled, fixing the stale 3:18:37 after the FP257 reset to 0.
+SW fp260-v1.

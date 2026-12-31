@@ -7,5 +7,5 @@ def test_history_fallback_and_save_hooks():
     assert "x.episode&&x.episode.title" in TPL
     assert "visibilitychange" in TPL and "pagehide" in TPL
 def test_bar_above_nav_and_sw():
-    assert 'z-index:25' in TPL and 'fp259-v1' in SW
+    assert 'z-index:25' in TPL and 'fp260-v1' in SW
     assert '{#' not in TPL

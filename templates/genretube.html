@@ -590,11 +590,15 @@ let podSlippedBusy=false; // FP244 double-tap guard
 let podDlRows=null,podDlChecking=false,podDlError='',podDlLastCheck=0; // FP250 reconciled download rows (null = not checked yet)
 let podDlMenuKey='',podDlConfirmKey=''; // FP250 row menu / inline delete confirm
 let podRestored=false; // FP256 bar restored paused after reopen
+let podBarPending=false; // FP260 restored bar hidden until server position reconciles
 let podAudioKey='',podPlayGen=0; // FP257: key of episode actually loaded in podAudio
 // FP256 Spotify-style bottom bar: persist a light now-playing
 // snapshot (no audio/feed URLs — a paid feed URL must never sit
-// in localStorage) so the bar survives reopen and other Kaivor
-// pages can show it. Full episode re-resolved from state pools.
+// in localStorage) so the bar survives reopen. FP260: it shows
+// ONLY in the Podcasts section (full Podcasts view or Listen
+// tab) — never on For you/Music/Watch/Gigs or other hub views.
+// Audio keeps playing when hidden; returning restores the bar.
+function podInPodcasts(){return podOpen||(tab==='Home'&&!genre&&!mixOpen&&homeTab==='Listen')}
 function podBarSave(){if(!podNow)return;
  lsSet('pod_now_bar',{key:podNow.key,title:podNow.title||'',
   show_title:podNow.show_title||'',artwork:podNow.artwork||'',
@@ -604,7 +608,7 @@ function podBarSave(){if(!podNow)return;
 function podBarClear(){try{localStorage.removeItem('pod_now_bar')}catch(e){}}
 function podStopBar(){if(!podRestored)podSavePosition(); // restored: audio at 0, saving would wipe the place (FP220)try{podAudio.pause()}catch(e){}
  if(podNow)lsSet('pod_bar_dismissed',podNow.key);
- podNow=null;podNP=false;podCar=false;podRestored=false;podBarClear();
+ podNow=null;podNP=false;podCar=false;podRestored=false;podBarPending=false;podBarClear();
  podRenderPlayer()}
 async function podBarPlay(){ // restored bar: resolve full episode, then play
  if(!podRestored){podAudio.paused?podAudio.play():podAudio.pause();return}
@@ -630,7 +634,21 @@ async function podApi(path,opts){
  return d;
 }
 async function podLoad(){
- try{podState=await podApi('/api/podcasts/state')}catch(e){podState={error:e.message,subscriptions:[],queue:[],history:[],bookmarks:[],settings:{}}}
+ let _ok=true;
+ try{podState=await podApi('/api/podcasts/state')}catch(e){_ok=false;podState={error:e.message,subscriptions:[],queue:[],history:[],bookmarks:[],settings:{}}}
+ // FP260: a restored snapshot can be stale (e.g. position reset
+ // server-side after a bad save). Server history wins: adopt its
+ // position, or drop the bar if played/archived/gone. Only a
+ // restored (paused, not loaded) bar reconciles — live playback
+ // position is ahead of the server and must not be rewound.
+ if(_ok&&podRestored&&podNow&&podState.history){
+  const h=podState.history.find(x=>x&&x.key===podNow.key);
+  if(!h||h.played||h.archived){podNow=null;podRestored=false;podBarClear()}
+  else{podNow.position=Math.max(0,h.position||0);
+   if(podNow.duration&&podNow.position>podNow.duration)podNow.position=0;
+   podBarSave()}
+ }
+ if(podBarPending){podBarPending=false;podRenderPlayer()}
  // FP258: if the snapshot is missing (cleared/never written), restore
  // the bar paused from the most recent in-progress history episode.
  if(!podNow&&podState&&podState.history){
@@ -1572,14 +1590,16 @@ function podPlayerHTML(){
  const _dur=podAudio.duration||podNow.duration||0;
  const _pos=podRestored?(podNow.position||0):(podAudio.currentTime||0);
  const _pct=_dur>0?Math.min(100,_pos/_dur*100):0;
- let html=`<div id="podMini" role="region" aria-label="Now playing">
+ const _showMini=podInPodcasts()&&!podBarPending; // FP260 Podcasts only
+ let html=_showMini?`<div id="podMini" role="region" aria-label="Now playing">
  ${podArt(podNow.artwork,podNow.show_title||podNow.title)}
  <div class="mt" id="podMiniOpen"><b>${esc(podNow.title||'')}</b>
  <span>${esc(podNow.show_title||'')} · <span id="podMiniTime">${podFmt(_pos)}</span>${podRestored?' · paused':''}${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}</span></div>
  <button id="podFwd30Mini" aria-label="Forward 30 seconds">+30</button>
  <button id="podPlayPause" class="primary" aria-label="Play or pause">${playing?'⏸':'▶'}</button>
  <button id="podMiniClose" aria-label="Stop and close player">✕</button>
- <div class="podminiprog"><i id="podMiniProg" style="width:${_pct}%"></i></div></div>`;
+ <div class="podminiprog"><i id="podMiniProg" style="width:${_pct}%"></i></div></div>`:'';
+
  if(podCar){
   html+=`<div id="podCar"><div style="text-align:center;font-weight:800">${esc(podNow.show_title||'')}</div>
   <button id="podCarBack">−30</button>
@@ -1678,7 +1698,7 @@ function podRenderPlayer(){
  let bar=document.getElementById('podPlayerWrap');
  if(!bar){bar=document.createElement('div');bar.id='podPlayerWrap';document.body.appendChild(bar)}
  bar.innerHTML=podPlayerHTML();
- document.body.style.paddingBottom=podNow?'150px':'78px';
+ document.body.style.paddingBottom=(podNow&&podInPodcasts()&&!podBarPending)?'150px':'78px'; // FP260
  const toggle=()=>{podBarPlay()};
  const back=()=>{podAudio.currentTime=Math.max(0,podAudio.currentTime-30)};
  const fwd=()=>{podAudio.currentTime+=30};
@@ -2005,7 +2025,7 @@ async function podPlay(ep,fromSeconds){
   if(h&&h.position>0)ep=Object.assign({},ep,
    {position:h.position,played:h.played});}
  if(gen!==podPlayGen)return;
- podNow=ep;try{localStorage.removeItem('pod_bar_dismissed')}catch(e){}podSkipped=new Set();podProcessing=null;podSkipLog=[]; // FP240
+ podNow=ep;podRestored=false;podBarPending=false;try{localStorage.removeItem('pod_bar_dismissed')}catch(e){}podSkipped=new Set();podProcessing=null;podSkipLog=[]; // FP240
  podListenedMark=fromSeconds||ep.position||0;
  podLastSave=Date.now();
  // FP182o: play the exact stitched copy that was transcribed
@@ -2727,6 +2747,7 @@ function render(){
   `<button class="${tab===t?'on':''}" data-tab="${t}"><span>${ic}</span>${t}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;genre=null;mixOpen=false;if(tab!=="Feed")query="";render();window.scrollTo(0,0)});
  bind();
+ podRenderPlayer(); // FP260 bar follows Podcasts scope on tab/view changes
 }
 let pending=null;
 function openAdd(prefill,watchLater){$('genre').innerHTML=ALL.map(g=>`<option>${g}</option>`).join('');$('url').value=prefill||'';$('watchLater').checked=!!watchLater;$('status').textContent='';$('save').disabled=true;pending=null;$('dlg').showModal();
@@ -2752,9 +2773,10 @@ $('save').onclick=async()=>{if(!pending)return;const wl=$('watchLater').checked;
   toast(wl?'Filed to Watch Later ◷':'Added to '+d.item.genre);
  }catch(e){$('status').textContent=e.message;$('save').disabled=false}};
 (function(){const b=lsGet('pod_now_bar',null);
- if(b&&b.key&&b.title){podNow={key:b.key,title:b.title,show_title:b.show_title,
+ if(b&&b.key&&b.title&&b.key!==lsGet('pod_bar_dismissed','')){
+  podNow={key:b.key,title:b.title,show_title:b.show_title,
   artwork:b.artwork,duration:b.duration||0,position:b.position||0};
-  podRestored=true}})();
+  podRestored=true;podBarPending=true}})(); // FP260 reconcile before showing
 render();loadLib();podLoad();podRenderPlayer();
 (function(){const p=new URLSearchParams(location.search);
  if(p.get('podcasts')==='1'||p.get('tab')==='Listen'){homeTab='Listen';tab='Home';
