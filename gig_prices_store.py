@@ -21,7 +21,7 @@ from db_ensure import advisory_lock_sql, ensure_once
 import os
 import re
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Iterator
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -44,12 +44,69 @@ def _clean_price(value):
     return round(price, 2)
 
 
+def _clean_checked_at(value):
+    """FP232: explicit price-check timestamp, or None.
+
+    Only a real checked_at from the sync counts. synced_at (when the
+    list was posted) is deliberately NOT a substitute: re-posting an
+    old seed must not make unchecked prices look freshly checked.
+    Future stamps (beyond a day of clock skew) are rejected.
+    """
+    text = _clean_text(value, 40)
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            parsed = datetime.combine(date.fromisoformat(text[:10]),
+                                      datetime.min.time())
+        except ValueError:
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    if parsed > datetime.now(timezone.utc) + timedelta(days=1):
+        return None
+    return parsed.isoformat()
+
+
+def _prices_from_ranges(raw):
+    """Ticketmaster priceRanges already in the sync payload.
+
+    Returns (price_min, price_max, currency) from the first usable
+    range, else (None, None, ""). Never invents a figure.
+    """
+    ranges = raw.get("priceRanges") or raw.get("price_ranges") or []
+    if isinstance(ranges, dict):
+        ranges = [ranges]
+    for entry in ranges if isinstance(ranges, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        lo = _clean_price(entry.get("min"))
+        hi = _clean_price(entry.get("max"))
+        if lo is None and hi is None:
+            continue
+        if lo is not None and hi is not None and hi < lo:
+            lo, hi = hi, lo
+        return lo, hi, _clean_text(entry.get("currency"), 8)
+    return None, None, ""
+
+
+def prices_checked_at(gigs):
+    """Latest explicit checked_at across gigs, or None (pure)."""
+    stamps = [g.get("checked_at") for g in gigs or []
+              if isinstance(g, dict) and g.get("checked_at")]
+    return max(stamps) if stamps else None
+
+
 def validate_gig_sync(data) -> list:
     """Validate one gig-prices sync payload. Pure; raises ValueError."""
     if not isinstance(data, dict) or not isinstance(data.get("gigs"), list):
         raise ValueError("Sync payload must be an object with a gigs list.")
     gigs = []
     seen = set()
+    # FP232: one checked_at for the whole sync, overridable per gig.
+    sync_checked_at = _clean_checked_at(data.get("checked_at"))
     for raw in data["gigs"][:_MAX_GIGS]:
         if not isinstance(raw, dict):
             continue
@@ -72,6 +129,9 @@ def validate_gig_sync(data) -> list:
             image = ""
         price_min = _clean_price(raw.get("price_min"))
         price_max = _clean_price(raw.get("price_max"))
+        range_currency = ""
+        if price_min is None and price_max is None:
+            price_min, price_max, range_currency = _prices_from_ranges(raw)
         if price_min is not None and price_max is not None and price_max < price_min:
             price_min, price_max = price_max, price_min
         key = (artist.lower(), event.lower(), gig_date)
@@ -88,7 +148,10 @@ def validate_gig_sync(data) -> list:
             "image": image,
             "price_min": price_min,
             "price_max": price_max,
-            "currency": _clean_text(raw.get("currency"), 8) or "GBP",
+            "currency": _clean_text(raw.get("currency"), 8)
+                        or range_currency or "GBP",
+            "checked_at": _clean_checked_at(raw.get("checked_at"))
+                          or sync_checked_at,
             "price_note": _clean_text(raw.get("price_note"), 200),
             "source": _clean_text(raw.get("source"), 40) or "ticketmaster",
         })
@@ -118,6 +181,7 @@ def merge_gigs(skiddle_gigs, synced_gigs) -> list:
         entry.setdefault("price_max", None)
         entry.setdefault("currency", "GBP")
         entry.setdefault("price_note", "prices not checked")
+        entry.setdefault("checked_at", None)
         entry.setdefault("source", "skiddle")
         merged.append(entry)
     merged.sort(key=lambda g: (g.get("date") or "9999",
@@ -175,6 +239,11 @@ class PostgresGigPricesStore:
                     source TEXT NOT NULL DEFAULT 'ticketmaster',
                     synced_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 )""")
+            # FP232: when prices were actually checked (nullable;
+            # pre-FP232 rows honestly have no checked date).
+            conn.execute(
+                "ALTER TABLE public.gig_prices "
+                "ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ")
             conn.execute("ALTER TABLE public.gig_prices ENABLE ROW LEVEL SECURITY")
 
     def replace_gigs(self, gigs) -> int:
@@ -187,13 +256,14 @@ class PostgresGigPricesStore:
                     """
                     INSERT INTO public.gig_prices
                         (artist, event, venue, town, gig_date, link, image,
-                         price_min, price_max, currency, price_note, source)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                         price_min, price_max, currency, price_note, source,
+                         checked_at)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     """,
                     (gig["artist"], gig["event"], gig["venue"], gig["town"],
                      gig["date"], gig["link"], gig["image"], gig["price_min"],
                      gig["price_max"], gig["currency"], gig["price_note"],
-                     gig["source"]),
+                     gig["source"], gig.get("checked_at")),
                 )
         return len(gigs)
 
@@ -205,7 +275,7 @@ class PostgresGigPricesStore:
                 """
                 SELECT artist, event, venue, town, gig_date, link, image,
                        price_min, price_max, currency, price_note, source,
-                       synced_at
+                       synced_at, checked_at
                 FROM public.gig_prices
                 WHERE gig_date >= CURRENT_DATE
                 ORDER BY gig_date, artist
@@ -223,6 +293,7 @@ class PostgresGigPricesStore:
                 "price_max": float(row[8]) if row[8] is not None else None,
                 "currency": row[9], "price_note": row[10], "source": row[11],
                 "synced_at": row[12].isoformat() if row[12] is not None else None,
+                "checked_at": row[13].isoformat() if len(row) > 13 and row[13] is not None else None,
             })
         return out
 

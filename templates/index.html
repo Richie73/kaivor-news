@@ -5693,20 +5693,37 @@ async function loadMorningHubGigs() {
         if (result.status === 'not_configured') { el.textContent = 'Gig alerts aren\'t set up yet — the Skiddle key is on its way.'; return; }
         if (!result.success) { el.textContent = result.error || 'Gig listings unavailable.'; return; }
         const gigs = (result.gigs || []).slice(0, 5);
-        const pricesNote = result.prices_checked_at
-            ? 'Ticket prices checked ' + new Date(result.prices_checked_at).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + '.'
-            : 'Ticket prices not checked yet.';
+        // FP232: checked date from per-gig checked_at (explicit
+        // price check), falling back to the server summary. No
+        // checked_at anywhere = honestly not checked yet.
+        const checkedStamps = (result.gigs || []).map(g => g.checked_at).filter(Boolean);
+        const latestChecked = checkedStamps.length ? checkedStamps.sort().slice(-1)[0]
+            : result.prices_checked_at;
+        const checkedLabel = stamp => stamp
+            ? new Date(stamp).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})
+            : '';
+        const pricesNote = latestChecked
+            ? 'Prices checked ' + checkedLabel(latestChecked) + '.'
+            : 'Ticket prices not checked yet — tap a gig to check on the seller site.';
         if (!gigs.length) { el.innerHTML = 'No gigs from your saved artists coming up near you.' +
             '<div class="hub-story" style="color:var(--muted);">' + escapeHtml(pricesNote) + '</div>'; return; }
         el.innerHTML = gigs.map(gig => {
             const place = [gig.venue, gig.town].filter(Boolean).join(', ');
             const date = gig.date ? new Date(gig.date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}) : '';
+            const checkedText = gig.checked_at
+                ? 'Prices checked ' + checkedLabel(gig.checked_at)
+                : '';
             const price = (typeof gig.price_min === 'number')
                 ? '🎟️ £' + gig.price_min.toFixed(2) +
                   (typeof gig.price_max === 'number' && gig.price_max > gig.price_min
                       ? '–£' + gig.price_max.toFixed(2) : '') +
-                  (gig.price_note ? ' · ' + gig.price_note : '')
-                : (gig.price_note ? '🎟️ ' + gig.price_note : '');
+                  (gig.price_note ? ' · ' + gig.price_note : '') +
+                  (checkedText ? ' · ' + checkedText : ' · checked date not recorded')
+                : (checkedText
+                      ? '🎟️ ' + checkedText + ' — no price listed'
+                      : '🎟️ Prices not checked yet' +
+                        (gig.price_note && !/not checked/.test(gig.price_note)
+                            ? ' · ' + gig.price_note : ''));
             const line = '<strong>' + escapeHtml(gig.artist || '') + '</strong> — ' + escapeHtml(gig.event || '') +
                 '<br><span style="color:var(--muted);">' + escapeHtml([place, date].filter(Boolean).join(' · ')) + '</span>' +
                 (price ? '<br><span style="color:var(--muted);">' + escapeHtml(price) + '</span>' : '');
@@ -10843,8 +10860,17 @@ document.addEventListener('DOMContentLoaded',()=>{
             if (button) button.disabled = true;
             var res = await fetch('/api/push/test', {method: 'POST'});
             var data = await res.json().catch(function () { return {}; });
+            // FP234: last test result for the health check panel.
+            lsSet('kaivor-push-last-test', {
+                at: new Date().toISOString(),
+                ok: res.ok && data.success !== false,
+                sent: typeof data.sent === 'number' ? data.sent : null,
+                skipped: typeof data.skipped === 'number' ? data.skipped : null,
+                locked: res.status === 401 || res.status === 503
+            });
             if (res.status === 401 || res.status === 503) {
                 if (status) status.textContent = 'Unlock Reading first (same PIN), then test.';
+                renderPushHealth();
                 return;
             }
             if (status) {
@@ -10854,12 +10880,75 @@ document.addEventListener('DOMContentLoaded',()=>{
                       'Tap “Enable notifications” first.';
             }
             refreshBell();
+            renderPushHealth();
         } catch (error) {
+            lsSet('kaivor-push-last-test', {
+                at: new Date().toISOString(), ok: false,
+                sent: null, skipped: null, locked: false
+            });
             if (status) status.textContent = 'Test failed — check your connection.';
+            renderPushHealth();
         } finally {
             if (button) button.disabled = false;
         }
     };
+    /* FP234: notifications health check. Honest states only —
+       permission, this phone's subscription, server push config
+       (/api/push/config), quiet hours, per-type toggles, last test.
+       Lives inside the existing Notifications settings card. */
+    async function renderPushHealth() {
+        var slot = document.getElementById('fp234-push-health');
+        if (!slot) return;
+        var settings = pushPrefs();
+        var supported = ('serviceWorker' in navigator) && ('PushManager' in window) &&
+            ('Notification' in window);
+        var permission = supported ? Notification.permission : 'unsupported';
+        var subscription = supported
+            ? await currentSubscription().catch(function () { return null; }) : null;
+        var server = 'checking…';
+        try {
+            var cfgRes = await fetch('/api/push/config', {cache: 'no-store'});
+            var cfg = await cfgRes.json().catch(function () { return {}; });
+            server = cfg.configured ? 'configured ✓' : 'not configured on server yet';
+        } catch (e) { server = 'could not check (offline?)'; }
+        var typeNames = {price: 'Price drops', lfc: 'Liverpool', parcel: 'Parcels',
+            brief: 'Morning brief', gig: 'Gigs', deals: 'Deal matches',
+            encore: 'Encore new music'};
+        var types = Object.keys(typeNames).map(function (key) {
+            var on = key === 'encore' ? settings.prefs.encore !== false
+                : !!settings.prefs[key];
+            return typeNames[key] + (on ? ' on' : ' off');
+        }).join(' · ');
+        var last = lsGet('kaivor-push-last-test', null);
+        var lastText = 'no test sent yet';
+        if (last && last.at) {
+            var when = new Date(last.at).toLocaleString('en-GB',
+                {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+            lastText = last.locked ? when + ' — locked, unlock Reading first'
+                : !last.ok ? when + ' — failed'
+                : last.sent > 0 ? when + ' — sent to ' + last.sent + ' subscription' +
+                    (last.sent === 1 ? '' : 's') + ' ✓'
+                : when + ' — recorded, no subscription received it yet';
+        }
+        var row = function (label, value) {
+            return '<div class="fp149-setting-row"><div class="fp149-setting-text"><b>' +
+                esc(label) + '</b><small>' + esc(value) + '</small></div></div>';
+        };
+        slot.innerHTML =
+            '<div class="settings-label" style="margin-top:14px;">Health check</div>' +
+            row('Permission', !supported ? 'not supported in this browser'
+                : permission === 'granted' ? 'granted ✓'
+                : permission === 'denied' ? 'blocked in Chrome site settings'
+                : 'not asked yet') +
+            row('This phone', subscription ? 'subscribed ✓'
+                : 'not enabled yet — tap Enable notifications above') +
+            row('Server push', server) +
+            row('Quiet hours', (settings.quiet_start || '21:30') + '–' +
+                (settings.quiet_end || '05:00') +
+                ' (alerts collect, no buzz; test ping always comes through)') +
+            row('Alert types', types) +
+            row('Last test', lastText);
+    }
     window.fp149SavePushPrefs = async function () {
         var settings = pushPrefs();
         document.querySelectorAll('[data-push-pref]').forEach(function (toggle) {
@@ -10908,8 +10997,9 @@ document.addEventListener('DOMContentLoaded',()=>{
             (subscription
                 ? '<button type="button" class="btn-secondary" onclick="fp149DisablePush()">Turn off on this phone</button>'
                 : '<button type="button" class="btn-primary" onclick="fp149EnablePush(this)">Enable notifications</button>') +
-            '<button type="button" class="btn-secondary" onclick="fp149TestPush(this)">Send test notification</button></div>' +
+            '<button type="button" class="btn-secondary" onclick="fp149TestPush(this)">Test ping</button></div>' +
             '<div id="fp149-push-status" class="evidence-note" role="status"></div>' +
+            '<div id="fp234-push-health"><div class="fp145-bento-sub">Checking notification health…</div></div>' +
             switchRow('price', '🎯 Price drops', 'A watchlist item hits your target.', settings.prefs.price) +
             switchRow('lfc', '⚽ Liverpool', 'Kick-off within the hour, and live score changes.', settings.prefs.lfc) +
             switchRow('parcel', '📦 Parcels', 'A tracked parcel gets a new scan.', settings.prefs.parcel) +
@@ -10930,8 +11020,10 @@ document.addEventListener('DOMContentLoaded',()=>{
                 var on = toggle.getAttribute('aria-checked') === 'true';
                 toggle.setAttribute('aria-checked', on ? 'false' : 'true');
                 window.fp149SavePushPrefs();
+                window.setTimeout(renderPushHealth, 300);
             });
         });
+        renderPushHealth();
     }
     function renderMoneySettings() {
         var slot = document.getElementById('fp149-money-body-settings');

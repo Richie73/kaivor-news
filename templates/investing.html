@@ -98,13 +98,23 @@ a{color:var(--accent)}
 .spark{flex-shrink:0}
 .newsitem{display:block;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:8px;color:var(--text);text-decoration:none}
 .newsitem h3{margin:4px 0 6px;font-size:.98rem;line-height:1.4}
+.alertstrip{background:var(--warn-bg);color:var(--warn-text);border-radius:14px;padding:10px 14px;margin-bottom:12px;font-size:.88rem;line-height:1.5}
+.alertstrip .arow{display:flex;align-items:center;gap:8px}
+.alertstrip .arow span{flex:1}
+.alertstrip button{border:none;background:transparent;color:inherit;font-weight:800;min-width:40px;min-height:40px;cursor:pointer}
+.planamt{display:flex;gap:8px;align-items:center;margin:10px 0}
+.planamt input{flex:1}
+.copybox{min-height:120px;font-size:.88rem}
+details.sellbox summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
+.sellq{border-top:1px solid var(--line);padding:12px 0}
+.sellq:first-of-type{border-top:none}
 .toggle{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
 .toggle input{width:26px;height:26px;min-height:26px;accent-color:var(--accent)}
 @media (max-width:420px){.grid{grid-template-columns:1fr 1fr}h1{font-size:1.32rem}}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP206</div></header>
+<div class="ver">FP237</div></header>
 <main>
 <h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -162,7 +172,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money=v=>'£'+Number(v||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money0=v=>'£'+Math.round(Number(v||0)).toLocaleString('en-GB');
-let STATE=null, TAB='dashboard', FILTER='', PRICES_TRIED=false, MARKET=null, MKT_SECTOR='', MKT_FILTER='', ANY_TICKER='', ANY_RESULT='', ANY_LOOKUP=null, MKT_PRICES={}, MKT_TRIED=false, OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null, INSIGHT_SUB=null, NEWS=null, ALERTED={}, REC_RISK='higher', REC_FOCUS='both';
+let STATE=null, TAB='dashboard', FILTER='', PRICES_TRIED=false, MARKET=null, MKT_SECTOR='', MKT_FILTER='', ANY_TICKER='', ANY_RESULT='', ANY_LOOKUP=null, MKT_PRICES={}, MKT_TRIED=false, OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null, INSIGHT_SUB=null, NEWS=null, ALERTED={}, REC_RISK='higher', REC_FOCUS='both', PLAN_AMOUNT=null;
 const CHECK_ORDER=['sells','growth','cash','debt','priced_in','kill_risk','sell_reason'];
 const CHECK_HINTS={
  sells:'What does it sell, and who pays for it? If you cannot explain it, it is not understood yet.',
@@ -224,8 +234,8 @@ async function loadDecision(){
  }catch(e){DECISION=null} PRICES_TRIED=true;
  const el=$('decisionCard');
  if(el)el.outerHTML=decisionHtml();
- checkPriceAlerts();
- const mv=$('movers');if(mv)mv.outerHTML=moversHtml();
+ checkPriceAlerts();refreshMoveAlerts();
+ const mv=$('movers');if(mv)mv.outerHTML=moversHtml();bindMovers();
  bindDecision();
 }
 function priceLine(ticker){
@@ -307,9 +317,11 @@ function checkPriceAlerts(){
  const st=STATE.settings||{};
  if(!st.price_alerts||!DECISION)return;
  const threshold=st.price_alert_pct||3;
+ const held={};(STATE.holdings||[]).forEach(h=>{held[String(h.ticker||'').toUpperCase()]=1});
  Object.keys(DECISION.prices||{}).forEach(t=>{
   const pr=DECISION.prices[t];
   if(pr.day_change_pct===null||pr.day_change_pct===undefined)return;
+  if(held[t]&&Math.abs(pr.day_change_pct)>=Number(STATE.move_alert_threshold_pct||5))return;
   if(Math.abs(pr.day_change_pct)>=threshold&&!ALERTED[t]){
    ALERTED[t]=1;
    toast(t+' moved '+(pr.day_change_pct>=0?'up ':'down ')+Math.abs(pr.day_change_pct)+'% today ('+(pr.label||'delayed')+').');
@@ -479,7 +491,7 @@ setInterval(async()=>{
   const d=await api('/api/investing/prices');
   if(!DECISION)DECISION={prices:{}};
   DECISION.prices=d.prices;
-  checkPriceAlerts();
+  checkPriceAlerts();refreshMoveAlerts();
   document.querySelectorAll('[data-px]').forEach(el=>{
    const c=(STATE.companies||[]).find(x=>x.ticker===el.dataset.px);
    if(c)el.innerHTML=priceOnly(c);
@@ -555,9 +567,11 @@ function bindMovers(){
 }
 function alertsCardHtml(){
  const st=STATE.settings||{};
+ const earn=STATE.earnings||{};
  return '<article class="card"><h2>Price alerts</h2>'
-  +'<p class="meta">While Investing is open, get a nudge here if a watchlist company moves 3% or more in a day. No emails, no buzzing your phone at 3am.</p>'
-  +'<label class="toggle"><input type="checkbox" id="alertToggle"'+(st.price_alerts?' checked':'')+'> Tell me about 3%+ daily moves</label></article>';
+  +'<p class="meta">Quiet, in this app only: a note at the top of the Dashboard if something you own moves 5% or more in a day, shown once a day. No emails, no buzzing your phone at 3am.</p>'
+  +(earn.available?'':'<p class="meta">'+esc(earn.note||'Earnings dates are not available in this app yet, so no earnings warnings are shown.')+'</p>')
+  +'<label class="toggle"><input type="checkbox" id="alertToggle"'+(st.price_alerts?' checked':'')+'> Also pop up 3%+ watchlist moves while this page is open</label></article>';
 }
 function bindAlerts(){
  const t=$('alertToggle');if(!t)return;
@@ -566,6 +580,226 @@ function bindAlerts(){
    STATE.settings=d.settings;toast(t.checked?'Price alerts on.':'Price alerts off.');
    if(t.checked)checkPriceAlerts();
   }catch(e){toast(e.message);t.checked=!t.checked}};
+}
+// FP235 next-contribution planner. JS twin of
+// plan_next_contribution in investing_store.py — same maths:
+// targets are the 7-company pie plan (metals 25%), new money
+// split in proportion to each pie holding's gap to its target
+// slice of the bigger pot, pence by largest remainder so the
+// lines sum exactly. Holdings outside the pie get £0 (no
+// target, not a sell suggestion). Hypothetical; Richie decides.
+/* FP235-PLAN-START */
+const METALS_TICKERS=['AEM','WPM','NEM','FNV','B','PAAS','GOLD','KGC','AU','HL'];
+function holdingValue(h){const c=Number(h.current_value||0);return c>0?c:Number(h.paid_in||0)}
+function planNextContribution(holdings,amount,pie){
+ pie=pie||[];
+ let amountPence=Math.round(Number(amount)*100);
+ if(!isFinite(amountPence))amountPence=0;
+ amountPence=Math.max(0,Math.min(amountPence,100000000));
+ amount=amountPence/100;
+ holdings=holdings||[];
+ const byTicker={};
+ holdings.forEach(h=>{const t=String(h.ticker||'').trim().toUpperCase();
+  if(t)byTicker[t]=(byTicker[t]||0)+holdingValue(h)});
+ const totalNow=Math.round(holdings.reduce((s,h)=>s+holdingValue(h),0)*100)/100;
+ const totalAfter=totalNow+amount;
+ const pieTickers=pie.map(x=>String(x.ticker||'').toUpperCase());
+ const rows=pie.map(x=>{
+  const ticker=String(x.ticker||'').toUpperCase();
+  const current=Math.round((byTicker[ticker]||0)*100)/100;
+  const targetPct=Number(x.pct||0);
+  return {ticker:ticker,name:x.name||ticker,target_pct:targetPct,
+   current:current,
+   current_pct:totalNow>0?Math.round(current/totalNow*1000)/10:0,
+   shortfall:Math.max(0,targetPct/100*totalAfter-current),
+   is_metals:METALS_TICKERS.includes(ticker),
+   owned:ticker in byTicker};
+ });
+ let weights=rows.map(r=>r.shortfall);
+ if(weights.reduce((s,w)=>s+w,0)<=0)weights=rows.map(r=>r.target_pct);
+ const weightTotal=weights.reduce((s,w)=>s+w,0)||1;
+ const raw=weights.map(w=>amountPence*w/weightTotal);
+ const pence=raw.map(r=>Math.floor(r));
+ let remainder=amountPence-pence.reduce((s,p)=>s+p,0);
+ const order=rows.map((r,i)=>i).sort((a,b)=>
+  ((raw[b]-pence[b])-(raw[a]-pence[a]))||(weights[b]-weights[a])||(a-b));
+ for(let k=0;k<remainder&&k<order.length;k++)pence[order[k]]+=1;
+ rows.forEach((r,i)=>{
+  r.amount=pence[i]/100;
+  r.after_pct=totalAfter>0?Math.round((r.current+r.amount)/totalAfter*1000)/10:0;
+  r.shortfall=Math.round(r.shortfall*100)/100;
+ });
+ const lines=rows.slice().sort((a,b)=>
+  (b.amount-a.amount)||(b.target_pct-a.target_pct)||a.ticker.localeCompare(b.ticker));
+ const noTarget=holdings.filter(h=>
+  !pieTickers.includes(String(h.ticker||'').trim().toUpperCase()))
+  .map(h=>({name:h.name||'',ticker:String(h.ticker||'').trim().toUpperCase()}));
+ const metalsNow=Math.round(rows.filter(r=>r.is_metals).reduce((s,r)=>s+r.current,0)*100)/100;
+ const metalsAdd=Math.round(rows.filter(r=>r.is_metals).reduce((s,r)=>s+r.amount,0)*100)/100;
+ const metalsTarget=rows.filter(r=>r.is_metals).reduce((s,r)=>s+r.target_pct,0);
+ const metals={current:metalsNow,add:metalsAdd,target_pct:metalsTarget,
+  before_pct:totalNow>0?Math.round(metalsNow/totalNow*1000)/10:0,
+  after_pct:totalAfter>0?Math.round((metalsNow+metalsAdd)/totalAfter*1000)/10:0,
+  share_of_contribution_pct:amount>0?Math.round(metalsAdd/amount*1000)/10:0};
+ const fmt=v=>'£'+Number(v).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const copyLines=['Next contribution '+fmt(amount)+' — hypothetical split toward pie targets (my decision, not advice):'];
+ lines.forEach(r=>{if(r.amount>0)copyLines.push(r.name+' ('+r.ticker+'): '+fmt(r.amount))});
+ copyLines.push('Total: '+fmt(amount));
+ return {amount:amount,total_now:totalNow,total_after:Math.round(totalAfter*100)/100,
+  lines:lines,no_target_holdings:noTarget,metals:metals,
+  copy_text:copyLines.join('\n')};
+}
+/* FP235-PLAN-END */
+function plannerHtml(){
+ const def=(STATE.next_contribution&&STATE.next_contribution.amount)
+  ||(STATE.contribution&&STATE.contribution.amount)||25;
+ if(PLAN_AMOUNT===null)PLAN_AMOUNT=def;
+ return '<article class="card nextcard" id="plannerCard"><h2>Next contribution planner</h2>'
+  +'<p class="meta">Hypothetical split toward your pie targets — my lean, your decision, never a promise. Targets are the 7-company pie plan (metals 25%: Agnico Eagle 15% + Wheaton 10%). Whoever is furthest behind their target slice gets the most, so metals get priority while they sit near 10%. Holdings outside the pie have no target and get £0 this time — not a sell suggestion. Values are your last entered figures.</p>'
+  +'<label for="planAmount">Amount you might put in (£)</label>'
+  +'<div class="planamt"><input id="planAmount" type="number" min="0" step="1" inputmode="decimal" value="'+esc(PLAN_AMOUNT)+'">'
+  +'<button class="btn small" data-plan-amt="10">£10</button>'
+  +'<button class="btn small" data-plan-amt="25">£25</button>'
+  +'<button class="btn small" data-plan-amt="50">£50</button></div>'
+  +'<div id="planOut"></div></article>';
+}
+function renderPlanOut(){
+ const out=$('planOut');if(!out)return;
+ const plan=planNextContribution(STATE.holdings||[],PLAN_AMOUNT,STATE.pie_plan||[]);
+ const m=plan.metals;
+ let h='';
+ if(plan.amount<=0){
+  h='<p class="meta">Type an amount above £0 to see a split.</p>';
+ }else{
+  h=plan.lines.map(r=>'<div class="slice"><div><strong>'+esc(r.name)+'</strong> <span class="meta">'+esc(r.ticker)
+    +(r.is_metals?' · metals':'')+(r.owned?'':' · not owned yet')+'</span>'
+    +'<div class="meta">now '+r.current_pct+'% → about '+r.after_pct+'% · target '+r.target_pct+'%</div></div>'
+    +'<b>'+money(r.amount)+'</b></div>').join('')
+   +(plan.no_target_holdings.length
+     ?'<p class="meta">£0 this time (no pie target): '
+      +plan.no_target_holdings.map(x=>esc(x.name)).join(', ')+'.</p>':'')
+   +'<p class="meta"><strong>My lean (hypothetical):</strong> metals get '+money(m.add)
+   +' of this '+money(plan.amount)+' ('+m.share_of_contribution_pct+'% of it, against a '
+   +m.target_pct+'% target share), moving them from '+m.before_pct+'% to about '
+   +m.after_pct+'% of the pot. That rebalances toward metals without betting the '
+   +'whole contribution on two companies. Buying is your call in Trading 212; '
+   +'check each line meets its minimum before you buy.</p>'
+   +'<label for="planCopy">Copy-ready list for Trading 212</label>'
+   +'<textarea id="planCopy" class="copybox" readonly>'+esc(plan.copy_text)+'</textarea>'
+   +'<div class="row"><button class="btn primary" id="planCopyBtn">Copy the list</button></div>';
+ }
+ out.innerHTML=h;
+ const btn=$('planCopyBtn');
+ if(btn)btn.onclick=async()=>{
+  const box=$('planCopy');
+  try{await navigator.clipboard.writeText(box.value);toast('Copied. Paste it wherever helps.')}
+  catch(e){box.focus();box.select();toast('Selected — long-press to copy.')}};
+}
+function bindPlanner(){
+ const input=$('planAmount');if(!input)return;
+ renderPlanOut();
+ input.oninput=()=>{PLAN_AMOUNT=Number(input.value);renderPlanOut()};
+ document.querySelectorAll('[data-plan-amt]').forEach(b=>b.onclick=()=>{
+  PLAN_AMOUNT=Number(b.dataset.planAmt);input.value=PLAN_AMOUNT;renderPlanOut()});
+}
+// FP236 move alerts: quiet strip, holdings only, ±5% on the
+// day from the existing prices payload, plus earnings within
+// 7 days only if the store ever supplies real dates (it does
+// not yet — the Price alerts card says so honestly). Each
+// alert can be dismissed; dismissal is remembered per day in
+// localStorage, so it never nags twice in one day. Empty =
+// hidden. No push, no toast from this strip.
+function alertDayKey(){
+ const d=new Date();
+ return 'inv-move-alerts-'+d.getFullYear()+'-'
+  +String(d.getMonth()+1).padStart(2,'0')+'-'
+  +String(d.getDate()).padStart(2,'0');
+}
+function dismissedAlerts(){
+ try{return JSON.parse(localStorage.getItem(alertDayKey())||'[]')}
+ catch(e){return[]}
+}
+function moveAlerts(){
+ const threshold=Number(STATE.move_alert_threshold_pct||5);
+ const prices=(DECISION&&DECISION.prices)||{};
+ const gone=dismissedAlerts();
+ const out=[];
+ (STATE.holdings||[]).forEach(h=>{
+  const t=String(h.ticker||'').trim().toUpperCase();
+  const pr=prices[t];
+  if(!pr||pr.day_change_pct===null||pr.day_change_pct===undefined)return;
+  if(Math.abs(pr.day_change_pct)<threshold)return;
+  const id='move:'+t;
+  if(gone.includes(id))return;
+  out.push({id:id,text:h.name+' ('+t+') moved '
+   +(pr.day_change_pct>=0?'up +':'down ')+pr.day_change_pct
+   +'% today ('+(pr.label||'delayed')+'). A big move is a fact, not an instruction.'});
+ });
+ const earn=STATE.earnings||{};
+ (earn.alerts||[]).forEach(a=>{
+  const id='earn:'+a.ticker+':'+a.date;
+  if(gone.includes(id))return;
+  out.push({id:id,text:a.name+' ('+a.ticker+') reports results '
+   +(a.days===0?'today':a.days===1?'tomorrow':'in '+a.days+' days')
+   +' ('+a.date+'). Prices often jump around results day.'});
+ });
+ return out;
+}
+function moveAlertsHtml(){
+ const alerts=moveAlerts();
+ if(!alerts.length)return '<div id="moveAlerts"></div>';
+ return '<div class="alertstrip" id="moveAlerts" role="status">'
+  +alerts.map(a=>'<div class="arow"><span>⚠ '+esc(a.text)+'</span>'
+   +'<button data-alert-dismiss="'+esc(a.id)+'" aria-label="Dismiss for today">✕</button></div>').join('')
+  +'</div>';
+}
+function refreshMoveAlerts(){
+ const el=$('moveAlerts');if(!el)return;
+ el.outerHTML=moveAlertsHtml();
+ bindMoveAlerts();
+}
+function bindMoveAlerts(){
+ document.querySelectorAll('[data-alert-dismiss]').forEach(b=>b.onclick=()=>{
+  const gone=dismissedAlerts();
+  if(!gone.includes(b.dataset.alertDismiss))gone.push(b.dataset.alertDismiss);
+  try{localStorage.setItem(alertDayKey(),JSON.stringify(gone))}catch(e){}
+  refreshMoveAlerts();
+ });
+}
+// FP237 'Why I'd sell': one plain question per holding,
+// answer saved on the holding through the existing holdings
+// PUT. Collapsed, with a completion count. His words only —
+// nothing pre-filled.
+function whySellHtml(){
+ const holdings=STATE.holdings||[];
+ if(!holdings.length)return '';
+ const done=holdings.filter(h=>String(h.why_sell||'').trim()).length;
+ return '<article class="card"><details class="sellbox"><summary>'
+  +'Why I\'d sell — '+done+' of '+holdings.length+' written</summary>'
+  +'<p class="meta">Decide now, while calm, not mid-panic. One question per holding; a sentence each is plenty. Only you can write these.</p>'
+  +holdings.map(h=>'<div class="sellq"><p style="margin:0 0 6px;line-height:1.45"><strong>'
+    +esc(h.name)+'</strong>'+(h.ticker?' <span class="meta">'+esc(h.ticker)+'</span>':'')
+    +(String(h.why_sell||'').trim()?' <span class="pill">written ✓</span>':'')
+    +'</p><p class="meta" style="margin:0 0 8px">'
+    +esc(h.why_sell_question||('Why would you sell '+h.name+'?'))+'</p>'
+    +'<textarea data-why-sell="'+h.id+'" maxlength="2000" '
+    +'placeholder="I would sell if…" aria-label="Why I would sell '+esc(h.name)+'">'
+    +esc(h.why_sell||'')+'</textarea>'
+    +'<div class="row"><button class="btn small primary" data-why-save="'+h.id+'">Save</button></div></div>').join('')
+  +'</details></article>';
+}
+function bindWhySell(){
+ document.querySelectorAll('[data-why-save]').forEach(b=>b.onclick=async()=>{
+  const box=document.querySelector('[data-why-sell="'+b.dataset.whySave+'"]');
+  if(!box)return;
+  try{
+   await api('/api/investing/holdings/'+b.dataset.whySave,'PUT',
+    {why_sell:box.value});
+   const h=(STATE.holdings||[]).find(x=>x.id===Number(b.dataset.whySave));
+   if(h)h.why_sell=box.value;
+   toast(box.value.trim()?'Saved. Future you says thanks.':'Cleared.');
+   render();
+  }catch(e){toast(e.message)}});
 }
 function renderDashboard(){
  const d=STATE.dashboard||{}, plan=STATE.pie_plan||[];
@@ -581,6 +815,7 @@ function renderDashboard(){
   +'<p class="meta">'+money(planC.amount)+' '+esc(planC.frequency_label)+', when you choose · '+pieChecked+' of 7 pie companies checked</p>'
   +(d.bought_note?'<p class="meta"><strong>'+esc(d.bought_note)+'</strong></p>':'')
   +'</section>';
+ h+=moveAlertsHtml();
  h+=moversHtml();
  h+=moneyCardHtml(planC);
  h+='<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Checking prices and your checks…</p></article>';
@@ -597,14 +832,18 @@ function renderDashboard(){
   }).join('')
   +'<div class="row"><button class="btn primary" id="dashWatch">See the watchlist</button>'
   +'<button class="btn" id="dashSuggest">Eddie\'s suggestions</button></div></article>';
+ h+=plannerHtml();
  const steps=[
   ['ASML checks done', !!(byTicker.ASML&&byTicker.ASML.checks_done>=6)],
   ['Microsoft and Alphabet checks done', !!(byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)],
   ['Alphabet chosen for the 15% slice (28 Dec 2026); Microsoft is first reserve', true],
   ['First £25 bought: 9 holdings, £20 tech + £5 metals counterweight (28 Dec 2026)', true],
   ['Second £25 bought: ASML £10, Broadcom £9, Micron £6 — 12 holdings, metals 10% (28 Dec 2026)', true],
-  ['Decide your sell rule: why would you sell?', false],
-  ['Next contribution: rebalance toward metals (AEM/Wheaton), or split by the pie plan', false],
+  ['Decide your sell rule: why would you sell? (Portfolio → Why I\'d sell: '
+   +(STATE.holdings||[]).filter(x=>String(x.why_sell||'').trim()).length+' of '
+   +(STATE.holdings||[]).length+' written)',
+   (STATE.holdings||[]).length>0&&(STATE.holdings||[]).every(x=>String(x.why_sell||'').trim())],
+  ['Next contribution: use the planner above to rebalance toward metals', false],
  ];
  const next=steps.find(x=>!x[1]);
  h+='<article class="card nextcard"><h2>Next step</h2>'
@@ -615,10 +854,10 @@ function renderDashboard(){
  h+=livePricesHtml();
  h+=glossaryHtml();
  $('view').innerHTML=h;
- bindLivePrices();bindMoneyCard();bindMovers();bindAlerts();
+ bindLivePrices();bindMoneyCard();bindMovers();bindAlerts();bindPlanner();bindMoveAlerts();
  $('dashWatch').onclick=()=>setTab('watchlist');
  $('dashSuggest').onclick=()=>setTab('insights');
- if(DECISION){const el=$('decisionCard');if(el)el.outerHTML=decisionHtml();checkPriceAlerts()}
+ if(DECISION){const el=$('decisionCard');if(el)el.outerHTML=decisionHtml();checkPriceAlerts();refreshMoveAlerts()}
  else loadDecision();
 }
 function filterHtml(id){
@@ -1021,6 +1260,7 @@ function renderPortfolio(){
    +'<div class="stat"><b>'+money(sum.weekly)+'</b><span>regular amount, when you put money in</span></div></div>'
    +(sum.largest?'<p class="meta" style="margin-top:14px">Biggest chunk: <strong>'+esc(sum.largest.name)+'</strong> at '+sum.largest.pct+'% of the pot. That is how much rides on one company.</p>':'')
    +'</article>';
+  h+=whySellHtml();
   h+=holdings.map(x=>{
    const g=x.gain_loss||0;
    return '<article class="card"><h2>'+esc(x.name)+(x.ticker?' <span class="meta">'+esc(x.ticker)+'</span>':'')+'</h2>'
@@ -1034,7 +1274,7 @@ function renderPortfolio(){
     +'<button class="btn small danger" data-hdelete="'+x.id+'">Delete</button></div></article>';
   }).join('');
  }
- $('view').innerHTML=h;bindInsightBack();
+ $('view').innerHTML=h;bindInsightBack();bindWhySell();
  $('addHolding').onclick=()=>openHoldingDlg(null);
  document.querySelectorAll('[data-hedit]').forEach(b=>b.onclick=()=>{
   openHoldingDlg(holdings.find(x=>x.id===Number(b.dataset.hedit)))});

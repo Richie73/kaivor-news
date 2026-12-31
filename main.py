@@ -70,7 +70,8 @@ from health_store import (
     validate_health_payload, validate_sleep_payload,
 )
 from gig_prices_store import (
-    gig_prices_store_or_none, merge_gigs, validate_gig_sync,
+    gig_prices_store_or_none, merge_gigs, prices_checked_at,
+    validate_gig_sync,
 )
 from fp169_packs import (
     brief_quality_summary, extract_asin, gig_price_changes,
@@ -228,6 +229,8 @@ _GUARDED_MUTATION_ENDPOINTS = frozenset({
     "api_podcasts_paid_key_test",
     "api_podcasts_auto_prepare",
     "api_podcasts_skip_event",
+    "api_podcasts_processing_map",
+    "api_podcasts_skip_event_undo",
     "api_podcasts_chapters",
     "api_podcasts_brief",
     "api_selling_remove",
@@ -4772,16 +4775,14 @@ def api_gigs():
     merged = merge_gigs(skiddle, synced)
     # FP169 pack 3: when gig prices were last actually checked —
     # null (honest "not checked yet") until a priced gig exists.
-    priced = [g for g in synced if g.get("price_min") is not None
-              and g.get("synced_at")]
-    prices_checked_at = max((g["synced_at"] for g in priced), default=None)
+    prices_checked_at_value = prices_checked_at(merged)
     if merged:
         return jsonify({"success": True, "status": "ok", "gigs": merged,
                         "synced_count": len(synced),
-                        "prices_checked_at": prices_checked_at})
+                        "prices_checked_at": prices_checked_at_value})
     return jsonify({"success": result.get("status") == "ok", **result,
                     "gigs": [], "synced_count": 0,
-                    "prices_checked_at": prices_checked_at})
+                    "prices_checked_at": prices_checked_at_value})
 
 
 @app.route("/api/cron/gigs-sync", methods=["POST"])
@@ -7419,11 +7420,17 @@ def api_cron_podcasts_auto_prepare():
     if error:
         return error
     if not _podcast_free_key(store):
+        try:
+            store.record_auto_prepare_run(
+                opted_in=len([s for s in store.list_subscriptions()
+                              if s.get("auto_prepare")]),
+                note="no free key saved")
+        except Exception:
+            pass
         return jsonify({"success": True, "started": [],
                         "note": "No free key saved; nothing prepared."})
     try:
-        subs = [s for s in store.list_subscriptions()
-                if s.get("auto_prepare")]
+        subs = store.auto_prepare_subscriptions()
     except Exception:
         return _podcast_unavailable()
     started, skipped = [], []
@@ -7466,6 +7473,12 @@ def api_cron_podcasts_auto_prepare():
             started.append({"show": sub["title"],
                             "episode": ep.get("title") or ""})
             break
+    try:
+        store.record_auto_prepare_run(
+            started=len(started), skipped=len(skipped),
+            opted_in=len(subs))
+    except Exception:
+        pass
     return jsonify({"success": True, "started": started,
                     "skipped": skipped, "opted_in": len(subs)})
 
@@ -7965,6 +7978,36 @@ def api_podcasts_skip_event():
         store.record_skip_event(
             data.get("episode") or {}, data.get("kind"),
             data.get("seconds"), data.get("listened_seconds"))
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True})
+
+
+@app.route("/api/podcasts/processing-map", methods=["POST"])
+def api_podcasts_processing_map():
+    """FP238: compact ad state for trip-download picker."""
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    try:
+        result = store.processing_map(data.get("keys") or [])
+    except Exception:
+        return _podcast_unavailable()
+    return jsonify({"success": True, "map": result})
+
+
+@app.route("/api/podcasts/skip-event/undo", methods=["POST"])
+def api_podcasts_skip_event_undo():
+    """FP240: Undo-skip retracts recorded skip from stats."""
+    store, error = _podcast_store_or_503()
+    if error:
+        return error
+    data = request.json or {}
+    try:
+        store.retract_skip_event(
+            data.get("episode") or {}, data.get("kind"),
+            data.get("seconds"))
     except Exception:
         return _podcast_unavailable()
     return jsonify({"success": True})

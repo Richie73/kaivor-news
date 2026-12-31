@@ -231,6 +231,51 @@ def _fetch_schedule(league: str, fixture: bool) -> list[dict[str, Any]]:
     return response.json().get("events") or []
 
 
+# FP233: UK broadcasters only. ESPN broadcast data is US-first
+# (Peacock, USA Network...); a US channel must never be presented
+# as the UK channel, so anything not recognisably UK is dropped
+# and the channel stays honestly unknown.
+UK_BROADCASTERS = (
+    "sky sports", "tnt sports", "bbc one", "bbc two", "bbc iplayer",
+    "itv1", "itv4", "itv", "amazon prime video", "prime video",
+    "premier sports", "discovery+",
+)
+
+
+def uk_channel_from_competition(competition: dict[str, Any]) -> str | None:
+    """UK TV channel named in ESPN broadcast data, or None. Pure."""
+    names: list[str] = []
+    for broadcast in competition.get("broadcasts") or []:
+        if isinstance(broadcast, dict):
+            names.extend(str(n) for n in broadcast.get("names") or [])
+    for geo in competition.get("geoBroadcasts") or []:
+        if isinstance(geo, dict):
+            media = geo.get("media") or {}
+            if isinstance(media, dict):
+                names.append(str(media.get("shortName") or media.get("name") or ""))
+    found = []
+    for name in names:
+        clean = name.strip()
+        if clean and any(clean.lower().startswith(uk) or uk in clean.lower()
+                         for uk in UK_BROADCASTERS):
+            if clean not in found:
+                found.append(clean)
+    return ", ".join(found) if found else None
+
+
+def _event_link(event: dict[str, Any]) -> str:
+    """Real ESPN match link from the payload, or "". Pure."""
+    for link in event.get("links") or []:
+        if isinstance(link, dict) and str(link.get("href") or "").startswith("http"):
+            rel = " ".join(link.get("rel") or []).lower()
+            if "summary" in rel or "gamecast" in rel or not rel:
+                return str(link["href"])
+    for link in event.get("links") or []:
+        if isinstance(link, dict) and str(link.get("href") or "").startswith("http"):
+            return str(link["href"])
+    return ""
+
+
 def parse_liverpool_fixture(event: dict[str, Any], league: str) -> dict[str, Any] | None:
     """One schedule event -> Kaivor fixture dict (or None if unusable)."""
     competitions = event.get("competitions") or []
@@ -254,6 +299,10 @@ def parse_liverpool_fixture(event: dict[str, Any], league: str) -> dict[str, Any
         "away": str(away_team.get("displayName") or ""),
         "away_short": str(away_team.get("shortDisplayName") or away_team.get("displayName") or ""),
         "liverpool_home": str(home_team.get("id") or "") == LIVERPOOL_TEAM_ID,
+        "opponent": str((away_team if str(home_team.get("id") or "") == LIVERPOOL_TEAM_ID
+                         else home_team).get("displayName") or ""),
+        "uk_channel": uk_channel_from_competition(competitions[0]),
+        "link": _event_link(event),
     }
 
 

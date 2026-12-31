@@ -465,6 +465,34 @@ def record_and_dispatch(alert_type: str, title: str, body: str = "",
     return result
 
 
+def notification_health(subscriptions, vapid_configured: bool,
+                        now: datetime | None = None) -> dict:
+    """FP234: honest notifications health summary. Pure.
+
+    Counts and settings only — endpoints/keys never leave the store.
+    Quiet hours / prefs come from the first subscription; with none,
+    the defaults are reported as not-yet-enabled, not as live state.
+    """
+    subs = list(subscriptions or [])
+    moment = now or datetime.now(LONDON)
+    first = subs[0] if subs else {}
+    quiet_start = first.get("quiet_start") or DEFAULT_QUIET_START
+    quiet_end = first.get("quiet_end") or DEFAULT_QUIET_END
+    prefs = {name: bool((first.get("prefs") or {}).get(name, DEFAULT_PREFS[name]))
+             for name in DEFAULT_PREFS}
+    return {
+        "vapid_configured": bool(vapid_configured),
+        "subscriptions": len(subs),
+        "enabled": bool(subs),
+        "quiet_start": quiet_start,
+        "quiet_end": quiet_end,
+        "in_quiet_hours": in_quiet_hours(moment, quiet_start, quiet_end),
+        "prefs": prefs,
+        "types_on": sorted(name for name, on in prefs.items() if on),
+        "types_off": sorted(name for name, on in prefs.items() if not on),
+    }
+
+
 def _self_check() -> bool:
     """Verify sign/verify round-trip locally (used by tests)."""
     private_b64, public_b64 = generate_vapid_keypair()

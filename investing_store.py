@@ -599,6 +599,269 @@ def contribution_plan(settings):
         "is_range": low_n != high_n,
         "note": "You don't have to invest every week.",
     }
+
+
+# FP235 (31 Dec 2026): next-contribution planner. Targets are
+# the accepted 7-company pie plan above (metals AEM 15% + WPM
+# 10% = 25% target; metals were about 10% of the £50 pot after
+# the second £25). Holdings outside the pie have no target, so
+# the planner puts £0 into them this time and says so — that
+# is not a sell suggestion, they simply shrink as a share of a
+# growing pot. Method, in plain words: work out what each pie
+# holding would be worth if the pot (today's figures plus the
+# new money) already matched its target slice; the gap is its
+# shortfall; split the new money in proportion to shortfalls,
+# so whoever is furthest behind target gets the most. Pence
+# are allocated by largest remainder, so lines always sum
+# exactly to the amount. Hypothetical only: the buy decision
+# is Richie's, this is never a tip or a promise. The JS twin
+# of this function lives in templates/investing.html
+# (planNextContribution) — keep the maths identical.
+METALS_TICKERS = frozenset({
+    "AEM", "WPM", "NEM", "FNV", "B", "PAAS", "GOLD", "KGC",
+    "AU", "HL",
+})
+
+
+def _holding_value(holding):
+    """Current value at Richie's last figures; paid-in stands
+    in only when no current value has been entered."""
+    current = float(holding.get("current_value") or 0)
+    if current > 0:
+        return current
+    return float(holding.get("paid_in") or 0)
+
+
+def plan_next_contribution(holdings, amount, pie_plan=None):
+    pie = list(pie_plan if pie_plan is not None else PIE_PLAN)
+    try:
+        amount_pence = int(round(float(amount) * 100))
+    except (TypeError, ValueError):
+        amount_pence = 0
+    amount_pence = max(0, min(amount_pence, 100_000_000))
+    amount = amount_pence / 100.0
+    holdings = list(holdings or [])
+    by_ticker = {}
+    for h in holdings:
+        ticker = (h.get("ticker") or "").strip().upper()
+        if ticker:
+            by_ticker[ticker] = by_ticker.get(ticker, 0.0) \
+                + _holding_value(h)
+    total_now = round(sum(_holding_value(h) for h in holdings), 2)
+    total_after = total_now + amount
+    pie_tickers = {(x.get("ticker") or "").upper() for x in pie}
+    rows = []
+    for x in pie:
+        ticker = (x.get("ticker") or "").upper()
+        current = round(by_ticker.get(ticker, 0.0), 2)
+        target_pct = float(x.get("pct") or 0)
+        desired = target_pct / 100.0 * total_after
+        rows.append({
+            "ticker": ticker,
+            "name": x.get("name") or ticker,
+            "target_pct": target_pct,
+            "current": current,
+            "current_pct": (round(current / total_now * 100.0, 1)
+                            if total_now > 0 else 0.0),
+            "shortfall": max(0.0, desired - current),
+            "is_metals": ticker in METALS_TICKERS,
+            "owned": ticker in by_ticker,
+        })
+    weights = [r["shortfall"] for r in rows]
+    if sum(weights) <= 0:
+        # Everything already at/above target (or empty pot with
+        # no figures): fall back to plain pie slices.
+        weights = [r["target_pct"] for r in rows]
+    weight_total = sum(weights) or 1.0
+    raw = [amount_pence * w / weight_total for w in weights]
+    pence = [int(r) for r in raw]  # floor; raw is never negative
+    remainder = amount_pence - sum(pence)
+    order = sorted(
+        range(len(rows)),
+        key=lambda i: (-(raw[i] - pence[i]), -weights[i], i))
+    for i in order[:remainder]:
+        pence[i] += 1
+    for row, p in zip(rows, pence):
+        row["amount"] = p / 100.0
+        row["after_pct"] = (
+            round((row["current"] + row["amount"])
+                  / total_after * 100.0, 1)
+            if total_after > 0 else 0.0)
+        row["shortfall"] = round(row["shortfall"], 2)
+    lines = sorted(rows, key=lambda r: (-r["amount"],
+                                        -r["target_pct"],
+                                        r["ticker"]))
+    no_target = [
+        {"name": h.get("name") or "", "ticker":
+         (h.get("ticker") or "").strip().upper()}
+        for h in holdings
+        if (h.get("ticker") or "").strip().upper()
+        not in pie_tickers]
+    metals_now = round(sum(r["current"] for r in rows
+                           if r["is_metals"]), 2)
+    metals_add = round(sum(r["amount"] for r in rows
+                           if r["is_metals"]), 2)
+    metals_target = sum(r["target_pct"] for r in rows
+                        if r["is_metals"])
+    metals = {
+        "current": metals_now,
+        "add": metals_add,
+        "target_pct": metals_target,
+        "before_pct": (round(metals_now / total_now * 100.0, 1)
+                       if total_now > 0 else 0.0),
+        "after_pct": (round((metals_now + metals_add)
+                            / total_after * 100.0, 1)
+                      if total_after > 0 else 0.0),
+        "share_of_contribution_pct": (
+            round(metals_add / amount * 100.0, 1)
+            if amount > 0 else 0.0),
+    }
+    copy_lines = [
+        f"Next contribution £{amount:,.2f} — hypothetical split "
+        "toward pie targets (my decision, not advice):"]
+    for r in lines:
+        if r["amount"] > 0:
+            copy_lines.append(
+                f"{r['name']} ({r['ticker']}): £{r['amount']:,.2f}")
+    copy_lines.append(f"Total: £{amount:,.2f}")
+    return {
+        "amount": amount,
+        "total_now": total_now,
+        "total_after": round(total_after, 2),
+        "lines": lines,
+        "no_target_holdings": no_target,
+        "metals": metals,
+        "basis": (
+            "Targets are your 7-company pie plan (metals 25%: "
+            "Agnico Eagle 15% + Wheaton 10%). Each pie holding's "
+            "gap to its target slice of the bigger pot decides "
+            "its share, so whoever is furthest behind gets the "
+            "most. Holdings outside the pie have no target, so "
+            "they get £0 this time — not a sell suggestion. "
+            "Values are your last entered figures."),
+        "lean": (
+            "My lean (hypothetical, your call): this split "
+            f"moves metals from {metals['before_pct']:g}% to "
+            f"about {metals['after_pct']:g}% of the pot, toward "
+            f"their {metals_target:g}% target, without putting "
+            "the whole contribution into two companies."),
+        "copy_text": "\n".join(copy_lines),
+    }
+
+
+# FP236 (31 Dec 2026): move alerts. Day moves come from the
+# existing prices payload (day_change_pct); the UI strip shows
+# holdings moving ±5% or more, once per day, no push. Earnings
+# dates: no existing data source in this app provides them
+# (Finnhub/Yahoo price and news feeds carry none), so the
+# field exists but is honestly empty — never invent a date.
+# If a real source is ever wired in, fill EARNINGS_DATES (or
+# pass dates=) with {ticker: 'YYYY-MM-DD'} and alerts within
+# 7 days appear automatically.
+MOVE_ALERT_THRESHOLD_PCT = 5.0
+EARNINGS_DATES = {}
+
+
+def earnings_alerts(holdings, today=None, dates=None):
+    import datetime as _dt
+    dates = EARNINGS_DATES if dates is None else dates
+    if today is None:
+        today = _dt.date.today()
+    alerts = []
+    for h in holdings or []:
+        ticker = (h.get("ticker") or "").strip().upper()
+        raw = (dates or {}).get(ticker)
+        if not raw:
+            continue
+        try:
+            when = _dt.date.fromisoformat(str(raw)[:10])
+        except ValueError:
+            continue
+        days = (when - today).days
+        if 0 <= days <= 7:
+            alerts.append({
+                "ticker": ticker,
+                "name": h.get("name") or ticker,
+                "date": when.isoformat(),
+                "days": days,
+            })
+    alerts.sort(key=lambda a: (a["days"], a["ticker"]))
+    available = bool(dates)
+    return {
+        "available": available,
+        "alerts": alerts,
+        "note": ("" if available else
+                 "Earnings dates are not available in this app "
+                 "yet, so no earnings warnings are shown. "
+                 "Nothing is guessed to fill the gap."),
+    }
+
+
+# FP237 (31 Dec 2026): 'Why I'd sell' prompts, one plain
+# question per holding, rotated by holding type so the same
+# holding always gets the same question. Answers are Richie's
+# own words, saved on the holding (why_sell column); nothing
+# is pre-filled for him.
+_CHIP_TICKERS = frozenset({
+    "NVDA", "AVGO", "ASML", "MU", "TSM", "AMD", "SNPS",
+    "AMAT", "LRCX", "005930",
+})
+_PLATFORM_TICKERS = frozenset({
+    "GOOGL", "MSFT", "META", "AMZN", "AAPL",
+})
+WHY_SELL_QUESTIONS = {
+    "metals": (
+        "What fall in the gold/silver price would make you sell "
+        "{name} — or is it a hold whatever metals do?",
+        "If {name} stopped growing production or its mines ran "
+        "into trouble, would you sell, or trust the metal?",
+        "Is {name} there to steady the pot? What would have to "
+        "change for it to stop doing that job?",
+    ),
+    "chips": (
+        "AI chip spending will slow one day. What sign would "
+        "tell you {name}'s best days are over, and you'd sell?",
+        "If a rival took {name}'s customers, how much proof "
+        "would you need before selling?",
+        "What price fall in {name} would be a reason to sell, "
+        "and what fall would just be noise you'd sit through?",
+    ),
+    "platform": (
+        "What would {name} have to do — or stop doing — for "
+        "you to sell it?",
+        "If regulators or a new rival seriously hurt {name}, "
+        "would you sell straight away or wait? What decides?",
+        "Is {name} a forever holding? What news would change "
+        "your mind?",
+    ),
+    "other": (
+        "Why would you sell {name}? Name the one thing that "
+        "would make you walk away.",
+        "What would have to go wrong at {name} for you to "
+        "sell, rather than hold and hope?",
+        "If {name} halved in price, would you sell, hold or "
+        "buy more? What would decide it?",
+    ),
+}
+
+
+def holding_type(ticker):
+    ticker = (ticker or "").strip().upper()
+    if ticker in METALS_TICKERS:
+        return "metals"
+    if ticker in _CHIP_TICKERS:
+        return "chips"
+    if ticker in _PLATFORM_TICKERS:
+        return "platform"
+    return "other"
+
+
+def why_sell_question(ticker, name):
+    questions = WHY_SELL_QUESTIONS[holding_type(ticker)]
+    key = (ticker or name or "").strip().upper()
+    index = sum((i + 1) * ord(c)
+                for i, c in enumerate(key)) % len(questions)
+    return questions[index].format(name=name or ticker or "this")
 # Dated research suggestions (28 Dec 2026). Figures checked live
 # that day against company results reporting; source links kept.
 SUGGESTIONS = [
@@ -955,6 +1218,12 @@ class InvestingStore:
                 notes TEXT NOT NULL DEFAULT '',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+            # FP237: Richie's own 'why I'd sell' answer per
+            # holding, blank until he writes it.
+            conn.execute(
+                "ALTER TABLE public.investing_holdings "
+                "ADD COLUMN IF NOT EXISTS why_sell TEXT "
+                "NOT NULL DEFAULT ''")
             conn.execute(
                 "ALTER TABLE public.investing_holdings "
                 "ENABLE ROW LEVEL SECURITY")
@@ -1384,9 +1653,12 @@ class InvestingStore:
             "current_value": float(row[4] or 0),
             "weekly": float(row[5] or 0),
             "notes": row[6] or "",
+            # FP237; row guard keeps old test rows readable.
+            "why_sell": (row[7] or "") if len(row) > 7 else "",
         }
 
-    _HOLDING_COLS = "id,name,ticker,paid_in,current_value,weekly,notes"
+    _HOLDING_COLS = ("id,name,ticker,paid_in,current_value,"
+                     "weekly,notes,why_sell")
 
     def list_holdings(self):
         self.ensure_tables()
@@ -1402,6 +1674,9 @@ class InvestingStore:
                 round(h["current_value"] / total * 100.0, 1)
                 if total > 0 else 0.0)
             h["gain_loss"] = round(h["current_value"] - h["paid_in"], 2)
+            h["holding_type"] = holding_type(h["ticker"])
+            h["why_sell_question"] = why_sell_question(
+                h["ticker"], h["name"])
         return holdings
 
     def add_holding(self, data):
@@ -1412,13 +1687,15 @@ class InvestingStore:
         with self._connection() as conn:
             row = conn.execute(
                 "INSERT INTO public.investing_holdings "
-                "(name,ticker,paid_in,current_value,weekly,notes) "
-                "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+                "(name,ticker,paid_in,current_value,weekly,notes,"
+                "why_sell) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                 (name, clean_text(data.get("ticker"), 20),
                  clean_money(data.get("paid_in")) or 0,
                  clean_money(data.get("current_value")) or 0,
                  clean_money(data.get("weekly")) or 0,
-                 clean_text(data.get("notes"), 2000))).fetchone()
+                 clean_text(data.get("notes"), 2000),
+                 clean_text(data.get("why_sell"), 2000))).fetchone()
         return row[0] if row else None
 
     def update_holding(self, holding_id, data):
@@ -1435,6 +1712,11 @@ class InvestingStore:
                     fields[key] = amount
         if "notes" in data:
             fields["notes"] = clean_text(data.get("notes"), 2000)
+        # FP237: saved through the existing holdings PUT; the
+        # route already passes the whole JSON body through.
+        if "why_sell" in data:
+            fields["why_sell"] = clean_text(
+                data.get("why_sell"), 2000)
         if not fields:
             return False
         assignments = ", ".join(f"{k}=%s" for k in fields)
@@ -1667,6 +1949,15 @@ class InvestingStore:
             "live_prices": self.finnhub_status(),
             "stages": list(STAGES),
             "summary": portfolio_summary(holdings),
+            # FP235 default-amount plan; the page recomputes
+            # the same maths when Richie changes the amount.
+            "next_contribution": plan_next_contribution(
+                holdings, plan["amount"]),
+            # FP236: honestly empty until a real earnings
+            # source exists; ±5% day moves use prices payload.
+            "earnings": earnings_alerts(holdings),
+            "move_alert_threshold_pct":
+                MOVE_ALERT_THRESHOLD_PCT,
             "simulator": simulator_table(
                 plan["weekly_equivalent_typical"],
                 settings["custom_return_pct"]),

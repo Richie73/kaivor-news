@@ -511,6 +511,10 @@ let podStartHere=null,podEpLen='',podEpGuestOnly=false,podEpUnplayed=false,podEp
 let podEpHidePlayed=false,podEpArchivedView=false,podSelectMode=false,podSelected=new Set(); // FP224-226
 let podRecs=null,podRecsLoading=false; // FP228 For you
 let podEpShown=20,podMenuKey=''; // FP231 compact + paginate
+let podTripSelected=new Set(),podTripState={},podTripMap=null,podTripMapSig='',podTripBusy=false; // FP238
+let podOpenFolds=new Set(); // FP238/239 keep settings folds open across re-renders
+let podSkipLog=[]; // FP240 actual skips this listen {kind,seconds}
+let podLastSkipReport=lsGet('pod_last_skip_report',null); // FP240
 let podDescOpen=false,podChaptersOpen=false,podTranscriptOpen=false;
 // FP227: broken/missing artwork becomes a monogram tile, never blank.
 function podMono(title){const w=String(title||'Podcast').split(/[^A-Za-z0-9]+/).filter(x=>x&&!['the','a','an','of','and'].includes(x.toLowerCase()));
@@ -537,6 +541,25 @@ function podFmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=M
  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
 function podDate(iso){if(!iso)return '';const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
 function podSettings(){return (podState&&podState.settings)||{skip_ads:true,skip_self_promo:true,skip_intro_outro:false,speed:1,auto_process:true}}
+// FP240: "6m 30s" / "1h 05m" for saved-time lines.
+function podDurHuman(s){s=Math.max(0,Math.round(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+ return h?h+'h '+String(m).padStart(2,'0')+'m':(m?m+'m '+String(x).padStart(2,'0')+'s':x+'s')}
+function podMB(b){return b?(b/1048576).toFixed(1)+' MB':'size unknown'}
+// FP240 one compact report line from actual skips only.
+// Adverts are counted apart from promos/intros; zero is honest.
+function podSkipReportLine(log,mapped){
+ const ads=(log||[]).filter(x=>x.kind==='ad');
+ const other=(log||[]).filter(x=>x.kind!=='ad');
+ const secs=list=>list.reduce((a,x)=>a+(x.seconds||0),0);
+ if(!ads.length&&!other.length)
+  return mapped?'✂ No adverts cut this episode'
+   :'✂ Adverts were not mapped for this episode — nothing cut';
+ let line=ads.length
+  ?'✂ '+ads.length+' advert'+(ads.length===1?'':'s')+' cut · '+podDurHuman(secs(ads))+' saved'
+  :'✂ No adverts cut this episode';
+ if(other.length)line+=' (+'+other.length+' promo/intro skipped, '+podDurHuman(secs(other))+' saved)';
+ return line;
+}
 function podPanelHTML(){
  const cont=podState&&podState.history&&podState.history.find(h=>!h.played&&!h.archived&&h.position>30);
  const subs=podState&&podState.subscriptions?podState.subscriptions.length:0;
@@ -587,6 +610,101 @@ function podFindEpisode(key){
    return hit}}
  if(podNow&&podNow.key===key)return podNow;
  return null;
+}
+// FP238 trip downloads: queue first, then ad-ready recent, then
+// recent unplayed history. Deduped, archived/played history out.
+function podTripPool(){
+ const seen=new Set(),pool=[];
+ const add=(ep,src)=>{if(!ep||!ep.key||seen.has(ep.key)||!ep.audio_url)return;
+  seen.add(ep.key);pool.push({ep:ep,src:src})};
+ ((podState&&podState.queue)||[]).forEach(ep=>add(ep,'Queued'));
+ ((podState&&podState.ready_recent)||[]).forEach(r=>add(r.episode,'Ad-ready'));
+ ((podState&&podState.history)||[])
+  .filter(h=>h.episode&&!h.played&&!h.archived)
+  .forEach(h=>add(Object.assign({},h.episode,{position:h.position}),'Recent'));
+ return pool.slice(0,20);
+}
+function podTripEpState(ep){
+ const readyKeys=new Set((podState&&podState.ad_ready_keys)||[]);
+ const map=(podTripMap&&podTripMap[ep.key])||null;
+ const busy=podTripState[ep.key];
+ if(podDownloaded.has(ep.key))return{kind:'downloaded',label:'⬇ downloaded'};
+ if(busy)return{kind:'busy',label:busy};
+ if(map&&['queued','transcribing','detecting'].includes(map.status))
+  return{kind:'busy',label:'✂ mapping adverts…'};
+ if((map&&map.status==='ready')||readyKeys.has(ep.key)||ep.ad_ready){
+  let label='✂ ad-ready';
+  if(map)label+=map.pin_available?' · pinned copy':' · no pinned copy — adverts may differ offline';
+  if(map&&map.ad_spans)label+=' · '+map.ad_spans+' advert'+(map.ad_spans===1?'':'s')+' mapped';
+  return{kind:'ready',label:label}}
+ if(map&&['failed','needs_free_key','no_transcript'].includes(map.status))
+  return{kind:'failed',label:'⚠ ad-cut stopped'+(map.error?' — '+map.error:'')};
+ return{kind:'needs',label:'needs ad-cut first'};
+}
+function podTripBytes(ep){
+ const map=(podTripMap&&podTripMap[ep.key])||{};
+ const meta=podDlMeta[ep.key]||{};
+ return +ep.copy_bytes||+map.copy_bytes||+ep.audio_bytes||+meta.bytes||0;
+}
+function podTripHTML(){
+ const pool=podTripPool();
+ if(!pool.length)return `<div style="margin-top:14px"><div class="big">🧳 Trip downloads</div>
+ <p class="sub2" style="margin:6px 0 0">Queue an episode or play something first — trip picks come from your queue and recent episodes.</p></div>`;
+ // Enrich pin/size state once per pool; degrades quietly until
+ // the processing-map route is deployed (ad_ready_keys still work).
+ const sig=pool.map(x=>x.ep.key).join('|');
+ if(sig!==podTripMapSig){podTripMapSig=sig;
+  podApi('/api/podcasts/processing-map',{method:'POST',
+   body:JSON.stringify({keys:pool.map(x=>x.ep.key)})})
+   .then(d=>{podTripMap=d.map||{};if(podOpen)render()})
+   .catch(()=>{podTripMap={}})}
+ const sel=pool.filter(x=>podTripSelected.has(x.ep.key));
+ const selReady=sel.filter(x=>podTripEpState(x.ep).kind==='ready');
+ const known=sel.reduce((a,x)=>a+podTripBytes(x.ep),0);
+ const unknown=sel.filter(x=>!podTripBytes(x.ep)).length;
+ const total=sel.length?(' · '+(known?podMB(known)+(unknown?' known':''):'size unknown')
+  +(unknown&&known?' · '+unknown+' size unknown':'')):'';
+ return `<div style="margin-top:14px"><div class="big">🧳 Trip downloads</div>
+ <p class="sub2" style="margin:6px 0 8px">Pick episodes for offline. Downloads use the exact ad-mapped copy where one is pinned; where no pin exists it says so. Episodes that still need ad-cutting are never downloaded uncut from here.</p>
+ <div class="chips"><button class="chip" id="podTripAllReady">☑ Select all ad-ready</button>
+ <button class="chip" id="podTripClear">Clear</button>
+ <button class="chip" id="podTripDownload" ${selReady.length&&!podTripBusy?'':'disabled'}>⬇ Download ${selReady.length} ad-ready${total}</button></div>
+ ${sel.length>selReady.length?`<p class="sub2" style="margin:4px 0">${sel.length-selReady.length} selected still need ad-cutting — use ✂ Cut ads on those rows first.</p>`:''}
+ ${pool.map(({ep,src})=>{const st=podTripEpState(ep);const bytes=podTripBytes(ep);
+  return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #26262e">
+  <input type="checkbox" data-pod-trip="${esc(ep.key)}" ${podTripSelected.has(ep.key)?'checked':''} ${st.kind==='downloaded'||podTripBusy?'disabled':''} style="width:20px;height:20px;margin-top:2px;flex-shrink:0" aria-label="Select for trip download">
+  <div style="flex:1;min-width:0">
+  <div style="font-weight:700;font-size:.88rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(ep.title||'')}</div>
+  <div class="gs" style="white-space:normal">${esc(ep.show_title||'')} · ${src}${ep.duration?' · '+podFmt(ep.duration):''} · ${bytes?podMB(bytes):'size unknown'} · ${esc(st.label)}</div>
+  ${(st.kind==='needs'||st.kind==='failed')?`<div class="podacts"><button data-pod-trip-cut="${esc(ep.key)}" ${podTripBusy?'disabled':''}>✂ Cut ads, then download</button></div>`:''}
+  </div></div>`}).join('')}
+ <p class="sub2" style="margin:8px 0 0">Cut ads uses the free key first; the paid fallback stays under the existing manual rules (£5/month cap).</p></div>`;
+}
+// FP239 favourites quick-toggle: most-listened shows (real
+// listening seconds) plus any show already opted in, so turning
+// one off never needs a hunt. Default stays OFF per show.
+function podAutoFavHTML(){
+ const subs=(podState&&podState.subscriptions)||[];
+ const st=(podState&&podState.stats)||{};
+ const listened={};
+ (st.top_shows||[]).forEach(x=>{listened[x.show_title]=x.seconds});
+ const favs=subs.filter(s=>listened[s.title]>0||s.auto_prepare)
+  .sort((a,b)=>(listened[b.title]||0)-(listened[a.title]||0)
+   ||(b.auto_prepare?1:0)-(a.auto_prepare?1:0)).slice(0,10);
+ const run=(podState&&podState.auto_prepare_status)||{};
+ const onCount=subs.filter(s=>s.auto_prepare).length;
+ const status=run.last_run_at
+  ?('Last overnight run '+podDate(run.last_run_at)+' — started '+run.last_started
+    +' episode'+(run.last_started===1?'':'s')+' for '+run.last_opted_in+' opted-in show'
+    +(run.last_opted_in===1?'':'s')+(run.last_note?' ('+esc(run.last_note)+')':'')+'.')
+  :'No overnight run recorded yet — the first run after you opt a show in will show here.';
+ return `<details class="podfold" data-fold="autoprep" ${podOpenFolds.has('autoprep')?'open':''}><summary>⏰ Auto-prepare favourites (${onCount} on)</summary><div class="panel">
+ <p class="sub2" style="margin:0 0 8px">New episodes from ticked shows get their adverts mapped overnight, <b>free key only</b> — the paid fallback is never used overnight. Off unless you tick a show.</p>
+ ${favs.length?favs.map(s=>`<label class="check" style="margin:0 0 8px"><input type="checkbox" data-pod-auto-toggle="${s.id}" ${s.auto_prepare?'checked':''}>
+ <span style="flex:1;min-width:0">${esc(s.title||'Show')}<br><span class="gs">${listened[s.title]?podDurHuman(listened[s.title])+' listened':'not listened yet in Encore'}${s.auto_prepare?' · ⏰ on':''}</span></span></label>`).join('')
+ :'<p class="sub2" style="margin:0 0 8px">No listening recorded yet, so no favourites to suggest — tick ⏰ Auto-prepare on a show page, or listen a bit and your most-played shows will appear here.</p>'}
+ <p class="sub2" style="margin:8px 0 0">${status} Runs overnight; Kaivor does not record the exact next-run time.</p>
+ </div></details>`;
 }
 function podHTML(){
  const s=podSettings();
@@ -767,10 +885,15 @@ function podHTML(){
  body+='</details>';
  // FP192 stats
  const st=(podState&&podState.stats)||{};
- body+=`<details class="podfold"><summary>Your listening</summary><div class="panel">
- <p style="margin:0;line-height:1.6">🎧 <b>${podFmt(st.listened_seconds||0)}</b> listened · ✂ <b>${st.skips||0}</b> segments skipped, saving <b>${podFmt(st.skipped_seconds||0)}</b><br>
+ body+=`<details class="podfold" data-fold="listening" ${podOpenFolds.has('listening')?'open':''}><summary>Your listening</summary><div class="panel">
+ <p style="margin:0;line-height:1.6">🎧 <b>${podFmt(st.listened_seconds||0)}</b> listened<br>
+ ${st.ad_skips!=null
+  ?(st.ad_skips?'✂ <b>'+st.ad_skips+'</b> advert'+(st.ad_skips===1?'':'s')+' cut · <b>'+podDurHuman(st.ad_skipped_seconds||0)+'</b> saved'
+    :'✂ No adverts cut yet — mapped adverts you actually skip will count here')
+  :'✂ <b>'+(st.skips||0)+'</b> segments skipped, saving <b>'+podDurHuman(st.skipped_seconds||0)+'</b>'}<br>
  🔥 ${st.streak_days||0}-day streak · ${st.listening_days||0} listening days</p>
- ${(st.top_shows&&st.top_shows.length)?`<p class="sub2" style="margin:8px 0 0">Most listened: ${st.top_shows.map(x=>esc(x.show_title)+' ('+podFmt(x.seconds)+')').join(' · ')}</p>`:''}
+ ${podLastSkipReport?`<p class="sub2" style="margin:8px 0 0">Last finished: ${esc(podLastSkipReport.line||'')}${podLastSkipReport.title?' — '+esc(podLastSkipReport.title):''}</p>`:''}
+ ${(st.top_shows&&st.top_shows.length)?`<p class="sub2" style="margin:8px 0 0">Most listened: ${st.top_shows.slice(0,5).map(x=>esc(x.show_title)+' ('+podFmt(x.seconds)+')').join(' · ')}</p>`:''}
  <p class="sub2" style="margin:8px 0 0">Counting since ${esc(st.since||'27 Dec 2026')} — earlier listening was not recorded.</p></div></details>`;
  // FP191 downloads manager
  const dlKeys=[...podDownloaded];
@@ -778,7 +901,7 @@ function podHTML(){
  dlKeys.forEach(k=>{const m=podDlMeta[k]||{};const show=m.show_title||'Unknown show';
   byShow[show]=(byShow[show]||0)+(m.bytes||0);dlTotal+=(m.bytes||0)});
  const fmtMB=b=>b?(b/1048576).toFixed(1)+' MB':'size unknown';
- body+=`<details class="podfold"><summary>Downloads (${dlKeys.length})</summary><div class="panel">
+ body+=`<details class="podfold" data-fold="downloads" ${podOpenFolds.has('downloads')?'open':''}><summary>Downloads (${dlKeys.length})</summary><div class="panel">
  <p class="sub2" style="margin:0 0 8px">${dlKeys.length} downloaded episode${dlKeys.length===1?'':'s'} · ${fmtMB(dlTotal)} on this phone. Deleting here only removes the offline copy — subscriptions and history stay.</p>
  ${Object.keys(byShow).sort().map(show=>`<p class="sub2" style="margin:4px 0">${esc(show)} — ${fmtMB(byShow[show])}</p>`).join('')}
  <label class="check"><input type="checkbox" id="podSetWifi" ${s.wifi_only_downloads?'checked':''}> Wi-Fi only downloads</label>
@@ -788,6 +911,7 @@ function podHTML(){
  ${[0,1,3,5,10].map(n=>`<option value="${n}" ${(+s.keep_latest_n||0)===n?'selected':''}>${n===0?'all':n}</option>`).join('')}
  </select> downloaded per show</label>
  ${dlKeys.length?'<div class="row" style="margin-top:8px"><button id="podDlClear">Delete all offline copies</button></div>':''}
+ ${podTripHTML()}
  </div></details>`;
  body+=`<details class="podfold" ${podSearchResults?'open':''}><summary>Transcript search</summary>
  <div class="row"><input class="search" id="podTQ" placeholder="Search processed episodes…" style="flex:1;margin:0">
@@ -801,7 +925,8 @@ function podHTML(){
  <label class="check"><input type="checkbox" id="podSetSilence" ${s.silence_trim?'checked':''}> Trim long silences (speeds through quiet gaps)</label>
  <label class="check"><input type="checkbox" id="podSetVoice" ${s.voice_boost?'checked':''}> Voice boost (evens out quiet and loud voices)</label>
  <p class="sub2" style="margin:0">Both off unless you switch them on. Speed is remembered per show; the sleep timer fades out gently; car mode lives on the player.</p></div></details>`;
- body+=`<details class="podfold"><summary>Ad skipping &amp; keys</summary><div class="panel">
+ body+=podAutoFavHTML();
+ body+=`<details class="podfold" data-fold="adskipping" ${podOpenFolds.has('adskipping')?'open':''}><summary>Ad skipping &amp; keys</summary><div class="panel">
  <label class="check"><input type="checkbox" id="podSetAds" ${s.skip_ads?'checked':''}> Skip adverts</label>
  <label class="check"><input type="checkbox" id="podSetPromo" ${s.skip_self_promo?'checked':''}> Skip self-promotion (Patreon, rate-and-review…)</label>
  <label class="check"><input type="checkbox" id="podSetIntro" ${s.skip_intro_outro?'checked':''}> Skip intros and outros</label>
@@ -1184,6 +1309,7 @@ podAudio.addEventListener('timeupdate',()=>{
    const id=sp.start+'-'+sp.end;
    if(podSpanEnabled(sp)&&now>=sp.start&&now<sp.end-1&&!podSkipped.has(id)){
     podSkipped.add(id);podUndo={at:now,id:id};
+    podSkipLog.push({kind:sp.kind,seconds:sp.end-sp.start}); // FP240
     podAudio.currentTime=sp.end;
     // FP192 record the skip + listening since last report
     const listened=Math.max(0,now-podListenedMark);
@@ -1195,7 +1321,14 @@ podAudio.addEventListener('timeupdate',()=>{
     const bar=document.getElementById('podPlayerWrap');
     if(bar){const u=document.createElement('button');u.textContent='Undo skip';
      u.style.cssText='position:fixed;right:14px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:21;background:#fff;color:#000;border:none;border-radius:999px;font-weight:800;padding:12px 18px';
-     u.onclick=()=>{podAudio.currentTime=podUndo.at;podSkipped.delete(podUndo.id);u.remove()};
+     u.onclick=()=>{podAudio.currentTime=podUndo.at;podSkipped.delete(podUndo.id);
+      // FP240: an undone skip leaves the report and the stats.
+      const ix=podSkipLog.map(x=>x.kind).lastIndexOf(sp.kind);
+      if(ix>=0)podSkipLog.splice(ix,1);
+      podApi('/api/podcasts/skip-event/undo',{method:'POST',
+       body:JSON.stringify({episode:podNow,kind:sp.kind,
+        seconds:sp.end-sp.start})}).catch(()=>{});
+      u.remove()};
      bar.appendChild(u);setTimeout(()=>u.remove(),8000)}
     break;
    }
@@ -1215,6 +1348,16 @@ podAudio.addEventListener('play',()=>podRenderPlayer());
 podAudio.addEventListener('ended',async()=>{
  await podSavePosition(true);
  const finished=podNow;
+ // FP240 skip report card: actual skips this listen only.
+ if(finished){
+  const mapped=!!(podProcessing&&podProcessing.status==='ready');
+  const line=podSkipReportLine(podSkipLog,mapped);
+  podLastSkipReport={line:line,title:finished.title||'',
+   at:Date.now()};
+  lsSet('pod_last_skip_report',podLastSkipReport);
+  toast(line);
+  podSkipLog=[];
+ }
  if(finished)try{await podApi('/api/podcasts/queue/remove',{method:'POST',body:JSON.stringify({key:finished.key})})}catch(e){}
  // FP191 auto-delete played offline copy (copy only, not history)
  if(finished&&podSettings().auto_delete_played&&podDownloaded.has(finished.key)){
@@ -1224,7 +1367,7 @@ podAudio.addEventListener('ended',async()=>{
    lsSet('pod_downloaded',[...podDownloaded]);lsSet('pod_dl_meta',podDlMeta);
    toast('Offline copy deleted ⬇')}catch(e){}}
  if(podSettings().autoplay_next===false){
-  toast('Episode finished');podNow=null;podRenderPlayer();podLoad();return}
+  podNow=null;podRenderPlayer();podLoad();return}
  podPlayNext();
 });
 function podMediaSession(ep){
@@ -1248,7 +1391,7 @@ async function podPlay(ep,fromSeconds){
   const h=podState.history.find(x=>x.key===ep.key);
   if(h&&h.position>0)ep=Object.assign({},ep,
    {position:h.position,played:h.played});}
- podNow=ep;podSkipped=new Set();podProcessing=null;
+ podNow=ep;podSkipped=new Set();podProcessing=null;podSkipLog=[]; // FP240
  podListenedMark=fromSeconds||ep.position||0;
  podLastSave=Date.now();
  // FP182o: play the exact stitched copy that was transcribed
@@ -1384,6 +1527,79 @@ async function podSetFlags(episodes,flags,msg){
   render();toast('Undone ↩');podLoad();});
  podLoad();
 }
+// FP191/238 shared offline download: pinned exact ad-mapped
+// copy when one exists, stored under the enclosure URL playback
+// looks up. A dead/expired pin falls back to the plain enclosure
+// and says so in the result (pinned:false) — never silently.
+async function podDownloadEpisode(ep){
+ if(podSettings().wifi_only_downloads){
+  const conn=navigator.connection;
+  const type=conn&&(conn.type||'');
+  if(type&&type!=='wifi'&&type!=='ethernet')
+   throw new Error('Wi-Fi only is on and this looks like mobile data — download paused');
+  if(!type)toast('Wi-Fi only is on (connection type unknown — downloading anyway)')}
+ let url=ep.audio_url,pinned=false;
+ try{const proc=await podApi('/api/podcasts/processing?key='+encodeURIComponent(ep.key));
+  if(proc&&proc.episode&&proc.episode.playback_url){url=proc.episode.playback_url;pinned=true}}catch(e){}
+ let resp=null;
+ try{resp=await fetch(url);if(!resp.ok)throw new Error('fetch failed')}
+ catch(e){
+  if(!pinned)throw new Error('Offline download failed — the show may block it.');
+  // Pin unavailable (expired/blocked): plain copy, honestly.
+  pinned=false;url=ep.audio_url;
+  resp=await fetch(url);
+  if(!resp.ok)throw new Error('Offline download failed — the show may block it.')}
+ const blob=await resp.blob();
+ const cache=await caches.open('kaivor-podcasts');
+ await cache.put(ep.audio_url,
+  new Response(blob,{headers:{'Content-Type':blob.type||'audio/mpeg'}}));
+ podDownloaded.add(ep.key);
+ podDlMeta[ep.key]={show_title:ep.show_title||'',
+  title:ep.title||'',bytes:blob.size,at:Date.now(),
+  audio_url:ep.audio_url,pinned:pinned};
+ const keepN=+podSettings().keep_latest_n||0;
+ if(keepN>0){
+  const same=Object.keys(podDlMeta)
+   .filter(k=>podDlMeta[k].show_title===(ep.show_title||''))
+   .sort((a,b)=>(podDlMeta[b].at||0)-(podDlMeta[a].at||0));
+  for(const old of same.slice(keepN)){
+   if(podDlMeta[old].audio_url)await cache.delete(podDlMeta[old].audio_url);
+   podDownloaded.delete(old);delete podDlMeta[old]}}
+ lsSet('pod_downloaded',[...podDownloaded]);lsSet('pod_dl_meta',podDlMeta);
+ return{pinned:pinned,bytes:blob.size};
+}
+// FP238: cut ads for one trip pick, poll its own status (never
+// clobbering the playing episode's processing), then download.
+async function podTripCutThenDownload(ep){
+ if(podTripBusy)return;
+ podTripBusy=true;podTripState[ep.key]='✂ cutting adverts…';render();
+ try{
+  const d=await podApi('/api/podcasts/process',{method:'POST',
+   body:JSON.stringify({episode:ep})});
+  let status=d.status;
+  while(['queued','transcribing','detecting'].includes(status)){
+   await new Promise(r=>setTimeout(r,5000));
+   const cur=await podApi('/api/podcasts/processing?key='+encodeURIComponent(ep.key));
+   status=cur.status;
+   podTripState[ep.key]='✂ '+(cur.error||'mapping adverts…');render();
+   if(status==='ready')break;
+   if(['failed','needs_free_key','no_transcript'].includes(status))
+    throw new Error(cur.error||'Ad-cutting stopped for this episode.')}
+  if(status!=='ready')throw new Error('Ad-cutting did not finish.');
+  if(podState){podState.ad_ready_keys=[...new Set([...(podState.ad_ready_keys||[]),ep.key])]}
+  podTripMapSig=''; // refresh pin/size state
+  podTripState[ep.key]='⬇ downloading ad-cut copy…';render();
+  const res=await podDownloadEpisode(ep);
+  delete podTripState[ep.key];podTripSelected.delete(ep.key);
+  toast(res.pinned?'Saved offline ⬇ (exact ad-mapped copy)'
+   :'Saved offline ⬇ (no pinned copy — adverts may differ)');
+ }catch(e){
+  podTripState[ep.key]='⚠ '+e.message;
+  toast(e.message);
+  setTimeout(()=>{delete podTripState[ep.key];if(podOpen)render()},12000);
+ }
+ podTripBusy=false;render();
+}
 function podBind(){
  const openBtn=$('podOpenBtn');
  if(openBtn)openBtn.onclick=()=>{podOpen=true;tab='Home';homeTab='Listen';render();window.scrollTo(0,0);if(!podState)podLoad()};
@@ -1479,6 +1695,45 @@ function podBind(){
    podDownloaded=new Set();podDlMeta={};
    lsSet('pod_downloaded',[]);lsSet('pod_dl_meta',{});
    toast('Offline copies deleted');render()}catch(e){toast('Could not clear downloads')}};
+ // FP238/239: keep settings folds open across re-renders so
+ // ticking a trip pick or favourite never collapses the panel.
+ document.querySelectorAll('details[data-fold]').forEach(d=>{
+  d.ontoggle=()=>{if(d.open)podOpenFolds.add(d.dataset.fold);
+   else podOpenFolds.delete(d.dataset.fold)}});
+ document.querySelectorAll('[data-pod-trip]').forEach(el=>el.onchange=()=>{
+  if(el.checked)podTripSelected.add(el.dataset.podTrip);
+  else podTripSelected.delete(el.dataset.podTrip);
+  render()});
+ const tripAll=$('podTripAllReady');if(tripAll)tripAll.onclick=()=>{
+  podTripPool().forEach(({ep})=>{
+   if(podTripEpState(ep).kind==='ready')podTripSelected.add(ep.key)});
+  render()};
+ const tripClear=$('podTripClear');if(tripClear)tripClear.onclick=()=>{
+  podTripSelected=new Set();render()};
+ const tripDl=$('podTripDownload');if(tripDl)tripDl.onclick=async()=>{
+  if(podTripBusy)return;
+  const picks=podTripPool().filter(({ep})=>podTripSelected.has(ep.key));
+  const ready=picks.filter(({ep})=>podTripEpState(ep).kind==='ready');
+  const needsCut=picks.length-ready.length;
+  if(!ready.length){toast('Nothing ad-ready selected — cut ads first');return}
+  podTripBusy=true;let pinned=0,unpinned=0,failed=0;
+  for(const {ep} of ready){
+   podTripState[ep.key]='⬇ downloading…';render();
+   try{const res=await podDownloadEpisode(ep);
+    if(res.pinned)pinned++;else unpinned++;
+    podTripSelected.delete(ep.key)}
+   catch(e){failed++;podTripState[ep.key]='⚠ '+e.message;
+    setTimeout(()=>{delete podTripState[ep.key];if(podOpen)render()},12000);continue}
+   delete podTripState[ep.key]}
+  podTripBusy=false;render();
+  toast('Trip downloads: '+(pinned+unpinned)+' saved'
+   +(pinned?' · '+pinned+' exact ad-mapped':'')
+   +(unpinned?' · '+unpinned+' without pinned copy (adverts may differ)':'')
+   +(failed?' · '+failed+' failed':'')
+   +(needsCut?' · '+needsCut+' still need ad-cutting':''))};
+ document.querySelectorAll('[data-pod-trip-cut]').forEach(b=>b.onclick=()=>{
+  const hit=podTripPool().find(({ep})=>ep.key===b.dataset.podTripCut);
+  if(hit)podTripCutThenDownload(hit.ep)});
  document.querySelectorAll('[data-pod-ads]').forEach(b=>b.onclick=async()=>{
   const ep=podFindEpisode(b.dataset.podAds);if(!ep)return;
   await podFetchProcessing(ep,true);
@@ -1682,43 +1937,11 @@ function podBind(){
  const closeBtn=$('podDetailClose');if(closeBtn)closeBtn.onclick=()=>{podDetail=null;podBrief=null;podSimilar=null;render()};
  const dlBtn=$('podDownloadBtn');if(dlBtn)dlBtn.onclick=async()=>{
   if(!podDetail)return;
-  // FP191 Wi-Fi only: honest check, no silent mobile-data spend
-  if(podSettings().wifi_only_downloads){
-   const conn=navigator.connection;
-   const type=conn&&(conn.type||'');
-   if(type&&type!=='wifi'&&type!=='ethernet'){
-    toast('Wi-Fi only is on and this looks like mobile data — download paused');return}
-   if(!type)toast('Wi-Fi only is on (connection type unknown — downloading anyway)')}
   toast('Downloading for offline…');
-  try{
-   // FP184: download the pinned transcribed copy when there is
-   // one, stored under the episode key playback looks up, so
-   // offline adverts match the mapped spans.
-   let url=podDetail.audio_url,pinned=false;
-   try{const proc=await podApi('/api/podcasts/processing?key='+encodeURIComponent(podDetail.key));
-    if(proc&&proc.episode&&proc.episode.playback_url){url=proc.episode.playback_url;pinned=true}}catch(e){}
-   const resp=await fetch(url);
-   if(!resp.ok)throw new Error('download failed');
-   const blob=await resp.blob();
-   const cache=await caches.open('kaivor-podcasts');
-   await cache.put(podDetail.audio_url,
-    new Response(blob,{headers:{'Content-Type':blob.type||'audio/mpeg'}}));
-   podDownloaded.add(podDetail.key);
-   podDlMeta[podDetail.key]={show_title:podDetail.show_title||'',
-    title:podDetail.title||'',bytes:blob.size,at:Date.now(),
-    audio_url:podDetail.audio_url};
-   // FP191 keep latest N per show
-   const keepN=+podSettings().keep_latest_n||0;
-   if(keepN>0){
-    const same=Object.keys(podDlMeta)
-     .filter(k=>podDlMeta[k].show_title===(podDetail.show_title||''))
-     .sort((a,b)=>(podDlMeta[b].at||0)-(podDlMeta[a].at||0));
-    for(const old of same.slice(keepN)){
-     if(podDlMeta[old].audio_url)await cache.delete(podDlMeta[old].audio_url);
-     podDownloaded.delete(old);delete podDlMeta[old]}}
-   lsSet('pod_downloaded',[...podDownloaded]);lsSet('pod_dl_meta',podDlMeta);
-   toast(pinned?'Saved offline ⬇ (exact ad-mapped copy)':'Saved offline ⬇ (phone storage)')}
-  catch(e){toast('Offline download failed — the show may block it.')}};
+  try{const res=await podDownloadEpisode(podDetail);
+   toast(res.pinned?'Saved offline ⬇ (exact ad-mapped copy)'
+    :'Saved offline ⬇ (no pinned copy — adverts may differ)');render()}
+  catch(e){toast(e.message)}};
  document.querySelectorAll('[data-pod-seek]').forEach(b=>b.onclick=()=>{
   if(podNow&&podDetail&&podNow.key===podDetail.key){
    podAudio.currentTime=parseFloat(b.dataset.podSeek);podAudio.play()}

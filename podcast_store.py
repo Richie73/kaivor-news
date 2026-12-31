@@ -267,6 +267,17 @@ class PodcastStore:
                    minutes DOUBLE PRECISION NOT NULL DEFAULT 0,
                    est_gbp DOUBLE PRECISION NOT NULL DEFAULT 0,
                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+                # FP239: overnight auto-prepare run log, so the
+                # settings status line is real data, not a guess.
+                # No feed URLs or episode audio URLs are stored.
+                """CREATE TABLE IF NOT EXISTS
+                   public.podcast_auto_prepare_runs (
+                   id BIGSERIAL PRIMARY KEY,
+                   ran_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                   started INT NOT NULL DEFAULT 0,
+                   skipped INT NOT NULL DEFAULT 0,
+                   opted_in INT NOT NULL DEFAULT 0,
+                   note TEXT NOT NULL DEFAULT '')""",
             ):
                 conn.execute(ddl)
             # FP182e: per-show feed health + latest episode, so a
@@ -322,6 +333,7 @@ class PodcastStore:
                           "podcast_settings", "podcast_secrets",
                           "podcast_paid_usage",
                           "podcast_skip_events",
+                          "podcast_auto_prepare_runs",
                           "podcast_listening"):
                 conn.execute(
                     f"ALTER TABLE public.{table} "
@@ -443,6 +455,84 @@ class PodcastStore:
                 "SET auto_prepare=%s WHERE id=%s",
                 (bool(enabled), sub_id))
             return cur.rowcount > 0
+
+    def auto_prepare_subscriptions(self):
+        """FP239: opted-in shows, most-listened first.
+
+        The overnight run prepares at most 3 episodes; ordering
+        by title (list_subscriptions) starved favourites late in
+        the alphabet, so the cron route should use this order.
+        Listening seconds come from podcast_listening (FP192).
+        """
+        subs = [s for s in self.list_subscriptions()
+                if s.get("auto_prepare")]
+        if not subs:
+            return subs
+        def read():
+            with self._connection() as conn:
+                return conn.execute(
+                    "SELECT show_title,SUM(seconds) "
+                    "FROM public.podcast_listening "
+                    "GROUP BY show_title").fetchall()
+        try:
+            listened = {r[0]: float(r[1] or 0)
+                        for r in with_deadlock_retry(read)}
+        except Exception:
+            listened = {}
+        return sorted(
+            subs,
+            key=lambda s: (-listened.get(s.get("title") or "", 0),
+                           (s.get("title") or "").lower()))
+
+    def record_auto_prepare_run(self, started=0, skipped=0,
+                                opted_in=0, note=""):
+        """FP239: log one overnight run for the status line."""
+        self.ensure_tables()
+        with self._connection() as conn:
+            conn.execute(
+                "INSERT INTO public.podcast_auto_prepare_runs "
+                "(started,skipped,opted_in,note) VALUES (%s,%s,%s,%s)",
+                (max(0, int(started or 0)),
+                 max(0, int(skipped or 0)),
+                 max(0, int(opted_in or 0)),
+                 str(note or "")[:300]))
+            # Keep the log small; only the latest run is shown.
+            conn.execute(
+                "DELETE FROM public.podcast_auto_prepare_runs "
+                "WHERE id NOT IN (SELECT id FROM "
+                "public.podcast_auto_prepare_runs "
+                "ORDER BY ran_at DESC LIMIT 30)")
+        return True
+
+    def auto_prepare_status(self):
+        """FP239: last recorded overnight run + shows opted in.
+
+        next_run_at is deliberately absent: the schedule lives
+        outside Kaivor (Cloud Scheduler), so Kaivor cannot state
+        it honestly from its own data.
+        """
+        self.ensure_tables()
+        def read():
+            with self._connection() as conn:
+                last = conn.execute(
+                    "SELECT ran_at,started,skipped,opted_in,note "
+                    "FROM public.podcast_auto_prepare_runs "
+                    "ORDER BY ran_at DESC LIMIT 1").fetchone()
+                shows_on = conn.execute(
+                    "SELECT COUNT(*) FROM "
+                    "public.podcast_subscriptions "
+                    "WHERE auto_prepare").fetchone()
+            return last, shows_on
+        last, shows_on = with_deadlock_retry(read)
+        return {
+            "shows_on": int(shows_on[0] or 0) if shows_on else 0,
+            "last_run_at": (last[0].isoformat()
+                            if last and last[0] else ""),
+            "last_started": int(last[1] or 0) if last else 0,
+            "last_skipped": int(last[2] or 0) if last else 0,
+            "last_opted_in": int(last[3] or 0) if last else 0,
+            "last_note": last[4] if last else "",
+        }
 
     # episode state / queue / bookmarks ----------------------------
     def save_episode_state(self, episode, position, played=None,
@@ -759,6 +849,53 @@ class PodcastStore:
                 for r in with_deadlock_retry(read)
                 if _json(r[0], {}).get("key")]
 
+    def processing_map(self, keys):
+        """FP238: compact per-episode ad state for pickers.
+
+        Returns {key: {status, ad_spans, ad_seconds,
+        pin_available, copy_bytes, error}} without transcripts
+        and without the pinned playback URL itself (the existing
+        processing route serves that to the PIN session when a
+        download actually happens). Denied spans never count.
+        """
+        self.ensure_tables()
+        wanted = [str(k) for k in (keys or []) if k][:60]
+        if not wanted:
+            return {}
+        def read():
+            with self._connection() as conn:
+                return conn.execute(
+                    "SELECT episode_key,status,spans,error,payload "
+                    "FROM public.podcast_processing "
+                    "WHERE episode_key = ANY(%s)",
+                    (wanted,)).fetchall()
+        out = {}
+        for key, status, spans_raw, error, payload in \
+                with_deadlock_retry(read):
+            spans = _json(spans_raw, [])
+            ad = [sp for sp in spans
+                  if isinstance(sp, dict)
+                  and sp.get("kind") == "ad"
+                  and sp.get("status") != "denied"]
+            episode = _json(payload, {})
+            try:
+                copy_bytes = int(episode.get("copy_bytes") or 0)
+            except (TypeError, ValueError):
+                copy_bytes = 0
+            out[key] = {
+                "status": status,
+                "ad_spans": len(ad),
+                "ad_seconds": round(sum(
+                    max(0.0, float(sp.get("end") or 0)
+                        - float(sp.get("start") or 0))
+                    for sp in ad)),
+                "pin_available": bool(
+                    episode.get("playback_url")),
+                "copy_bytes": copy_bytes,
+                "error": str(error or "")[:300],
+            }
+        return out
+
     # FP210 episode briefs --------------------------------------
     def brief_get(self, key):
         self.ensure_tables()
@@ -826,6 +963,30 @@ class PodcastStore:
                     (day, show, listened))
         return True
 
+    def retract_skip_event(self, episode, kind, seconds):
+        """FP240: Undo-skip removes the matching recorded skip,
+        so cumulative stats never count an advert Richie went
+        back and heard. Deletes only the most recent match."""
+        self.ensure_tables()
+        ep = episode or {}
+        try:
+            secs = max(0.0, min(3600.0, float(seconds or 0)))
+        except (TypeError, ValueError):
+            secs = 0.0
+        if secs <= 0:
+            return False
+        with self._connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM public.podcast_skip_events "
+                "WHERE id = (SELECT id FROM "
+                "public.podcast_skip_events "
+                "WHERE episode_key=%s AND kind=%s "
+                "AND ABS(seconds-%s) < 1.5 "
+                "ORDER BY created_at DESC LIMIT 1)",
+                (str(ep.get("key") or "")[:200],
+                 str(kind or "ad")[:40], secs))
+            return cur.rowcount > 0
+
     def stats(self):
         """FP192: honest stats, counting from 27 Dec 2026 only."""
         self.ensure_tables()
@@ -838,17 +999,31 @@ class PodcastStore:
                     "SELECT COALESCE(SUM(seconds),0),"
                     "COUNT(DISTINCT day) "
                     "FROM public.podcast_listening").fetchone()
+                # FP239: top 10 feeds the favourites quick-toggle
+                # list; the stats fold displays only the first 5.
                 top = conn.execute(
                     "SELECT show_title,SUM(seconds) "
                     "FROM public.podcast_listening "
                     "WHERE show_title<>'' GROUP BY show_title "
-                    "ORDER BY 2 DESC LIMIT 5").fetchall()
+                    "ORDER BY 2 DESC LIMIT 10").fetchall()
                 days = conn.execute(
                     "SELECT day FROM public.podcast_listening "
                     "GROUP BY day ORDER BY day DESC LIMIT 60"
                 ).fetchall()
-            return skips, listened, top, days
-        skips, listened, top, days = with_deadlock_retry(read)
+                # FP240: adverts-only totals for the report card;
+                # promos/intros are counted separately, never
+                # folded into "adverts cut".
+                by_kind = conn.execute(
+                    "SELECT kind,COUNT(*),COALESCE(SUM(seconds),0) "
+                    "FROM public.podcast_skip_events "
+                    "GROUP BY kind").fetchall()
+            return skips, listened, top, days, by_kind
+        skips, listened, top, days, by_kind = \
+            with_deadlock_retry(read)
+        kinds = {r[0]: {"count": int(r[1] or 0),
+                        "seconds": round(float(r[2] or 0))}
+                 for r in by_kind}
+        ad_totals = kinds.get("ad", {"count": 0, "seconds": 0})
         # current streak of consecutive listening days (UTC)
         from datetime import datetime, timedelta, timezone
         dayset = {r[0] for r in days}
@@ -862,6 +1037,9 @@ class PodcastStore:
             "since": "27 Dec 2026",
             "skips": int(skips[0] or 0),
             "skipped_seconds": round(float(skips[1] or 0)),
+            "ad_skips": ad_totals["count"],
+            "ad_skipped_seconds": ad_totals["seconds"],
+            "skips_by_kind": kinds,
             "listened_seconds": round(float(listened[0] or 0)),
             "listening_days": int(listened[1] or 0),
             "streak_days": streak,
@@ -1086,8 +1264,13 @@ class PodcastStore:
             ready_recent = self.processing_ready_recent()
         except Exception:
             ready_recent = []
+        try:
+            auto_prepare = self.auto_prepare_status()
+        except Exception:
+            auto_prepare = {}
         return {
             "stats": stats,
+            "auto_prepare_status": auto_prepare,
             "ready_recent": ready_recent,
             "subscriptions": self.list_subscriptions(),
             "queue": queue,

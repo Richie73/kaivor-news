@@ -244,6 +244,16 @@ def _duration_seconds(value):
     return total or None
 
 
+def _enclosure_bytes(value):
+    """FP238: enclosure length in bytes, or 0 when the feed
+    does not state it (trip-download totals stay honest)."""
+    try:
+        size = int(float(str(value or "").strip()))
+    except (TypeError, ValueError):
+        return 0
+    return size if 0 < size < 5_000_000_000 else 0
+
+
 def _strip_html(text):
     text = re.sub(r"<[^>]+>", " ", str(text or ""))
     return re.sub(r"\s+", " ", unescape(text)).strip()
@@ -340,6 +350,8 @@ def parse_feed(xml_bytes, feed_url, limit=60):
                 or _text(item, "description")
                 or _text(item, "itunes:summary"))[:20000],
             "audio_url": audio,
+            "audio_bytes": _enclosure_bytes(
+                enc.get("length") if enc is not None else ""),
             "artwork": ep_art,
             "published": published,
             "duration": _duration_seconds(_text(item, "itunes:duration")),
@@ -375,9 +387,12 @@ def _parse_atom(root, feed_url, limit):
     episodes = []
     for entry in root.findall("a:entry", ns)[:limit]:
         audio = ""
+        audio_bytes = 0
         for link in entry.findall("a:link", ns):
             if link.get("rel") == "enclosure" and link.get("href"):
-                audio = link.get("href"); break
+                audio = link.get("href")
+                audio_bytes = _enclosure_bytes(link.get("length"))
+                break
         if not audio:
             continue
         guid = atext(entry, "a:id") or audio
@@ -385,7 +400,8 @@ def _parse_atom(root, feed_url, limit):
             "key": episode_key(feed_url, guid, audio), "guid": guid,
             "title": atext(entry, "a:title") or "Untitled episode",
             "description": atext(entry, "a:summary")[:20000],
-            "audio_url": audio, "artwork": artwork,
+            "audio_url": audio, "audio_bytes": audio_bytes,
+            "artwork": artwork,
             "published": atext(entry, "a:published") or atext(entry, "a:updated"),
             "duration": _duration_seconds(_text(entry, "itunes:duration")),
             "transcripts": [], "chapters_url": "",
@@ -419,13 +435,19 @@ def _parse_feed_feedparser(xml_bytes, feed_url, limit):
     episodes = []
     for entry in (parsed.entries or [])[:limit]:
         audio = ""
+        audio_bytes = 0
         for enc in entry.get("enclosures") or []:
             if enc.get("href"):
-                audio = enc["href"]; break
+                audio = enc["href"]
+                audio_bytes = _enclosure_bytes(enc.get("length"))
+                break
         if not audio:
             for link in entry.get("links") or []:
                 if link.get("rel") == "enclosure" and link.get("href"):
-                    audio = link["href"]; break
+                    audio = link["href"]
+                    audio_bytes = _enclosure_bytes(
+                        link.get("length"))
+                    break
         if not audio:
             continue
         guid = entry.get("id") or audio
@@ -438,7 +460,8 @@ def _parse_feed_feedparser(xml_bytes, feed_url, limit):
             "key": episode_key(feed_url, guid, audio), "guid": guid,
             "title": entry.get("title") or "Untitled episode",
             "description": (entry.get("summary") or "")[:20000],
-            "audio_url": audio, "artwork": artwork,
+            "audio_url": audio, "audio_bytes": audio_bytes,
+            "artwork": artwork,
             "published": published,
             "duration": _duration_seconds(entry.get("itunes_duration")),
             "transcripts": [], "chapters_url": "",

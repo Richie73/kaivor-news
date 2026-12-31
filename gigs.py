@@ -114,7 +114,66 @@ def _parse_date(event):
     return raw[:10] or None
 
 
-def _parse_gig(event, matched_artist):
+_PRICE_TEXT_RE = re.compile(r"\d+(?:\.\d{1,2})?")
+
+
+def _price_value(value):
+    """One Skiddle price field -> (min, max) or (None, None). Pure.
+
+    Handles numbers, "15.00", "£15", "15.00 - 20.00" and
+    {min, max} dicts. Anything unparseable is no price, never a guess.
+    """
+    if isinstance(value, dict):
+        lo = _price_value(value.get("min"))[0]
+        hi = _price_value(value.get("max"))[0]
+        if lo is not None and hi is not None and hi < lo:
+            lo, hi = hi, lo
+        return lo, hi
+    if isinstance(value, (int, float)):
+        price = float(value)
+        return (round(price, 2), None) if 0 <= price <= 100000 else (None, None)
+    if isinstance(value, str):
+        found = [float(n) for n in _PRICE_TEXT_RE.findall(value.replace(",", ""))]
+        found = [n for n in found if 0 <= n <= 100000]
+        if not found:
+            return None, None
+        if len(found) == 1:
+            return round(found[0], 2), None
+        return round(min(found), 2), round(max(found), 2)
+    return None, None
+
+
+def extract_skiddle_price(event):
+    """FP232: price already in the Skiddle payload, or (None, None).
+
+    The server can check prices itself only where Skiddle's own
+    listing carries one (entryprice / ticket prices); listings
+    without one stay honestly unchecked. No new API key.
+    """
+    for key in ("entryprice", "entry_price", "ticketprice",
+                "ticket_price", "minprice", "price_min", "price"):
+        lo, hi = _price_value(event.get(key))
+        if lo is not None:
+            return lo, hi
+    tickets = event.get("tickets")
+    if isinstance(tickets, list):
+        lows, highs = [], []
+        for ticket in tickets:
+            if not isinstance(ticket, dict):
+                continue
+            for key in ("price", "ticketprice", "facevalue", "value"):
+                lo, hi = _price_value(ticket.get(key))
+                if lo is not None:
+                    lows.append(lo)
+                    highs.append(hi if hi is not None else lo)
+                    break
+        if lows:
+            lo, hi = min(lows), max(highs)
+            return lo, (hi if hi > lo else None)
+    return None, None
+
+
+def _parse_gig(event, matched_artist, checked_at=None):
     """One gig dict in the shape the Hub card renders."""
     venue = event.get("venue") or {}
     if not isinstance(venue, dict):
@@ -123,6 +182,7 @@ def _parse_gig(event, matched_artist):
     link = event.get("link") or event.get("url") or ""
     if not link and event_id:
         link = f"https://www.skiddle.com/e/{event_id}"
+    price_min, price_max = extract_skiddle_price(event)
     return {
         "artist": matched_artist,
         "event": str(event.get("eventname") or event.get("name") or matched_artist),
@@ -131,6 +191,15 @@ def _parse_gig(event, matched_artist):
         "date": _parse_date(event),
         "link": str(link),
         "image": str(event.get("largeimageurl") or event.get("imageurl") or ""),
+        "price_min": price_min,
+        "price_max": price_max,
+        "currency": "GBP",
+        # FP232: checked_at is when this listing was fetched, and
+        # only claimed when the listing actually carried a price.
+        "checked_at": checked_at if price_min is not None else None,
+        "price_note": "Skiddle listing price" if price_min is not None
+                      else "prices not checked yet",
+        "source": "skiddle",
     }
 
 
@@ -208,7 +277,8 @@ def fetch_gigs(api_key):
         # "Billy Joel Tribute Show" would otherwise pass as Billy Joel.
         if "tribute" in (event.get("eventname") or "").lower():
             continue
-        gig = _parse_gig(event, matched)
+        gig = _parse_gig(event, matched,
+                         checked_at=datetime.now(LONDON).isoformat())
         key = (gig["artist"].lower(), gig["event"].lower(), gig["date"])
         if key in seen:
             continue
