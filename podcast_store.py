@@ -774,19 +774,44 @@ class PodcastStore:
             dur = 0
         if dur and pos > dur + 60:
             return False
-        if played is None and not reset and not bound and pos > 900:
+        existing = {}
+        if played is None and not reset:
             existing = self.episode_states([key]).get(key) or {}
-            if pos > (existing.get("position") or 0) + 900:
+            existing_pos = existing.get("position") or 0
+            if not bound and pos > 900 and pos > existing_pos + 900:
                 return False
-        # FP220: a ~0 save must not wipe a real saved place unless
-        # the user explicitly seeked back (reset) or finished it.
-        # The player's first timeupdate on reopen fires at 0
-        # before the resume seek lands.
-        if pos < 5 and played is None and not reset:
-            existing = self.episode_states([key]).get(key) or {}
-            if (existing.get("position") or 0) > 30:
+            # FP283: a stale tab/context paused near the start
+            # must not overwrite a place >15 min ahead (Lex #506:
+            # 16s restart vs the 90-min listen). Explicit seeks
+            # arrive reset=True and still land; small rewinds and
+            # replays within 15 min are unaffected.
+            if existing_pos > pos + 900:
+                return False
+            # FP220: a ~0 save must not wipe a real saved place
+            # unless the user explicitly seeked back (reset) or
+            # finished it.
+            if pos < 5 and existing_pos > 30:
                 return False
         episode = dict(episode or {}, position=pos)
+        # FP283: merge over the stored payload so a minimal
+        # pending-queue flush (key/title/duration only, no feed
+        # or audio URL in localStorage) cannot clobber the full
+        # episode record history/playback rely on.
+        try:
+            with self._connection() as conn:
+                row = conn.execute(
+                    "SELECT payload FROM "
+                    "public.podcast_episode_state "
+                    "WHERE episode_key=%s", (key,)).fetchone()
+            if row:
+                stored = _json(row[0], {})
+                if isinstance(stored, dict):
+                    merged = dict(stored)
+                    merged.update({k: v for k, v in episode.items()
+                                   if v not in (None, "")})
+                    episode = merged
+        except Exception:
+            pass
         # FP223: finishing archives too, only if Richie opted in.
         auto_archive = False
         if played:
@@ -1171,7 +1196,7 @@ class PodcastStore:
         except (TypeError, ValueError):
             secs = 0.0
         try:
-            listened = max(0.0, min(3600.0,
+            listened = max(0.0, min(18000.0,  # FP283: a background listen can report hours at once
                                     float(listened_seconds or 0)))
         except (TypeError, ValueError):
             listened = 0.0

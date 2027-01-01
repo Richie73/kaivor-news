@@ -1,0 +1,16 @@
+FP283 (1 Jan 2027, Richie: "I had listened to about 90 mins of it")
+Lex #506 evidence: played 31 Dec 11:21-12:51 UTC, zero saves
+reached the server during the listen (screen-off timeupdate
+suppression), single end save jump-guard rejected silently
+(always-success response), 16s restart overwrote. No 90-min
+record anywhere server-side; position restored to 1:30:00
+(5400s) on Richie's word, #506 only.
+Fixes: 15s interval saver + ad-span check independent of
+timeupdate; local pending-position queue cleared only on
+server saved:true, flushed on load/reconnect/visible, pending
+ahead of server wins reconcile; diary mark advances only on
+confirmed POST; episode-state endpoint reports saved and logs
+rejections; stale backward save >15min behind rejected
+(seeks reset:true still land); payload merge so minimal
+pending flush cannot clobber stored episode; diary cap 5h.
+SW fp283-v1

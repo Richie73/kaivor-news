@@ -663,9 +663,17 @@ async function podLoad(){
   const h=podState.history.find(x=>x&&x.key===podNow.key);
   if(!h||h.played||h.archived){podNow=null;podRestored=false;podBarClear()}
   else{podNow.position=Math.max(0,h.position||0);
+   // FP283: an unsaved pending place ahead of the server is
+   // real listening the server never saw — keep it and upload
+   // it instead of reconciling it away (the 31 Dec loss).
+   const pend=lsGet('pod_pending_position',null);
+   if(pend&&pend.key===podNow.key
+      &&pend.position>podNow.position+5)
+    podNow.position=pend.position;
    if(podNow.duration&&podNow.position>podNow.duration)podNow.position=0;
    podBarSave()}
  }
+ if(_ok)podFlushPending();
  if(podBarPending){podBarPending=false;podRenderPlayer()}
  // FP258: if the snapshot is missing (cleared/never written), restore
  // the bar paused from the most recent in-progress history episode.
@@ -2165,6 +2173,56 @@ function podShareMoment(){
   .catch(()=>toast(url))}
  else toast(url);
 }
+// FP283: pending position queue. Lex #506, 31 Dec: played
+// 11:21-12:51 with the screen off, zero saves reached the
+// server (timeupdate suppressed in background), the single
+// end-of-listen save was jump-guard rejected silently, and a
+// 16s restart overwrote the lot. Every save now writes a
+// local pending record first and clears it only when the
+// server confirms saved:true; flush retries on load, on
+// reconnect and on the interval tick. No feed/audio URLs in
+// localStorage (paid-feed safety) — the server merges the
+// minimal payload over the stored episode record.
+function podPendingWrite(ep,pos){
+ lsSet('pod_pending_position',{key:ep.key,position:pos,
+  duration:ep.duration||podAudio.duration||0,at:Date.now(),
+  episode:{key:ep.key,title:ep.title||'',
+   show_title:ep.show_title||'',artwork:ep.artwork||'',
+   duration:ep.duration||podAudio.duration||0,
+   published:ep.published||''}})}
+function podPendingClear(key,pos){
+ const pend=lsGet('pod_pending_position',null);
+ if(pend&&pend.key===key&&(pos===undefined||pend.position<=pos+1)){
+  try{localStorage.removeItem('pod_pending_position')}catch(e){}}}
+let podFlushBusy=false;
+async function podFlushPending(){
+ if(podFlushBusy)return;
+ const pend=lsGet('pod_pending_position',null);
+ if(!pend||!pend.key)return;
+ // Live playback of the same episode is ahead of the pending
+ // record; its own saves supersede it.
+ if(podNow&&!podRestored&&podNow.key===pend.key
+    &&podAudioKey===pend.key)return;
+ podFlushBusy=true;
+ try{
+  let ep=pend.episode||{key:pend.key};
+  const h=podState&&podState.history
+   ?podState.history.find(x=>x&&x.key===pend.key):null;
+  if(h&&h.episode&&h.episode.audio_url)ep=h.episode;
+  if(h&&(h.position||0)>=pend.position-1){
+   podPendingClear(pend.key);return}
+  const r=await fetch('/api/podcasts/episode-state',
+   {method:'POST',keepalive:true,
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({episode:ep,position:pend.position,
+     bound:true})});
+  const d=await r.json().catch(()=>({}));
+  // saved:false with a bound save means the server holds a
+  // place >15 min ahead (stale pending) — drop it, server wins.
+  if(r.ok&&d.success)podPendingClear(pend.key);
+ }catch(e){/* offline: pending stays for the next flush */}
+ finally{podFlushBusy=false}}
+window.addEventListener('online',()=>podFlushPending());
 function podSavePosition(played,opts){
  if(!podNow||podRestored)return;
  // FP257: only save when the audio element actually holds this
@@ -2179,6 +2237,7 @@ function podSavePosition(played,opts){
  if(!podResumeApplied&&podResumeAt>30&&pos<podResumeAt-30
     &&played===undefined&&!(opts&&opts.reset))return;
  podNow.position=pos;
+ if(played===undefined)podPendingWrite(podNow,pos);
  // FP282: bound=true attests this save passed the FP257 loaded-
  // episode check above, so the server's >15-min jump guard (meant
  // for stale clients' switch races) must not reject a genuine
@@ -2188,10 +2247,14 @@ function podSavePosition(played,opts){
   played:played===undefined?undefined:played,
   reset:!!(opts&&opts.reset)});
  if(opts&&opts.beacon&&navigator.sendBeacon){
+  // Beacon cannot confirm; the pending record stays and the
+  // next load/reconnect flush settles it (FP283).
   try{if(navigator.sendBeacon('/api/podcasts/episode-state',
    new Blob([payload],{type:'application/json'})))return}catch(e){}}
  try{fetch('/api/podcasts/episode-state',{method:'POST',keepalive:true,
   headers:{'Content-Type':'application/json'},body:payload})
+  .then(r=>r.json().catch(()=>({}))).then(d=>{
+   if(d&&d.saved)podPendingClear(podNow.key,pos)})
   .catch(()=>{})}catch(e){}
 }
 // FP220: save on close/background — a plain fetch often dies with
@@ -2250,28 +2313,10 @@ function podSilenceTick(){
  }catch(e){}
 }
 
-podAudio.addEventListener('timeupdate',()=>{
- const t=$('podTime');
- if(t)t.textContent=podFmt(podAudio.currentTime);
- const mt=$('podMiniTime');if(mt)mt.textContent=podFmt(podAudio.currentTime);
- const mp=$('podMiniProg');if(mp&&podAudio.duration)mp.style.width=Math.min(100,podAudio.currentTime/podAudio.duration*100)+'%';
- const lf=$('podLeft');if(lf&&podAudio.duration)lf.textContent=podFmt(Math.max(0,podAudio.duration-podAudio.currentTime))+' left · ';
- const chNow=$('podChapNow');
- if(chNow&&podChapters.length){const cur=podCurrentChapter(podChapters,podAudio.currentTime||0);
-  if(cur&&chNow.textContent!==cur.chapter.title)chNow.textContent=cur.chapter.title}
- podSilenceTick();
- // FP188 karaoke: highlight the transcript line being heard
- if(podDetail&&podNow&&podDetail.key===podNow.key){
-  const lines=document.querySelectorAll('.podline[data-start]');
-  let current=null;
-  lines.forEach(l=>{if(parseFloat(l.dataset.start)<=podAudio.currentTime)current=l});
-  lines.forEach(l=>l.classList.toggle('now',l===current));
-  if(current&&!podAudio.paused&&Date.now()-(podAudio._karaokeScroll||0)>4000){
-   podAudio._karaokeScroll=Date.now();
-   current.scrollIntoView({block:'nearest',behavior:'smooth'})}
- }
- const seek=$('podSeek');if(seek&&document.activeElement!==seek){seek.max=podAudio.duration||0;seek.value=podAudio.currentTime}
- { // FP248: mapped spans merged with ad-titled chapter spans;
+function podCheckSpans(){
+ if(!podNow||podRestored||podAudio.paused)return;
+ if(!podAudioKey||podAudioKey!==podNow.key)return;
+{ // FP248: mapped spans merged with ad-titled chapter spans;
    // both respect the skip toggles via podSpanEnabled, both
    // record + offer Undo the same way.
   const now=podAudio.currentTime;
@@ -2309,17 +2354,66 @@ podAudio.addEventListener('timeupdate',()=>{
    }
   }
  }
- if(Date.now()-podLastSave>5000){podLastSave=Date.now();podSavePosition();podBarSave();
-  const listened=Math.max(0,podAudio.currentTime-podListenedMark);
-  if(listened>5&&!podAudio.paused){podListenedMark=podAudio.currentTime;
-   podApi('/api/podcasts/skip-event',{method:'POST',
-    body:JSON.stringify({episode:podNow,kind:'',seconds:0,
-     listened_seconds:listened})}).catch(()=>{})}}
+}
+podAudio.addEventListener('timeupdate',()=>{
+ const t=$('podTime');
+ if(t)t.textContent=podFmt(podAudio.currentTime);
+ const mt=$('podMiniTime');if(mt)mt.textContent=podFmt(podAudio.currentTime);
+ const mp=$('podMiniProg');if(mp&&podAudio.duration)mp.style.width=Math.min(100,podAudio.currentTime/podAudio.duration*100)+'%';
+ const lf=$('podLeft');if(lf&&podAudio.duration)lf.textContent=podFmt(Math.max(0,podAudio.duration-podAudio.currentTime))+' left · ';
+ const chNow=$('podChapNow');
+ if(chNow&&podChapters.length){const cur=podCurrentChapter(podChapters,podAudio.currentTime||0);
+  if(cur&&chNow.textContent!==cur.chapter.title)chNow.textContent=cur.chapter.title}
+ podSilenceTick();
+ // FP188 karaoke: highlight the transcript line being heard
+ if(podDetail&&podNow&&podDetail.key===podNow.key){
+  const lines=document.querySelectorAll('.podline[data-start]');
+  let current=null;
+  lines.forEach(l=>{if(parseFloat(l.dataset.start)<=podAudio.currentTime)current=l});
+  lines.forEach(l=>l.classList.toggle('now',l===current));
+  if(current&&!podAudio.paused&&Date.now()-(podAudio._karaokeScroll||0)>4000){
+   podAudio._karaokeScroll=Date.now();
+   current.scrollIntoView({block:'nearest',behavior:'smooth'})}
+ }
+ const seek=$('podSeek');if(seek&&document.activeElement!==seek){seek.max=podAudio.duration||0;seek.value=podAudio.currentTime}
+ podCheckSpans();
+ if(Date.now()-podLastSave>5000){podLastSave=Date.now();
+  podSavePosition();podBarSave();podDiaryFlush()}
 });
-podAudio.addEventListener('pause',()=>{podSavePosition();podBarSave();podRenderPlayer()});
+let podDiaryBusy=false;
+function podDiaryFlush(force){
+ // FP283: the listened mark advances only when the server
+ // confirms — advancing before the POST discarded every
+ // offline/background delta permanently (31 Dec diary: 16s
+ // for a 90-min listen).
+ if(podDiaryBusy||!podNow||podRestored||(podAudio.paused&&!force))return;
+ if(!podAudioKey||podAudioKey!==podNow.key)return;
+ const at=podAudio.currentTime||0;
+ const listened=Math.max(0,at-podListenedMark);
+ if(listened<=5)return;
+ podDiaryBusy=true;
+ podApi('/api/podcasts/skip-event',{method:'POST',
+  body:JSON.stringify({episode:podNow,kind:'',seconds:0,
+   listened_seconds:listened})})
+  .then(()=>{podListenedMark=Math.max(podListenedMark,at)})
+  .catch(()=>{})
+  .finally(()=>{podDiaryBusy=false})}
+// FP283: interval saver independent of timeupdate. Screen-off
+// playback can suppress timeupdate for the whole listen (Lex
+// #506, 31 Dec); a 15s interval is throttled to ~1/min in the
+// background, still far inside every guard, and also runs the
+// ad-span check so mapped adverts skip with the screen off.
+setInterval(()=>{
+ if(!podNow||podRestored||podAudio.paused)return;
+ podCheckSpans();podSavePosition();podBarSave();podDiaryFlush();
+},15000);
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='visible')podFlushPending()});
+podAudio.addEventListener('pause',()=>{podDiaryFlush(true);podSavePosition();podBarSave();podRenderPlayer()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&podNow)podBarSave()});
 window.addEventListener('pagehide',()=>{if(podNow)podBarSave()});
 podAudio.addEventListener('seeked',()=>{podResumeApplied=true;
+ podListenedMark=podAudio.currentTime||0;
  podSavePosition(undefined,{reset:true})});
 podAudio.addEventListener('play',()=>podRenderPlayer());
 podAudio.addEventListener('ended',async()=>{

@@ -7670,13 +7670,24 @@ def api_podcasts_episode_state():
         return error
     data = request.json or {}
     try:
-        store.save_episode_state(
+        # FP283: report whether the save actually landed. The
+        # old always-success response hid FP257 guard rejections
+        # (Lex #506's 90-min place rejected silently, 31 Dec).
+        saved = store.save_episode_state(
             data.get("episode") or {}, data.get("position"),
             data.get("played"), reset=bool(data.get("reset")),
             bound=bool(data.get("bound")))
     except Exception:
         return _podcast_unavailable()
-    return jsonify({"success": True})
+    if not saved:
+        logging.getLogger("kaivor.podcasts").warning(
+            "episode-state save rejected key=%s position=%s "
+            "bound=%s reset=%s",
+            str((data.get("episode") or {}).get("key") or "")[:40],
+            data.get("position"), bool(data.get("bound")),
+            bool(data.get("reset")))
+    return jsonify({"success": True, "saved": bool(saved),
+                    "position": data.get("position")})
 
 
 @app.route("/api/podcasts/episode-flags", methods=["POST"])

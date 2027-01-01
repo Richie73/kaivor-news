@@ -11,7 +11,7 @@ def test_switch_pauses_and_generation():
     assert T.count("gen!==podPlayGen")>=2
 def test_server_jump_and_duration_guards():
     assert "pos > dur + 60" in S
-    assert "pos > (existing.get(\"position\") or 0) + 900" in S
+    assert "pos > existing_pos + 900" in S  # FP283 refactor, same guard
 def test_sw():
     assert "fp274-v1" in (ROOT/'static/service-worker.js').read_text()
     assert "{#" not in T
