@@ -749,7 +749,7 @@ class PodcastStore:
 
     # episode state / queue / bookmarks ----------------------------
     def save_episode_state(self, episode, position, played=None,
-                           reset=False):
+                           reset=False, bound=False):
         self.ensure_tables()
         key = str((episode or {}).get("key") or "")
         if not key:
@@ -763,13 +763,18 @@ class PodcastStore:
         # non-seek save jumping >15 min past the saved place is
         # another episode's clock (switch race) — explicit seeks
         # arrive with reset=True via the seeked handler.
+        # FP282: bound=True means the client already verified the
+        # audio element holds this episode (FP257 client check),
+        # so the jump guard only applies to unbound (stale-client)
+        # saves; otherwise a genuine place after >15 min of missed
+        # saves was rejected on every retry and never landed.
         try:
             dur = float((episode or {}).get("duration") or 0)
         except (TypeError, ValueError):
             dur = 0
         if dur and pos > dur + 60:
             return False
-        if played is None and not reset and pos > 900:
+        if played is None and not reset and not bound and pos > 900:
             existing = self.episode_states([key]).get(key) or {}
             if pos > (existing.get("position") or 0) + 900:
                 return False

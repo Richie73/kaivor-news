@@ -1,0 +1,13 @@
+FP282 (1 Jan 2027, Richie's 18:40 Lex #506 screenshot)
+Restored Now Playing showed 0:00 / full length left although the
+server held his place (16s, saved 31 Dec 13:05 UTC after the
+FP257 reset of the bogus 3:18:37; listening log shows 16s total
+for Lex on 31 Dec, none on 1 Jan). Cause: NP waveform/time read
+the unloaded audio clock, not the saved position. Restored NP
+now shows the saved place; +-30 and seek while restored move
+the saved place. Bound-save attestation: client saves verified
+against the loaded episode skip the server >15-min jump guard
+(stale-client switch races still guarded; duration and
+zero-wipe guards unchanged), ending the reject-forever loop
+after missed saves. Resume toast from 5s.
+SW fp282-v1

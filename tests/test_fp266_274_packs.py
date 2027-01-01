@@ -22,5 +22,5 @@ class Packs(unittest.TestCase):
         s=read('investing_store.py')
         self.assertIn('calendar/earnings', s); self.assertIn('earnings_calendar', s)
     def test_sw(self):
-        self.assertIn('fp281-v1', read('static/service-worker.js'))
+        self.assertIn('fp282-v1', read('static/service-worker.js'))
 if __name__=='__main__': unittest.main()

@@ -44,5 +44,5 @@ def test_both_hero_marking_paths_check():
 
 
 def test_sw_bumped_and_no_jinja_trap():
-    assert "fp281-v1" in SW
+    assert "fp282-v1" in SW
     assert "{#" not in TPL

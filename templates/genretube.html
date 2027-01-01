@@ -1907,6 +1907,10 @@ function podDetailHTML(){
 }
 function podSpanBarHTML(){
  const dur=podAudio.duration||(podNow&&podNow.duration)||0;
+ // FP282: a restored (paused, not loaded) episode's audio clock
+ // sits at 0 — the waveform/time must show the saved place, not
+ // 0:00, or it reads as forgotten progress (Lex #506, 1 Jan).
+ const _pos=podRestored?((podNow&&podNow.position)||0):(podAudio.currentTime||0);
  const spans=podAllSpans(); // FP248 mapped + chapter ad spans
  let marks='';
  if(dur>0){
@@ -1919,16 +1923,16 @@ function podSpanBarHTML(){
  // amber ad spans and chapter ticks are real mapped data)
  let seed=0;const k=(podNow&&podNow.key)||'x';
  for(let i=0;i<k.length;i++)seed=(seed*31+k.charCodeAt(i))>>>0;
- const N=56,frac=dur>0?(podAudio.currentTime||0)/dur:0;let bars='';
+ const N=56,frac=dur>0?_pos/dur:0;let bars='';
  for(let i=0;i<N;i++){seed=(seed*1103515245+12345)>>>0;
   const h=22+((seed>>8)%70),mid=(i+.5)/N;
   const isAd=spans.some(sp=>sp.status!=='denied'&&dur>0&&mid>=sp.start/dur&&mid<=sp.end/dur);
   bars+=`<i class="${isAd?('adbar'+(mid<=frac?' passed':'')+(Math.abs(mid-frac)<1/N?' now':'')):(mid<=frac?'done':'')}" style="height:${h}%"></i>`}
  return `<div class="spanbar"><div class="wave">${bars}</div>${marks}<span id="podScrub"></span>
- <input type="range" id="podSeek" min="0" max="${dur}" value="${podAudio.currentTime||0}" aria-label="Seek"></div>
+ <input type="range" id="podSeek" min="0" max="${dur}" value="${_pos}" aria-label="Seek"></div>
  <div style="display:flex;justify-content:space-between;color:#e4e4e7;font-size:.85rem;font-variant-numeric:tabular-nums">
- <span id="podTime">${podFmt(podAudio.currentTime)}</span>
- <span>${spans.length?'🟠 adverts marked · ':''}<span id="podLeft">${dur>0?podFmt(Math.max(0,dur-(podAudio.currentTime||0)))+' left · ':''}</span>${podFmt(dur)}</span></div>`;
+ <span id="podTime">${podFmt(_pos)}</span>
+ <span>${spans.length?'🟠 adverts marked · ':''}<span id="podLeft">${dur>0?podFmt(Math.max(0,dur-_pos))+' left · ':''}</span>${podFmt(dur)}</span></div>`;
 }
 function podPlayerHTML(){
  if(!podNow)return '';
@@ -1967,7 +1971,7 @@ function podPlayerHTML(){
   <h1>${esc(podNow.title||'')}</h1><p class="show">${esc(podNow.show_title||'')}</p>
   ${guests.length?`<div class="chips" style="justify-content:center">${guests.map(g=>`<button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}${g.confidence==='medium'?' (likely)':''}</button>`).join('')}</div>`:''}
   ${podSpanBarHTML()}
-  ${podChapters.length?(()=>{const cur=podCurrentChapter(podChapters,podAudio.currentTime||0);
+  ${podChapters.length?(()=>{const cur=podCurrentChapter(podChapters,_pos);
    return `<div class="chapnav"><button id="podChapPrev" aria-label="Previous chapter">‹ Chapter</button>
    <div class="now" id="podChapNow">${cur?esc(cur.chapter.title):'Chapters'}</div>
    <button id="podChapNext" aria-label="Next chapter">Chapter ›</button></div>`})():''}
@@ -2051,8 +2055,16 @@ function podRenderPlayer(){
  bar.innerHTML=podPlayerHTML();
  document.body.style.paddingBottom=(podNow&&podInPodcasts()&&!podBarPending)?'150px':'78px'; // FP260
  const toggle=()=>{podBarPlay()};
- const back=()=>{podAudio.currentTime=Math.max(0,podAudio.currentTime-30)};
- const fwd=()=>{podAudio.currentTime+=30};
+ // FP282: ±30 on a restored (not loaded) episode moves the saved
+ // place itself — poking the unloaded audio clock did nothing and
+ // the next play ignored it.
+ const nudge=delta=>{if(podRestored&&podNow){
+   const dur=podNow.duration||0;
+   podNow.position=Math.max(0,Math.min(dur||1e9,(podNow.position||0)+delta));
+   podBarSave();podRenderPlayer();return}
+  podAudio.currentTime=Math.max(0,podAudio.currentTime+delta)};
+ const back=()=>nudge(-30);
+ const fwd=()=>nudge(30);
  [['podPlayPause',toggle],['podPlayPauseNP',toggle],['podCarPlay',toggle],
   ['podBack30',back],['podBack30NP',back],['podCarBack',back],
   ['podFwd30',fwd],['podCarFwd',fwd],['podFwd30Mini',fwd]].forEach(([id,fn])=>{
@@ -2066,7 +2078,10 @@ function podRenderPlayer(){
  const close=$('podNPClose');if(close)close.onclick=()=>{podNP=false;podRenderPlayer()};
  const car=$('podCarBtn');if(car)car.onclick=()=>{podCar=true;podRenderPlayer()};
  const carClose=$('podCarClose');if(carClose)carClose.onclick=()=>{podCar=false;podRenderPlayer()};
- const seek=$('podSeek');if(seek){seek.onchange=()=>{podAudio.currentTime=parseFloat(seek.value)};
+ const seek=$('podSeek');if(seek){seek.onchange=()=>{
+   if(podRestored&&podNow){podNow.position=Math.max(0,parseFloat(seek.value)||0);
+    podBarSave();podRenderPlayer();return}
+   podAudio.currentTime=parseFloat(seek.value)};
   seek.oninput=()=>{const b=$('podScrub');if(!b||!seek.max)return;
    b.style.display='block';b.style.left=(seek.value/seek.max*100)+'%';
    b.textContent=podFmt(parseFloat(seek.value))};
@@ -2164,7 +2179,12 @@ function podSavePosition(played,opts){
  if(!podResumeApplied&&podResumeAt>30&&pos<podResumeAt-30
     &&played===undefined&&!(opts&&opts.reset))return;
  podNow.position=pos;
- const payload=JSON.stringify({episode:podNow,position:pos,
+ // FP282: bound=true attests this save passed the FP257 loaded-
+ // episode check above, so the server's >15-min jump guard (meant
+ // for stale clients' switch races) must not reject a genuine
+ // place after saves were missed for a while — that rejection
+ // repeated forever and the place never landed.
+ const payload=JSON.stringify({episode:podNow,position:pos,bound:true,
   played:played===undefined?undefined:played,
   reset:!!(opts&&opts.reset)});
  if(opts&&opts.beacon&&navigator.sendBeacon){
@@ -2412,7 +2432,7 @@ async function podPlay(ep,fromSeconds){
   const dur=podAudio.duration||0;
   if(dur&&resume>=dur-20){podResumeApplied=true;return}
   try{podAudio.currentTime=resume;podResumeApplied=true;
-   if(resume>30)toast('Resumed at '+podFmt(resume))}catch(e){}};
+   if(resume>5)toast('Resumed at '+podFmt(resume))}catch(e){}};
  podAudio.onloadedmetadata=applyResume;
  podAudio.addEventListener('canplay',applyResume,{once:true});
  podMediaSession(ep);
