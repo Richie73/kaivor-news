@@ -1,0 +1,8 @@
+FP281 (1 Jan 2027, Richie's 18:30 Top Stories screenshot)
+Blank hero fix: BBC Sport Wrexham hero reserved a huge empty dark
+box. No-image/placeholder/tile hero now collapses to a text card
+(headline + summary, no image height reserved); failed hero image
+onerror removes its container instead of becoming a tile; slow
+hero image collapses after 3.5s if still not loaded; a real loaded
+image keeps the hero unchanged. Both hero paths (fp144/fp267) check.
+SW fp281-v1

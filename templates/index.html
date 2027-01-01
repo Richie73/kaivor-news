@@ -2040,6 +2040,17 @@
         #fp161-markets-strip { margin-bottom:6px; }
         #fp270-local-map { margin:0 0 10px; }
         .fp270-toggle { padding:8px 12px; }
+        /* FP281: no-image hero collapses to a text card. A hero
+           whose picture is missing, a placeholder/tile, or failed
+           to load reserves no image height at all — headline and
+           summary carry the card (Richie's blank BBC Sport box). */
+        #articles-container .card.fp281-text-hero .card-image,
+        #articles-container .card.fp281-text-hero .stock-credit {
+            display:none !important; }
+        #articles-container .card.fp281-text-hero h3 {
+            font-size:23px; }
+        #articles-container .card.fp281-text-hero .article-description {
+            -webkit-line-clamp:3; }
     </style>
 </head>
 <body>
@@ -3021,6 +3032,44 @@ const FP167_GLYPHS = {
     puzzle: '<path d="M38 20h24v14a8 8 0 1 0 0 16v14H38v-14a8 8 0 1 1 0-16z" transform="rotate(90 50 50)"/>',
     news: '<rect x="18" y="20" width="56" height="60" rx="5"/><path d="M28 36h36M28 48h36M28 60h22M74 34h8v40a6 6 0 0 1-6 6"/>'
 };
+/* FP281: hero image honesty. Placeholder/tile/failed/slow hero
+   pictures collapse the hero to a text card instead of reserving
+   a huge empty box; a real loaded image keeps the hero as-is. */
+function fp281IsHero(card) {
+    return !!(card && (card.classList.contains('fp267-hero')
+        || card.classList.contains('fp144-hero')));
+}
+function fp281CollapseHero(card) {
+    if (!card) return;
+    card.classList.add('fp281-text-hero');
+    card.querySelectorAll('.card-image, .stock-credit')
+        .forEach(el => el.remove());
+}
+function fp281CheckHero(card) {
+    if (!fp281IsHero(card)) return;
+    const media = card.querySelector('.card-image');
+    if (!media) { card.classList.add('fp281-text-hero'); return; }
+    if (media.tagName !== 'IMG') { fp281CollapseHero(card); return; }
+    if (media.complete) {
+        if (media.naturalWidth > 0) media.classList.add('fp144-loaded');
+        else fp281CollapseHero(card);
+        return;
+    }
+    if (card.dataset.fp281Wait) return;
+    card.dataset.fp281Wait = '1';
+    media.addEventListener('load', () => {
+        if (media.naturalWidth > 0) media.classList.add('fp144-loaded');
+        else if (fp281IsHero(card)) fp281CollapseHero(card);
+    }, {once: true});
+    window.setTimeout(() => {
+        if (fp281IsHero(card) && media.isConnected
+                && (!media.complete || !media.naturalWidth)) {
+            fp281CollapseHero(card);
+        }
+    }, 3500);
+}
+window.fp281CheckHero = fp281CheckHero;
+window.fp281CollapseHero = fp281CollapseHero;
 function fp167DressTile(el, card) {
     const source = (card && card.dataset.source) || '';
     const category = (card && card.dataset.category) || '';
@@ -3055,6 +3104,9 @@ function fp167TileElement(card) {
     return fp167DressTile(el, card);
 }
 function fp167KeepTile(placeholder) {
+    /* FP281: a hero with no picture is a text card, not a tile. */
+    const heroCard = placeholder.closest('.card');
+    if (fp281IsHero(heroCard)) { fp281CollapseHero(heroCard); return; }
     /* Failure end-state: the category tile stays. */
     if (!placeholder.classList.contains('fp167-tile')) {
         fp167DressTile(placeholder, placeholder.closest('.card'));
@@ -3069,7 +3121,9 @@ document.addEventListener('error', (event) => {
     if (!img || img.tagName !== 'IMG' || !img.classList.contains('card-image')) return;
     if (img.dataset.fp167Swapped) return;
     const card = img.closest('.card');
-    if (card) img.replaceWith(fp167TileElement(card));
+    /* FP281: failed hero image hides its container entirely. */
+    if (fp281IsHero(card)) fp281CollapseHero(card);
+    else if (card) img.replaceWith(fp167TileElement(card));
 }, true);
 
 const shownStockUrls = new Set();
@@ -3085,6 +3139,11 @@ const stockPhotoObserver = ('IntersectionObserver' in window) ? new Intersection
 
 function observeStockPlaceholders(root = document) {
     root.querySelectorAll('.card-image-placeholder').forEach(el => {
+        /* FP281: no-image hero is a text card; do not reserve
+           hero height while the picture chain runs. */
+        if (fp281IsHero(el.closest('.card'))) {
+            fp281CollapseHero(el.closest('.card')); return;
+        }
         /* FP167: category tile first — never a blank box while
            the picture chain runs. */
         if (!el.classList.contains('fp167-tile')) {
@@ -3174,8 +3233,10 @@ async function loadStockPhoto(placeholder) {
                     }
                 } catch (e) { /* fall through to removal */ }
             }
+            /* FP281: failed hero image collapses to text. */
+            if (fp281IsHero(card)) fp281CollapseHero(card);
             /* FP167: category tile instead of a blank gap. */
-            if (card) img.replaceWith(fp167TileElement(card));
+            else if (card) img.replaceWith(fp167TileElement(card));
             else img.remove();
             if (caption) caption.remove();
             if (card) { delete card.dataset.imageIllustrative; delete card.dataset.imageCredit; }
@@ -7838,6 +7899,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         cards.forEach(function (card) {
             var isHero = card === first;
             card.classList.toggle('fp144-hero', isHero);
+            if (isHero && window.fp281CheckHero) window.fp281CheckHero(card);
             /* FP276: no TOP STORY chip — hero size says it. */
             var tag = card.querySelector('.fp144-hero-tag');
             if (tag) tag.remove();
@@ -13964,6 +14026,7 @@ async function copySellingText(id, kind) {
             if (card.classList.contains('fp267-compact') !== wantCompact) {
                 card.classList.toggle('fp267-compact', wantCompact);
             }
+            if (wantHero && window.fp281CheckHero) window.fp281CheckHero(card);
         });
     }
 

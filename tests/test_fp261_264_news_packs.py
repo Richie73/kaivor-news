@@ -88,6 +88,6 @@ def test_bottom_nav_glyphs_unchanged_and_no_jinja_trap():
     for glyph in ("🌅", "📰", "🌤️", "💬", "★", "📚"):
         assert glyph in TPL
     assert "{#" not in TPL
-    assert "fp280-v1" in SW
+    assert "fp281-v1" in SW
     # PIN fields stay letter-keyboard (no numeric inputmode added).
     assert 'inputmode="numeric"' not in TPL.split("FP261-264")[1]

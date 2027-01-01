@@ -29,5 +29,5 @@ def test_no_stale_chip_wording():
     assert "badge on the Topics chip" not in HTML
 
 def test_sw_and_no_jinja_trap():
-    assert "fp280-v1" in SW
+    assert "fp281-v1" in SW
     assert "{#" not in HTML

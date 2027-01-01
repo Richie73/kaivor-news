@@ -107,4 +107,4 @@ def test_extras_category_gated_ticker_kept():
 
 def test_no_jinja_trap_and_sw():
     assert "{#" not in TPL
-    assert "fp280-v1" in SW
+    assert "fp281-v1" in SW
