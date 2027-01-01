@@ -1,0 +1,17 @@
+FP276-280 (1 Jan 2027, Richie approved from Android Stories screenshots)
+FP276 clean card header: source + time (+ one short New pill) only;
+  category tag, RSS/provider badge, monogram badge, TOP STORY chip and
+  duplicate published date off the card face; evidence status and
+  why-it-matters hint move inside Evidence & sources
+FP277 summary fix: impact template only for genuinely matching stories
+  (infrastructure needs disruption context; no bare port/power/road);
+  unmatched stories show the real feed summary or nothing; SATA/XDA
+  regression fixture
+FP278 secondary button row: equal minmax(0,1fr) grid, smaller type,
+  labels wrap centred instead of clipping ("Open in Chrome")
+FP279 hero capped ~half screen: image min(24vh,190px), headline and
+  description clamped, next story peeks
+FP280 category-appropriate extras: local map Top/UK only, carousel
+  Top Stories only, fixture/live pill Top/Sport/Hub only; markets
+  ticker kept, stack margins tightened
+SW fp280-v1

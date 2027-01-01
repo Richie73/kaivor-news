@@ -51,11 +51,14 @@ IMPACT_RULES = [
      "This concerns an active conflict or security event. If confirmed, developments of this type can affect civilian safety, infrastructure, military operations and the wider course of the conflict."),
     ("politics", ("government", "minister", "chancellor", "president", "prime minister", "election", "parliament", "vote", "law", "laws", "policy", "resign"),
      "This could affect government decisions, public policy or political stability. The practical impact depends on what action follows the reported development."),
-    ("technology", ("ai", "artificial intelligence", "chip", "chips", "semiconductor", "cyber", "hack", "software", "robot", "model", "data breach"),
+    ("technology", ("ai", "artificial intelligence", "chip", "chips", "semiconductor", "cyber", "hack", "software", "robot", "model", "data breach", "sata", "nvme", "ssd", "usb", "android", "smartphone", "motherboard", "gpu", "cpu", "laptop"),
      "This could affect technology capability, competition, security or how a product or service is used. The longer-term significance depends on adoption, verification and follow-up."),
     ("science", ("study", "research", "trial", "trials", "scientists", "discovery", "climate", "vaccine", "vaccines", "disease", "space", "nasa"),
      "The significance depends on the strength of the underlying evidence and whether the finding survives independent verification or further research."),
-    ("infrastructure", ("bridge", "airport", "rail", "railway", "power", "grid", "pipeline", "port", "road", "station", "infrastructure"),
+    # FP277: no bare "port"/"power"/"road"/"station" — a SATA port
+    # story got the infrastructure line. Phrases only, and the rule
+    # additionally requires a disruption context (see _impact_hint).
+    ("infrastructure", ("bridge", "airport", "railway", "rail line", "power grid", "power cut", "power outage", "pipeline", "road closure", "train station", "rail station", "motorway", "infrastructure"),
      "This concerns infrastructure that can affect movement, essential services or economic activity. If the reported damage is confirmed, disruption could extend beyond the immediate incident."),
     ("economy", ("inflation", "interest rate", "rates", "jobs", "employment", "recession", "gdp", "economy", "market", "markets", "bank", "banks", "tariff", "trade"),
      "This could affect prices, borrowing, employment, trade or financial markets. The scale of the impact depends on whether the development persists and how markets or policymakers respond."),
@@ -144,20 +147,37 @@ def _keyword_hit(text: str, keyword: str) -> bool:
     return re.search(r"\b" + re.escape(keyword) + r"\b", text) is not None
 
 
+_DISRUPTION_WORDS = (
+    "closed", "closure", "closures", "disruption", "disrupted",
+    "damage", "damaged", "collapse", "collapsed", "flood", "flooding",
+    "strike", "strikes", "delay", "delays", "cancelled", "canceled",
+    "outage", "blackout", "evacuation", "evacuated", "derailed",
+    "crash", "shut", "blocked", "hit", "attack", "attacked",
+)
+
+
 def _impact_hint(article: dict[str, Any]) -> str:
+    """FP277: a template line only for a genuinely matching story.
+
+    No match returns "" — the card then shows the real feed summary
+    or nothing, never generic boilerplate. Infrastructure also needs
+    a disruption context, so "new bridge opens" and hardware stories
+    mentioning a port/power do not get the disruption line.
+    """
     text = f"{article.get('title', '')} {article.get('description', '')}".lower()
-    category = str(article.get("category") or "news").lower()
     for name, keywords, message in IMPACT_RULES:
         if any(_keyword_hit(text, keyword) for keyword in keywords):
+            if name == "infrastructure" and not any(
+                _keyword_hit(text, word) for word in _DISRUPTION_WORDS
+            ):
+                continue
             return message
         if name == "motorsport" and (
             any(_keyword_hit(text, name_) for name_ in _MOTORSPORT_NAMES)
             and any(_keyword_hit(text, ctx) for ctx in _MOTORSPORT_CONTEXT)
         ):
             return message
-    if category == "business":
-        return "This may have implications for companies, consumers or markets; the scale depends on the follow-up evidence and response."
-    return "The immediate significance depends on what is confirmed next and whether the development produces wider consequences."
+    return ""
 
 
 def _uncertainty_hint(article: dict[str, Any], source_count: int) -> str:

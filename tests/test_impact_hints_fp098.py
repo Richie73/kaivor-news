@@ -15,10 +15,9 @@ story_intelligence._impact_hint. Two flaws, both seen live on
 from story_intelligence import IMPACT_RULES, _impact_hint
 
 MESSAGES = {name: message for name, _, message in IMPACT_RULES}
-GENERIC = (
-    "The immediate significance depends on what is confirmed next "
-    "and whether the development produces wider consequences."
-)
+# FP277: no genuinely matching rule -> no line at all (was generic
+# boilerplate shown on the card face).
+GENERIC = ""
 
 
 def hint(title, description=""):

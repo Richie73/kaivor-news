@@ -1973,6 +1973,73 @@
             accent-color:var(--brand); }
         .fp273-auto-note { color:var(--muted); font-size:var(--text-base);
             line-height:var(--leading-normal); margin:6px 0 0 30px; }
+
+        /* FP276: clean card header — source + time (+ one New pill).
+           Belt-and-braces hiding for cached/restored card HTML that
+           still carries the old chips; .published stays in the DOM
+           for the reader but the time pill already says it. */
+        #articles-container .card[data-article-id] .source-tag,
+        #articles-container .card[data-article-id] .provider-badge,
+        #articles-container .card[data-article-id] .fp160-mono,
+        #articles-container .card[data-article-id] .fp144-hero-tag,
+        #articles-container .card[data-article-id] .published { display:none !important; }
+        #articles-container .card .card-source { gap:7px; flex-wrap:nowrap;
+            align-items:center; min-width:0; }
+        #articles-container .card .card-source .source-name {
+            font-size:var(--text-base); font-weight:700; color:var(--text-2);
+            white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+            min-width:0; }
+        #articles-container .card .fp144-pill { flex:0 0 auto; }
+        /* FP277: real feed summary is the face text; clamp it so a
+           long description cannot stretch the card. */
+        #articles-container .card .article-description {
+            display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
+            overflow:hidden; }
+        #articles-container .card .article-description:empty { display:none; }
+        /* FP278: secondary button row fits phone width. Equal grid
+           tracks with min-width:0, smaller type, labels may wrap to
+           two centred lines instead of clipping at the edge
+           ("Open in Chrome" was cut off). Primary row unchanged. */
+        .fp164-secondary-row { display:grid; gap:5px;
+            grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); }
+        .fp164-secondary-row > button, .fp164-secondary-row > .btn-link {
+            min-width:0; width:100%; box-sizing:border-box;
+            padding:6px 2px; font-size:11.5px; line-height:1.15;
+            white-space:normal; text-align:center; overflow-wrap:break-word; }
+        .fp164-secondary-row > .fp172-open-chrome { grid-column:span 1; }
+        @media (max-width:380px) {
+            .fp164-secondary-row { gap:4px; }
+            .fp164-secondary-row > button,
+            .fp164-secondary-row > .btn-link { font-size:11px; padding:6px 1px; }
+        }
+        /* FP279: hero capped at about half the screen so the next
+           story peeks below it. Image height capped in vh (not
+           aspect-ratio alone), headline/description clamped;
+           buttons and Evidence stay reachable, nothing clipped. */
+        #articles-container .card.fp267-hero,
+        #articles-container .card.fp144-hero { padding:13px 14px; margin-bottom:12px; }
+        #articles-container .card.fp267-hero .card-image,
+        #articles-container .card.fp144-hero .card-image {
+            width:100%; height:min(24vh, 190px); aspect-ratio:auto;
+            object-fit:cover; margin-bottom:10px; }
+        #articles-container .card.fp267-hero h3,
+        #articles-container .card.fp144-hero h3 {
+            font-size:21px; line-height:1.25; margin-bottom:6px;
+            display:-webkit-box; -webkit-line-clamp:3;
+            -webkit-box-orient:vertical; overflow:hidden; }
+        #articles-container .card.fp267-hero .article-description {
+            font-size:var(--text-md) !important; -webkit-line-clamp:2; }
+        @media (min-width:840px) {
+            #articles-container .card.fp267-hero .card-image,
+            #articles-container .card.fp144-hero .card-image {
+                height:min(30vh, 260px); }
+            #articles-container .card.fp267-hero h3 { font-size:26px; }
+        }
+        /* FP280: slimmer stack above category content. Ticker (the
+           anchor) stays; margins around chips/map tighten. */
+        #fp161-markets-strip { margin-bottom:6px; }
+        #fp270-local-map { margin:0 0 10px; }
+        .fp270-toggle { padding:8px 12px; }
     </style>
 </head>
 <body>
@@ -2350,26 +2417,25 @@
     <div id="articles-container">
     {% for article in articles %}
         <div class="card" data-category="{{ article.category }}" data-source="{{ article.source|default('') }}" data-subscription-publisher="{{ article_subscription_access(article).publisher }}" data-article-id="{{ article.id }}" data-cluster-id="{{ article.cluster_id }}" data-source-count="{{ article.source_count }}" data-report-count="{{ article.report_count }}" data-repeat-count="{{ article.repeated_same_source_reports }}" data-story-sources="{{ article.story_sources | join('|') }}" data-importance-score="{{ article.importance_score|default(0) }}" data-importance-label="{{ article.importance_label|default('Medium') }}" data-confidence-score="{{ article.confidence_score|default(0) }}" data-confidence-label="{{ article.confidence_label|default('Low') }}" data-relevance-score="{{ article.relevance_score|default(0) }}" data-relevance-label="{{ article.relevance_label|default('Low') }}" data-sport-focus="{{ article.sport_focus|default('other') }}" data-published-ts="{{ article.published_ts|default(0) }}">
-            <div class="card-source"><span class="source-tag">{{ article.category }}</span>
-            <span class="intel-badge provider-badge">{{ article_provider_label(article) }}</span>
-            <div class="source-name">{{ article.source }}</div></div>
+            <!-- FP276: one source label only. Category, RSS/provider
+                 badge and monogram duplicates removed; JS adds the
+                 time and at most one New pill. -->
+            <div class="card-source"><div class="source-name">{{ article.source }}</div></div>
             {% if article.image_url %}<img class="card-image" src="{{ article.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">{% elif article.category != 'Puzzles' %}<div class="card-image card-image-placeholder skeleton" data-stock-headline="{{ article.title }}" data-article-url="{{ article.link }}"></div>{% endif %}
             {% if article.app_link %}<h3><a href="{{ article.app_link }}" target="_blank" rel="noopener">{{ article.title }}</a></h3>{% else %}<h3><a href="{{ article.link }}" onclick="openReaderFromCard(this.closest('.card')); return false;">{{ article.title }}</a></h3>{% endif %}
             <div class="published">{{ article.published | display_date }}</div>
-            <div class="intel-row">
-                <span class="intel-badge">{{ article.evidence_status }}</span>
-            </div>
             {% if article.cluster_members and article.cluster_members|length > 1 %}
             <div class="fp261-chips" aria-label="Same story from other outlets">
                 <span class="fp261-chips-label">{{ article.cluster_size }} reports · read via</span>
                 {% for member in article.cluster_members %}<button type="button" class="fp261-chip{% if member.representative %} representative{% endif %}" data-source="{{ member.source }}" data-title="{{ member.title }}" data-link="{{ member.link }}" onclick="fp261OpenCluster(this)">{{ member.source }}</button>{% endfor %}
             </div>
             {% endif %}
-            <p class="intel-hint">{{ article.why_matters_hint }}</p>
             <details class="evidence-details">
                 <summary>Evidence &amp; sources</summary>
                 <div class="evidence-details-body">
+                    {% if article.why_matters_hint %}<p class="intel-hint">{{ article.why_matters_hint }}</p>{% endif %}
                     <div class="intel-row">
+                        <span class="intel-badge">{{ article.evidence_status }}</span>
                         <span class="intel-badge importance-badge">Importance: {{ article.importance_label|default('Medium') }} · {{ article.importance_score|default(0) }}/100</span>
                         <span class="intel-badge confidence-badge">Confidence: {{ article.confidence_label|default('Low') }}</span>
                         <span class="intel-badge relevance-badge">Relevance: {{ article.relevance_label|default('Low') }} · {{ article.relevance_score|default(0) }}/100</span>
@@ -3267,20 +3333,16 @@ async function showSaved(element) {
         }
         container.innerHTML = (window.fp275SavedEntries ? window.fp275SavedEntries() : '') + data.articles.map(article => `
             <div class="card" data-category="${escapeHtml(article.category)}" data-source="${escapeAttr(article.source || '')}" data-article-id="${escapeHtml(article.id)}" data-cluster-id="${escapeHtml(article.cluster_id || '')}" data-source-count="${Number(article.source_count || 1)}" data-report-count="${Number(article.report_count || 1)}" data-repeat-count="${Number(article.repeated_same_source_reports || 0)}" data-story-sources="${escapeAttr((article.story_sources || []).join('|'))}" data-importance-score="${Number(article.importance_score || 0)}" data-importance-label="${escapeAttr(article.importance_label || 'Medium')}" data-confidence-score="${Number(article.confidence_score || 0)}" data-confidence-label="${escapeAttr(article.confidence_label || 'Low')}" data-relevance-score="${Number(article.relevance_score || 0)}" data-relevance-label="${escapeAttr(article.relevance_label || 'Low')}" data-sport-focus="${escapeAttr(article.sport_focus || 'other')}" data-published-ts="${Number(article.published_ts || 0)}">
-                <div class="card-source"><span class="source-tag">${escapeHtml(article.category)}</span>
-                <span class="intel-badge provider-badge">${escapeHtml(article.provider || "Other")}</span>
-                <div class="source-name">${escapeHtml(article.source)}</div></div>
+                <div class="card-source"><div class="source-name">${escapeHtml(article.source)}</div></div>
                 ${article.image_url ? `<img class="card-image" src="${escapeAttr(article.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">${article.image_illustrative ? `<div class="stock-credit">Illustrative photo${article.image_credit ? ' · ' + escapeHtml(article.image_credit) : ''}</div>` : ''}` : article.category === 'Puzzles' ? '' : `<div class="card-image card-image-placeholder skeleton" data-stock-headline="${escapeAttr(article.title)}" data-article-url="${escapeAttr(article.link || '')}"></div>`}
                 ${article.app_link ? `<h3><a href="${escapeAttr(article.app_link)}" target="_blank" rel="noopener">${escapeHtml(article.title)}</a></h3>` : `<h3><a href="${escapeAttr(article.link)}" onclick="openReaderFromCard(this.closest('.card')); return false;">${escapeHtml(article.title)}</a></h3>`}
                 <div class="published" data-published="${escapeHtml(article.published)}">${escapeHtml(formatDisplayDate(article.published))}</div>
-                <div class="intel-row">
-                    <span class="intel-badge">${escapeHtml(article.evidence_status || article.confidence || 'Single-source')}</span>
-                </div>
-                <p class="intel-hint">${escapeHtml(article.why_matters_hint || article.impact_hint || 'Kaivor currently has limited evidence for this report.')}</p>
                 <details class="evidence-details">
                     <summary>Evidence &amp; sources</summary>
                     <div class="evidence-details-body">
+                        ${(article.why_matters_hint || article.impact_hint) ? `<p class="intel-hint">${escapeHtml(article.why_matters_hint || article.impact_hint)}</p>` : ''}
                         <div class="intel-row">
+                            <span class="intel-badge">${escapeHtml(article.evidence_status || article.confidence || 'Single-source')}</span>
                             <span class="intel-badge">Importance: ${escapeHtml(article.importance_label || 'Medium')} · ${Number(article.importance_score || 0)}/100</span>
                             <span class="intel-badge">Confidence: ${escapeHtml(article.confidence_label || 'Low')}</span>
                             <span class="intel-badge">Relevance: ${escapeHtml(article.relevance_label || 'Low')} · ${Number(article.relevance_score || 0)}/100</span>
@@ -7776,18 +7838,9 @@ document.addEventListener('DOMContentLoaded',()=>{
         cards.forEach(function (card) {
             var isHero = card === first;
             card.classList.toggle('fp144-hero', isHero);
+            /* FP276: no TOP STORY chip — hero size says it. */
             var tag = card.querySelector('.fp144-hero-tag');
-            if (isHero && !tag) {
-                var row = card.querySelector('.card-source');
-                if (row) {
-                    tag = document.createElement('span');
-                    tag.className = 'fp144-hero-tag';
-                    tag.textContent = 'Top story';
-                    row.insertBefore(tag, row.firstChild);
-                }
-            } else if (!isHero && tag) {
-                tag.remove();
-            }
+            if (tag) tag.remove();
         });
     }
     function snackbar(text) {
@@ -8080,6 +8133,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     function renderLivePill() {
         var pill = document.getElementById('fp145-live-pill');
         if (!pill) return;
+        /* FP280: fixture/live pill only on Top Stories, Sport or
+           Hub — not stacked above every category. Ticker stays. */
+        var hub = document.getElementById('morning-hub-section');
+        var hubOpen = hub && (hub.style.display === 'grid' ||
+            hub.style.display === 'block');
+        var cat = (typeof newsCurrentCategory !== 'undefined' &&
+            newsCurrentCategory) || 'All';
+        if (!hubOpen && cat !== 'All' && cat !== 'Sport') {
+            pill.classList.remove('show');
+            return;
+        }
         if (!liveItems.length) { pill.classList.remove('show'); return; }
         var top = liveItems[0];
         pill.innerHTML =
@@ -9366,7 +9430,12 @@ document.addEventListener('DOMContentLoaded',()=>{
         var hubOpen = hub && (hub.style.display === 'grid' || hub.style.display === 'block');
         var replaced = (typeof newsViewReplaced !== 'undefined' && newsViewReplaced);
         carouselCards = visibleStoryCards().slice(0, 5);
-        if (hubOpen || replaced || carouselCards.length < 2 ||
+        /* FP280: carousel is a front-page extra — category pages
+           (Android etc.) go straight to their stories. */
+        var fp280Category = (typeof newsCurrentCategory !== 'undefined' &&
+            newsCurrentCategory) || 'All';
+        if (hubOpen || replaced || fp280Category !== 'All' ||
+            carouselCards.length < 2 ||
             (window.fp145StackActive)) {
             wrap.classList.remove('show');
             return;
@@ -11608,6 +11677,9 @@ document.addEventListener('DOMContentLoaded',()=>{
         return MONO_COLOURS[hash % MONO_COLOURS.length];
     }
     function enhanceMonograms(root) {
+        /* FP276: monogram badge duplicated the source name (XDA
+           badge + XDA text) — one source label only. */
+        return;
         (root || document).querySelectorAll(
             '#articles-container .card[data-source]').forEach(function (card) {
             if (card.dataset.fp160Mono) return;
@@ -13397,7 +13469,8 @@ async function copySellingText(id, kind) {
                 if (generic) generic.remove();
                 pill = document.createElement('span');
                 pill.className = 'fp144-pill fp262-since';
-                pill.textContent = '✦ New since last visit';
+                pill.textContent = '✦ New';
+                pill.title = 'New since last visit';
                 row.appendChild(pill);
             } else if (!isNew && pill) {
                 pill.remove();
@@ -13913,7 +13986,9 @@ async function copySellingText(id, kind) {
     function renderMap(cards) {
         var panel = document.getElementById('fp270-local-map');
         if (!panel) return;
-        var show = eligibleView() && cards.length >= 1;
+        /* FP280: local map only where local stories live. */
+        var show = eligibleView() && cards.length >= 1 &&
+            ['All', 'UK'].indexOf(currentCategory()) >= 0;
         if (panel.hidden === show) panel.hidden = !show;
         if (!show) return;
         var texts = cards.map(cardPlaceText);
@@ -14132,10 +14207,23 @@ async function copySellingText(id, kind) {
     }
 
     /* ---------- wiring ---------- */
+    function applyLivePillGate() {
+        /* FP280: fixture/live pill only Top Stories, Sport or Hub. */
+        var pill = document.getElementById('fp145-live-pill');
+        if (!pill) return;
+        var hub = document.getElementById('morning-hub-section');
+        var hubOpen = hub && (hub.style.display === 'grid' ||
+            hub.style.display === 'block');
+        var cat = currentCategory();
+        var allowed = hubOpen || cat === 'All' || cat === 'Sport';
+        if (!allowed) pill.classList.remove('show');
+        else if (pill.textContent.trim()) pill.classList.add('show');
+    }
     function refresh() {
         var cards = visibleStoryCards();
         applyHero(cards);
         renderMap(cards);
+        applyLivePillGate();
         injectAutoToggle();
     }
     function schedule(delay) {
