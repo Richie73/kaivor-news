@@ -2051,18 +2051,23 @@
         <span id="fp161-markets-updated">auto-updates</span>
     </div>
 
+    <!-- FP275: category rail in reading order — Top Stories, For You
+         (injected second), UK, World, Sport, Technology, Android,
+         Business, Science, Culture, Media, Deals, Puzzles. Topics and
+         Read-later chips hidden from the rail at Richie's word; both
+         live at the top of Saved Stories instead. -->
     <div class="chips">
         <div class="chip active" data-nav="news" onclick="filterCategory('All',this)">Top Stories</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('UK',this)">UK</div>
         <div class="chip" data-nav="news" onclick="filterCategory('World',this)">World</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Sport',this)">Sport</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Technology',this)">Technology</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Android',this)">Android</div>
-        <div class="chip" data-nav="news" onclick="filterCategory('Deals',this)">Deals</div>
-        <div class="chip" data-nav="news" onclick="filterCategory('Media',this)">Media</div>
-        <div class="chip" data-nav="news" onclick="filterCategory('Culture',this)">Culture</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Business',this)">Business</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Science',this)">Science</div>
-        <div class="chip" data-nav="news" onclick="filterCategory('UK',this)">UK</div>
-        <div class="chip" data-nav="news" onclick="filterCategory('Sport',this)">Sport</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Culture',this)">Culture</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Media',this)">Media</div>
+        <div class="chip" data-nav="news" onclick="filterCategory('Deals',this)">Deals</div>
         <div class="chip" data-nav="news" onclick="filterCategory('Puzzles',this)">🧩 Puzzles</div>
     </div>
 
@@ -3253,14 +3258,14 @@ async function showSaved(element) {
         const res = await fetch('/api/saved', {cache:'no-store'});
         const data = await res.json();
         if (!data.success) {
-            container.innerHTML = '<div class="card"><p style="color:#9ca3af">' + escapeHtml(data.error || 'Saved stories unavailable.') + '</p></div>';
+            container.innerHTML = (window.fp275SavedEntries ? window.fp275SavedEntries() : '') + '<div class="card"><p style="color:#9ca3af">' + escapeHtml(data.error || 'Saved stories unavailable.') + '</p></div>';
             return;
         }
         if (!data.articles.length) {
-            container.innerHTML = '<div class="card"><p style="color:#9ca3af">No saved stories yet.</p></div>';
+            container.innerHTML = (window.fp275SavedEntries ? window.fp275SavedEntries() : '') + '<div class="card"><p style="color:#9ca3af">No saved stories yet.</p></div>';
             return;
         }
-        container.innerHTML = data.articles.map(article => `
+        container.innerHTML = (window.fp275SavedEntries ? window.fp275SavedEntries() : '') + data.articles.map(article => `
             <div class="card" data-category="${escapeHtml(article.category)}" data-source="${escapeAttr(article.source || '')}" data-article-id="${escapeHtml(article.id)}" data-cluster-id="${escapeHtml(article.cluster_id || '')}" data-source-count="${Number(article.source_count || 1)}" data-report-count="${Number(article.report_count || 1)}" data-repeat-count="${Number(article.repeated_same_source_reports || 0)}" data-story-sources="${escapeAttr((article.story_sources || []).join('|'))}" data-importance-score="${Number(article.importance_score || 0)}" data-importance-label="${escapeAttr(article.importance_label || 'Medium')}" data-confidence-score="${Number(article.confidence_score || 0)}" data-confidence-label="${escapeAttr(article.confidence_label || 'Low')}" data-relevance-score="${Number(article.relevance_score || 0)}" data-relevance-label="${escapeAttr(article.relevance_label || 'Low')}" data-sport-focus="${escapeAttr(article.sport_focus || 'other')}" data-published-ts="${Number(article.published_ts || 0)}">
                 <div class="card-source"><span class="source-tag">${escapeHtml(article.category)}</span>
                 <span class="intel-badge provider-badge">${escapeHtml(article.provider || "Other")}</span>
@@ -13480,7 +13485,7 @@ async function copySellingText(id, kind) {
             snack('Stopped following that topic');
         } else {
             follows[id] = {since: Date.now(), lastSeen: Date.now()};
-            snack('Following — new stories will badge the Topics chip ✓');
+            snack('Following ✓ — find it under ★ Saved → Topics you follow');
         }
         lsSet('kaivor-topic-follows', follows);
         showTopicsShelf(true);
@@ -13519,7 +13524,7 @@ async function copySellingText(id, kind) {
             }).join('') + '</div></div>';
         var followed = TOPICS.filter(function (t) { return follows[t.id]; });
         if (!followed.length) {
-            html += '<div class="card"><p class="evidence-note">Nothing followed yet — tap a topic above and its stories will gather here, with a badge on the Topics chip when new ones land.</p></div>';
+            html += '<div class="card"><p class="evidence-note">Nothing followed yet — tap a topic above and its stories will gather here, under ★ Saved → Topics you follow.</p></div>';
         }
         followed.forEach(function (topic) {
             var matches = topicMatches(topic, cards).slice(0, 8);
@@ -13731,7 +13736,7 @@ async function copySellingText(id, kind) {
             (pruned.cleared ? ' · ' + pruned.cleared + ' older than 7 days cleared' : '') +
             '</p></div>';
         if (!queue.length) {
-            html += '<div class="card"><p class="evidence-note">Nothing queued. On any story, tap More → Read later and it will wait here — offline too.</p></div>';
+            html += '<div class="card"><p class="evidence-note">Nothing queued. On any story, tap More → Read later and it will wait here — offline too. Find this list under ★ Saved → Read later.</p></div>';
         }
         html += queue.map(function (item) {
             var mins = readingMins(item);
@@ -13757,35 +13762,20 @@ async function copySellingText(id, kind) {
     }
     window.fp264ShowLater = showReadLater;
 
-    /* ---------- rail chips + wiring ---------- */
-    function buildRailChips() {
-        var rail = document.querySelector('.chips');
-        if (!rail || document.getElementById('fp263-topics-chip')) return;
-        var topics = document.createElement('div');
-        topics.className = 'chip';
-        topics.id = 'fp263-topics-chip';
-        topics.setAttribute('data-nav', 'news');
-        topics.setAttribute('role', 'button');
-        topics.setAttribute('tabindex', '0');
-        topics.innerHTML = '<span class="fp144-chip-icon" aria-hidden="true">★</span>Topics';
-        topics.addEventListener('click', function () { showTopicsShelf(false); });
-        var later = document.createElement('div');
-        later.className = 'chip';
-        later.id = 'fp264-later-chip';
-        later.setAttribute('data-nav', 'news');
-        later.setAttribute('role', 'button');
-        later.setAttribute('tabindex', '0');
-        later.innerHTML = '<span class="fp144-chip-icon" aria-hidden="true">🔖</span>Later';
-        later.addEventListener('click', showReadLater);
-        var anchor = document.getElementById('fp149-foryou-chip') || rail.children[0];
-        if (anchor && anchor.nextSibling) {
-            rail.insertBefore(later, anchor.nextSibling);
-            rail.insertBefore(topics, later);
-        } else {
-            rail.appendChild(topics);
-            rail.appendChild(later);
-        }
-    }
+    /* ---------- FP275: Topics/Later hidden from the rail ----------
+       Richie asked for both sections hidden and the category order
+       tidied. Data and features stay: entry points now sit at the top
+       of Saved Stories (fp275SavedEntries, called from showSaved). */
+    function buildRailChips() { /* intentionally no rail chips */ }
+    window.fp275SavedEntries = function () {
+        var later = pruneLaterQueue().kept.length;
+        return '<div class="card fp275-saved-entries">' +
+            '<div class="btn-group"><div class="fp264-actions">' +
+            '<button type="button" class="btn-secondary" onclick="fp263ShowTopics()">★ Topics you follow</button>' +
+            '<button type="button" class="btn-secondary" onclick="fp264ShowLater()">🔖 Read later' +
+            (later ? ' (' + later + ')' : '') + '</button>' +
+            '</div></div></div>';
+    };
     function refreshAll() {
         buildRailChips();
         applySinceLastVisit();

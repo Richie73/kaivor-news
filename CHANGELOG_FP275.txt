@@ -1,0 +1,6 @@
+FP275 (1 Jan 2027, Richie: hide those two sections, category order disjointed)
+Topics and Read-later chips hidden from the news rail; data/features kept,
+entry points moved to top of Saved Stories (★ Saved)
+Category rail reordered: Top Stories, For You, UK, World, Sport,
+Technology, Android, Business, Science, Culture, Media, Deals, Puzzles
+SW fp275-v1
