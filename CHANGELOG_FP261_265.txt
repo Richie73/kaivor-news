@@ -1,0 +1,17 @@
+FP261-265 News packs + brief quality guard (1 Jan 2027, Richie approved)
+FP261 story clusters: same-story reports collapse to one card
+(server collapse_story_clusters in index; representative = image,
+then newest) with source chips opening each outlet in Read clean.
+Deals/Puzzles never collapse. FP262 since you last looked: cards
+published after the previous-visit snapshot get a "New since last
+visit" pill (replacing the generic <2h pill on that card); read
+cards stay dimmed and Read clean/cluster chips now mark read.
+FP263 topic follows: preset topics (Liverpool, Cheshire & Wirral,
+AI, Android & Samsung, Ghost & metal, Watches, Markets, Weather
+warnings), Topics rail chip + shelf, badge for new matches since
+last seen; FP149 follow-a-story unchanged. FP264 read-later:
+More -> Read later on any card, Later rail chip with count, list
+with reading time + days left, auto-clear after 7 days, offline
+text in the existing kaivor-offline store so Read clean works
+with no signal. Bottom-nav glyphs unchanged. SW fp265-v1.
+FP265 brief guard is in kaivor-assistant (see its changelog).

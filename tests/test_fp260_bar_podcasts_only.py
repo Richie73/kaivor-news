@@ -26,4 +26,4 @@ def test_stale_snapshot_reconciles_with_server():
     assert "b.key!==lsGet('pod_bar_dismissed','')" in TPL
 
 def test_sw_and_no_jinja_trap():
-    assert 'fp260-v1' in SW and '{#' not in TPL
+    assert 'fp265-v1' in SW and '{#' not in TPL

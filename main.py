@@ -1863,6 +1863,66 @@ def _ensure_news_refresh_started() -> bool:
         return False
 
 
+def collapse_story_clusters(articles):
+    """FP261: one card per same-story cluster, source chips for the rest.
+
+    story_intelligence already clusters same-story reports and stamps
+    cluster_id/source_count/story_sources on every member, but every
+    member still rendered as its own card, so the same story could
+    fill half a category. Collapse each multi-member cluster to one
+    representative card (image first, then newest, then most
+    relevant) at the position of its first member, carrying
+    cluster_members=[{source,title,link}] for the source chips.
+    Singletons and cluster-less articles pass through untouched.
+    Deals/Puzzles/Media are never collapsed (buying/puzzle intent
+    differs per listing)."""
+    groups = {}
+    order = []
+    for article in articles:
+        cid = str(article.get("cluster_id") or "")
+        if (not cid or int(article.get("report_count") or 1) < 2
+                or article.get("category") in ("Deals", "Puzzles", "Media")):
+            order.append((None, article))
+            continue
+        if cid not in groups:
+            groups[cid] = []
+            order.append((cid, None))
+        groups[cid].append(article)
+    out = []
+    for cid, article in order:
+        if cid is None:
+            out.append(article)
+            continue
+        members = groups[cid]
+        if len(members) < 2:
+            out.append(members[0])
+            continue
+        rep = max(members, key=lambda a: (
+            1 if a.get("image_url") else 0,
+            float(a.get("published_ts") or 0),
+            float(a.get("relevance_score") or 0),
+        ))
+        seen_links = set()
+        chips = []
+        for member in sorted(members, key=lambda a: (
+                0 if a is rep else 1,
+                -float(a.get("published_ts") or 0))):
+            link = str(member.get("link") or "")
+            source = str(member.get("source") or "").strip()
+            if not link or not source or link in seen_links:
+                continue
+            seen_links.add(link)
+            chips.append({"source": source,
+                          "title": str(member.get("title") or ""),
+                          "link": link,
+                          "representative": member is rep})
+            if len(chips) >= 6:
+                break
+        out.append({**rep, "cluster_members": chips,
+                    "cluster_size": len(members)})
+    return out
+
+
 @app.route("/")
 def index():
     _ensure_news_refresh_started()
@@ -1894,6 +1954,7 @@ def index():
             for article in articles
             if article.get("feed_tier") != "custom"
         ]
+    articles = collapse_story_clusters(articles)
     return render_template("index.html", market=market_data, articles=articles, saved_ids=saved_ids, news_last_updated=news_last_updated, article_provider_label=article_provider_label, article_subscription_access=article_subscription_access, article_freedium_access=article_freedium_access)
 
 

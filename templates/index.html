@@ -1856,6 +1856,31 @@
         @media (prefers-reduced-motion: reduce) {
             .fp164-more { transition:none; animation:none; }
         }
+
+        /* FP261-264: cluster source chips, since-last-visit pill,
+           topic toggles. Compact rows only — no new home chrome
+           beyond two rail chips (Topics/Later). */
+        .fp261-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center;
+            margin:8px 0 2px; }
+        .fp261-chips-label { font-size:var(--text-xs); color:var(--muted);
+            font-weight:700; letter-spacing:.04em; }
+        .fp261-chip { padding:4px 10px; border-radius:var(--radius-pill);
+            border:1px solid color-mix(in srgb, var(--brand) 34%, var(--border));
+            background:color-mix(in srgb, var(--brand) 10%, var(--surface));
+            color:var(--text-bright); font-size:var(--text-xs); font-weight:700;
+            cursor:pointer; font-family:inherit; }
+        .fp261-chip.representative { background:var(--brand); color:var(--on-brand);
+            border-color:transparent; }
+        .fp262-since { color:var(--on-brand); border-color:transparent; font-weight:800;
+            background:linear-gradient(140deg, var(--green-bright), var(--brand)); }
+        .fp263-toggles { display:flex; flex-wrap:wrap; gap:8px; }
+        .fp263-toggle { padding:8px 14px; border-radius:var(--radius-pill);
+            border:1px solid var(--border); background:var(--surface);
+            color:var(--muted); font-weight:700; cursor:pointer; font-family:inherit; }
+        .fp264-actions { display:flex; gap:8px; }
+        .fp264-actions button { flex:1; }
+        .fp263-toggle.on { background:var(--brand); color:var(--on-brand);
+            border-color:transparent; }
     </style>
 </head>
 <body>
@@ -2205,6 +2230,12 @@
             <div class="intel-row">
                 <span class="intel-badge">{{ article.evidence_status }}</span>
             </div>
+            {% if article.cluster_members and article.cluster_members|length > 1 %}
+            <div class="fp261-chips" aria-label="Same story from other outlets">
+                <span class="fp261-chips-label">{{ article.cluster_size }} reports · read via</span>
+                {% for member in article.cluster_members %}<button type="button" class="fp261-chip{% if member.representative %} representative{% endif %}" data-source="{{ member.source }}" data-title="{{ member.title }}" data-link="{{ member.link }}" onclick="fp261OpenCluster(this)">{{ member.source }}</button>{% endfor %}
+            </div>
+            {% endif %}
             <p class="intel-hint">{{ article.why_matters_hint }}</p>
             <details class="evidence-details">
                 <summary>Evidence &amp; sources</summary>
@@ -13158,6 +13189,519 @@ async function copySellingText(id, kind) {
     }
 }
 
+</script>
+<script>
+/* FP261-264 News packs (1 Jan 2027, Richie approved):
+   FP261 story clusters — server collapses same-story reports to one
+   card; source chips here open each outlet's version in Read clean.
+   FP262 since you last looked — cards published after the previous
+   visit snapshot get a distinct pill; read cards stay dimmed
+   (FP144) and Read clean now marks read too (it did not before).
+   FP263 topic follows — preset topics, a Topics shelf in the rail,
+   badge when new matches land. Extends FP149 follow-a-story (that
+   stays in More + Hub); this is standing topics, not one story.
+   FP264 read-later queue — any card, reading time, auto-clear
+   after 7 days, offline text in the existing kaivor-offline store
+   so Read clean works with no signal. All state on-device. */
+(function () {
+    'use strict';
+    function lsGet(key, fallback) {
+        try { var v = window.localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+        catch (e) { return fallback; }
+    }
+    function lsSet(key, value) {
+        try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+    function esc(text) {
+        return String(text === null || text === undefined ? '' : text)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function snack(text) { if (window.kaivorSnackbar) window.kaivorSnackbar(text); }
+    function readIds() {
+        var list = lsGet('kaivor-read-ids', []);
+        return new Set((Array.isArray(list) ? list : []).map(String));
+    }
+    function markReadCard(card) {
+        if (!card) return;
+        var id = String(card.getAttribute('data-article-id') || '');
+        if (id) {
+            var list = Array.from(readIds()).filter(function (x) { return x !== id; });
+            list.push(id);
+            lsSet('kaivor-read-ids', list.slice(-300));
+        }
+        card.classList.add('fp144-read');
+        var pill = card.querySelector('.fp262-since');
+        if (pill) pill.remove();
+    }
+
+    /* ---------- FP261: cluster source chips ---------- */
+    window.fp261OpenCluster = function (button) {
+        var card = button.closest('.card[data-article-id]');
+        markReadCard(card);
+        if (typeof openReader === 'function') {
+            openReader({
+                title: button.getAttribute('data-title') || 'Article',
+                link: button.getAttribute('data-link') || '',
+                source: button.getAttribute('data-source') || '',
+                published: '', image_url: ''
+            });
+        }
+    };
+
+    /* ---------- FP262: new since you last looked ---------- */
+    function applySinceLastVisit() {
+        var snapshot = Number(lsGet('kaivor-last-visit-snapshot', 0)) || 0;
+        if (!snapshot) return;
+        var read = readIds();
+        document.querySelectorAll('#articles-container .card[data-article-id]').forEach(function (card) {
+            var ts = Number(card.getAttribute('data-published-ts') || 0) * 1000;
+            var id = String(card.getAttribute('data-article-id') || '');
+            var isNew = ts > snapshot && !read.has(id);
+            var pill = card.querySelector('.fp262-since');
+            if (isNew && !pill) {
+                var row = card.querySelector('.card-source');
+                if (!row) return;
+                /* One freshness pill only: this replaces FP144's
+                   generic <2h "New" on the same card. */
+                var generic = row.querySelector('.fp144-new');
+                if (generic) generic.remove();
+                pill = document.createElement('span');
+                pill.className = 'fp144-pill fp262-since';
+                pill.textContent = '✦ New since last visit';
+                row.appendChild(pill);
+            } else if (!isNew && pill) {
+                pill.remove();
+            }
+        });
+    }
+
+    /* ---------- FP263: topic follows ---------- */
+    var TOPICS = [
+        {id: 'liverpool', label: 'Liverpool', re: /\b(liverpool|anfield|iraola)\b/i},
+        {id: 'cheshire', label: 'Cheshire & Wirral', re: /\b(cheshire|wirral|chester|ellesmere port|neston|puddington|willaston|burton)\b/i},
+        {id: 'ai', label: 'AI', re: /\b(ai|artificial intelligence|openai|anthropic|gemini|chatgpt|claude|deepseek|llm)\b/i},
+        {id: 'android', label: 'Android & Samsung', re: /\b(android|samsung|galaxy|one ui)\b/i},
+        {id: 'music', label: 'Ghost & metal', re: /\b(ghost|iron maiden|metallica|rammstein|ren)\b/i},
+        {id: 'watches', label: 'Watches', re: /\b(seiko|watch|watches|moonswatch|lorus|citizen)\b/i},
+        {id: 'markets', label: 'Markets', re: /\b(ftse|shares|stocks|inflation|interest rates?|gold price)\b/i},
+        {id: 'weather', label: 'Weather warnings', re: /\b(met office|weather warning|flood warning|storm)\b/i}
+    ];
+    function topicFollows() { return lsGet('kaivor-topic-follows', {}); }
+    function newsCardsData() {
+        var root = document;
+        if (typeof newsViewReplaced !== 'undefined' && newsViewReplaced &&
+                typeof cachedNewsHtml !== 'undefined' && cachedNewsHtml) {
+            root = new DOMParser().parseFromString(
+                '<div>' + cachedNewsHtml + '</div>', 'text/html');
+        }
+        return Array.from(root.querySelectorAll('.card[data-article-id]')).map(function (card) {
+            var a = card.querySelector('h3 a');
+            return {
+                id: String(card.getAttribute('data-article-id') || ''),
+                title: a ? a.textContent.trim() : '',
+                link: a ? a.href : '',
+                desc: ((card.querySelector('.article-description') || {}).textContent || '').trim(),
+                category: card.getAttribute('data-category') || '',
+                source: card.getAttribute('data-source') || '',
+                ts: Number(card.getAttribute('data-published-ts') || 0)
+            };
+        }).filter(function (c) { return c.title && c.category !== 'Media'; });
+    }
+    function topicMatches(topic, cards) {
+        return cards.filter(function (c) {
+            return topic.re.test(c.title + ' ' + c.desc + ' ' + c.category);
+        }).sort(function (a, b) { return b.ts - a.ts; });
+    }
+    function newTopicCount() {
+        var follows = topicFollows();
+        var ids = Object.keys(follows);
+        if (!ids.length) return 0;
+        var cards = newsCardsData();
+        var read = readIds();
+        var fresh = {};
+        TOPICS.forEach(function (topic) {
+            var follow = follows[topic.id];
+            if (!follow) return;
+            var since = Math.max(Number(follow.since) || 0,
+                                 Number(follow.lastSeen) || 0);
+            topicMatches(topic, cards).forEach(function (c) {
+                if (c.ts * 1000 > since && !read.has(c.id)) fresh[c.id] = 1;
+            });
+        });
+        return Object.keys(fresh).length;
+    }
+    function setChipBadge(chip, count) {
+        if (!chip) return;
+        var badge = chip.querySelector('.fp149-unread');
+        if (count > 0) {
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'fp149-unread';
+                chip.appendChild(badge);
+            }
+            badge.textContent = count > 99 ? '99+' : String(count);
+        } else if (badge) {
+            badge.remove();
+        }
+    }
+    function refreshTopicBadge() {
+        setChipBadge(document.getElementById('fp263-topics-chip'),
+                     newTopicCount());
+    }
+    window.fp263ToggleTopic = function (id) {
+        var follows = topicFollows();
+        if (follows[id]) {
+            delete follows[id];
+            snack('Stopped following that topic');
+        } else {
+            follows[id] = {since: Date.now(), lastSeen: Date.now()};
+            snack('Following — new stories will badge the Topics chip ✓');
+        }
+        lsSet('kaivor-topic-follows', follows);
+        showTopicsShelf(true);
+    };
+    window.fp263OpenMatch = function (button) {
+        if (typeof openReader === 'function') {
+            openReader({
+                title: button.getAttribute('data-title') || 'Article',
+                link: button.getAttribute('data-link') || '',
+                source: button.getAttribute('data-source') || '',
+                published: '', image_url: ''
+            });
+        }
+    };
+    function showTopicsShelf(keepData) {
+        var cards = (keepData && showTopicsShelf._cards) || newsCardsData();
+        showTopicsShelf._cards = cards;
+        if (typeof hideWeatherView === 'function') hideWeatherView();
+        if (typeof hideMarketsView === 'function') hideMarketsView();
+        if (typeof hideMorningHubView === 'function') hideMorningHubView();
+        if (typeof cacheNewsContainer === 'function') cacheNewsContainer();
+        document.querySelectorAll('.chip').forEach(function (c) {
+            c.classList.toggle('active', c.id === 'fp263-topics-chip');
+        });
+        document.getElementById('section-title').textContent = 'Topics you follow';
+        document.getElementById('status').textContent =
+            'Tap a topic to follow it. Matches come from the stories loaded right now.';
+        var follows = topicFollows();
+        var html = '<div class="card"><div class="fp263-toggles">' +
+            TOPICS.map(function (topic) {
+                var on = !!follows[topic.id];
+                return '<button type="button" class="fp263-toggle' + (on ? ' on' : '') +
+                    '" aria-pressed="' + (on ? 'true' : 'false') +
+                    '" onclick="fp263ToggleTopic(\'' + topic.id + '\')">' +
+                    (on ? '★ ' : '☆ ') + esc(topic.label) + '</button>';
+            }).join('') + '</div></div>';
+        var followed = TOPICS.filter(function (t) { return follows[t.id]; });
+        if (!followed.length) {
+            html += '<div class="card"><p class="evidence-note">Nothing followed yet — tap a topic above and its stories will gather here, with a badge on the Topics chip when new ones land.</p></div>';
+        }
+        followed.forEach(function (topic) {
+            var matches = topicMatches(topic, cards).slice(0, 8);
+            html += '<div class="card"><h3>★ ' + esc(topic.label) + '</h3>';
+            if (!matches.length) {
+                html += '<p class="evidence-note">No matching stories in the current feed.</p>';
+            } else {
+                html += matches.map(function (c) {
+                    var when = c.ts ? new Date(c.ts * 1000).toLocaleString('en-GB',
+                        {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+                    return '<button type="button" class="fp149-follow-row" data-title="' +
+                        esc(c.title) + '" data-link="' + esc(c.link) + '" data-source="' +
+                        esc(c.source) + '" onclick="fp263OpenMatch(this)"><span>' +
+                        esc(c.title) + '<small>' + esc(c.source) +
+                        (when ? ' · ' + esc(when) : '') + '</small></span></button>';
+                }).join('');
+            }
+            html += '</div>';
+        });
+        document.getElementById('articles-container').innerHTML = html;
+        if (typeof scrollKaivorToTop === 'function') scrollKaivorToTop();
+        /* Shelf seen: clear the new-match badge from here on. */
+        var now = Date.now();
+        Object.keys(follows).forEach(function (id) { follows[id].lastSeen = now; });
+        lsSet('kaivor-topic-follows', follows);
+        refreshTopicBadge();
+    }
+    window.fp263ShowTopics = function () { showTopicsShelf(false); };
+
+    /* ---------- FP264: read-later queue ---------- */
+    var LATER_KEY = 'kaivor-read-later';
+    var LATER_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+    function laterQueue() {
+        var list = lsGet(LATER_KEY, []);
+        return Array.isArray(list) ? list : [];
+    }
+    function pruneLaterQueue() {
+        var now = Date.now();
+        var kept = [], cleared = [];
+        laterQueue().forEach(function (item) {
+            if (now - (Number(item.saved_at) || 0) > LATER_MAX_AGE_MS) cleared.push(item);
+            else kept.push(item);
+        });
+        if (cleared.length) {
+            lsSet(LATER_KEY, kept);
+            cleared.forEach(function (item) {
+                if (item.offline && typeof fp163OfflineDelete === 'function') {
+                    fp163OfflineDelete(item.link).catch(function () {});
+                }
+            });
+        }
+        return {kept: kept, cleared: cleared.length};
+    }
+    function readingMins(item) {
+        if (!item.words) return null;
+        return Math.max(1, Math.round(item.words / 200));
+    }
+    function refreshLaterBadge() {
+        setChipBadge(document.getElementById('fp264-later-chip'),
+                     pruneLaterQueue().kept.length);
+    }
+    function refreshLaterButtons() {
+        var links = {};
+        laterQueue().forEach(function (item) { links[item.link] = 1; });
+        document.querySelectorAll('.btn-read-later').forEach(function (btn) {
+            var card = btn.closest('.card[data-article-id]');
+            var a = card && card.querySelector('h3 a');
+            var on = !!(a && links[a.href]);
+            btn.classList.toggle('following', on);
+            btn.textContent = on ? 'In read-later ✓' : 'Read later';
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+    function addLaterButtons() {
+        document.querySelectorAll('#articles-container .card[data-article-id]').forEach(function (card) {
+            var group = card.querySelector('.fp164-more');
+            if (!group || card.querySelector('.btn-read-later')) return;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn-secondary btn-read-later';
+            btn.textContent = 'Read later';
+            btn.setAttribute('aria-pressed', 'false');
+            btn.addEventListener('click', function () { toggleReadLater(btn); });
+            group.appendChild(btn);
+        });
+        refreshLaterButtons();
+    }
+    async function toggleReadLater(button) {
+        var card = button.closest('.card[data-article-id]');
+        if (!card) return;
+        var a = card.querySelector('h3 a');
+        if (!a || !/^https?:\/\//i.test(a.href)) {
+            snack('That story opens in its own app — nothing to queue.');
+            return;
+        }
+        var link = a.href;
+        var queue = laterQueue();
+        if (queue.some(function (item) { return item.link === link; })) {
+            lsSet(LATER_KEY, queue.filter(function (item) { return item.link !== link; }));
+            snack('Removed from read-later');
+            refreshLaterButtons(); refreshLaterBadge();
+            return;
+        }
+        var item = {
+            link: link,
+            title: a.textContent.trim(),
+            source: card.getAttribute('data-source') || '',
+            category: card.getAttribute('data-category') || '',
+            saved_at: Date.now(), words: 0, offline: false
+        };
+        queue.unshift(item);
+        lsSet(LATER_KEY, queue.slice(0, 50));
+        refreshLaterButtons(); refreshLaterBadge();
+        button.disabled = true;
+        try {
+            /* Same PIN-gated extraction as Read clean / Save offline;
+               storing the text makes the queue work with no signal. */
+            var res = await fetch('/api/read_text', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url: link})
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (!data.text) throw new Error('no text');
+            item.words = data.text.split(/\s+/).filter(Boolean).length;
+            if (typeof fp163OfflinePut === 'function') {
+                await fp163OfflinePut({
+                    id: link, url: link, title: item.title,
+                    source: item.source, text: data.text,
+                    saved_at: new Date(item.saved_at).toISOString(),
+                    size: new Blob([data.text]).size
+                });
+                item.offline = true;
+            }
+            var updated = laterQueue().map(function (q) {
+                return q.link === link ? item : q;
+            });
+            lsSet(LATER_KEY, updated);
+            snack('Read later ✓ — about ' + readingMins(item) +
+                  ' min, saved offline, clears in 7 days');
+        } catch (e) {
+            snack('Queued for read-later — clean text will load when you open it (unlock may be needed).');
+        } finally {
+            button.disabled = false;
+        }
+    }
+    window.fp264RemoveLater = function (button) {
+        var link = button.getAttribute('data-link');
+        lsSet(LATER_KEY, laterQueue().filter(function (item) {
+            return item.link !== link;
+        }));
+        snack('Removed from read-later');
+        refreshLaterBadge();
+        showReadLater();
+    };
+    window.fp264OpenLater = async function (button) {
+        var link = button.getAttribute('data-link');
+        var title = button.getAttribute('data-title') || 'Article';
+        var source = button.getAttribute('data-source') || '';
+        try {
+            if (typeof fp163OfflineAll === 'function') {
+                var items = await fp163OfflineAll();
+                var hit = items.filter(function (i) { return i.id === link; })[0];
+                if (hit && hit.text) {
+                    document.getElementById('reader-source').textContent =
+                        hit.source || source || 'Read later';
+                    document.getElementById('reader-title').textContent = hit.title || title;
+                    document.getElementById('reader-meta').textContent =
+                        'Read later · saved offline on this phone';
+                    document.getElementById('reader-image').style.display = 'none';
+                    document.getElementById('reader-body').innerHTML =
+                        String(hit.text).split(/\n{2,}/).map(function (p) {
+                            return '<p>' + esc(p.trim()) + '</p>';
+                        }).join('');
+                    var top = document.getElementById('reader-chrome-link');
+                    var bottom = document.getElementById('reader-chrome-link-bottom');
+                    if (top) { top.href = link; top.style.display = ''; }
+                    if (bottom) { bottom.href = link; bottom.style.display = ''; }
+                    document.getElementById('reader-overlay').classList.add('open');
+                    document.body.style.overflow = 'hidden';
+                    return;
+                }
+            }
+        } catch (e) { /* fall through to online Read clean */ }
+        if (typeof openReader === 'function') {
+            openReader({title: title, link: link, source: source,
+                        published: '', image_url: ''});
+        }
+    };
+    function showReadLater() {
+        var pruned = pruneLaterQueue();
+        if (typeof hideWeatherView === 'function') hideWeatherView();
+        if (typeof hideMarketsView === 'function') hideMarketsView();
+        if (typeof hideMorningHubView === 'function') hideMorningHubView();
+        if (typeof cacheNewsContainer === 'function') cacheNewsContainer();
+        document.querySelectorAll('.chip').forEach(function (c) {
+            c.classList.toggle('active', c.id === 'fp264-later-chip');
+        });
+        document.getElementById('section-title').textContent = 'Read later';
+        document.getElementById('status').textContent =
+            'Saved on this phone · clears itself after 7 days.';
+        var queue = pruned.kept;
+        var totalMins = queue.reduce(function (sum, item) {
+            return sum + (readingMins(item) || 0);
+        }, 0);
+        var html = '<div class="card"><h3>🔖 Read later</h3>' +
+            '<p class="evidence-note">' + queue.length + ' stor' +
+            (queue.length === 1 ? 'y' : 'ies') +
+            (totalMins ? ' · about ' + totalMins + ' min of reading' : '') +
+            (pruned.cleared ? ' · ' + pruned.cleared + ' older than 7 days cleared' : '') +
+            '</p></div>';
+        if (!queue.length) {
+            html += '<div class="card"><p class="evidence-note">Nothing queued. On any story, tap More → Read later and it will wait here — offline too.</p></div>';
+        }
+        html += queue.map(function (item) {
+            var mins = readingMins(item);
+            var daysLeft = Math.max(0, Math.ceil(
+                (LATER_MAX_AGE_MS - (Date.now() - item.saved_at)) / 86400000));
+            return '<div class="card"><div class="source-name">' + esc(item.source) +
+                '</div><h3>' + esc(item.title) + '</h3>' +
+                '<p class="evidence-note">' +
+                (mins ? 'About ' + mins + ' min read · ' : 'Length unknown · ') +
+                (item.offline ? 'offline ✓ · ' : 'online only · ') +
+                'clears in ' + daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + '</p>' +
+                '<div class="btn-group"><div class="fp264-actions">' +
+                '<button type="button" class="btn-primary" data-link="' + esc(item.link) +
+                '" data-title="' + esc(item.title) + '" data-source="' + esc(item.source) +
+                '" onclick="fp264OpenLater(this)">Read clean</button>' +
+                '<button type="button" class="btn-secondary" data-link="' + esc(item.link) +
+                '" onclick="fp264RemoveLater(this)">Remove</button>' +
+                '</div></div></div>';
+        }).join('');
+        document.getElementById('articles-container').innerHTML = html;
+        if (typeof scrollKaivorToTop === 'function') scrollKaivorToTop();
+        refreshLaterBadge();
+    }
+    window.fp264ShowLater = showReadLater;
+
+    /* ---------- rail chips + wiring ---------- */
+    function buildRailChips() {
+        var rail = document.querySelector('.chips');
+        if (!rail || document.getElementById('fp263-topics-chip')) return;
+        var topics = document.createElement('div');
+        topics.className = 'chip';
+        topics.id = 'fp263-topics-chip';
+        topics.setAttribute('data-nav', 'news');
+        topics.setAttribute('role', 'button');
+        topics.setAttribute('tabindex', '0');
+        topics.innerHTML = '<span class="fp144-chip-icon" aria-hidden="true">★</span>Topics';
+        topics.addEventListener('click', function () { showTopicsShelf(false); });
+        var later = document.createElement('div');
+        later.className = 'chip';
+        later.id = 'fp264-later-chip';
+        later.setAttribute('data-nav', 'news');
+        later.setAttribute('role', 'button');
+        later.setAttribute('tabindex', '0');
+        later.innerHTML = '<span class="fp144-chip-icon" aria-hidden="true">🔖</span>Later';
+        later.addEventListener('click', showReadLater);
+        var anchor = document.getElementById('fp149-foryou-chip') || rail.children[0];
+        if (anchor && anchor.nextSibling) {
+            rail.insertBefore(later, anchor.nextSibling);
+            rail.insertBefore(topics, later);
+        } else {
+            rail.appendChild(topics);
+            rail.appendChild(later);
+        }
+    }
+    function refreshAll() {
+        buildRailChips();
+        applySinceLastVisit();
+        addLaterButtons();
+        refreshTopicBadge();
+        refreshLaterBadge();
+    }
+    function init() {
+        var pruned = pruneLaterQueue();
+        if (pruned.cleared) {
+            snack(pruned.cleared + ' read-later stor' +
+                  (pruned.cleared === 1 ? 'y' : 'ies') +
+                  ' older than 7 days cleared');
+        }
+        refreshAll();
+        /* FP262: Read clean (and cluster chips) mark the card read
+           and dim it — FP144 only watched title/Chrome links. */
+        document.addEventListener('click', function (event) {
+            if (event.target.closest('.fp172-read-clean,.fp261-chip')) {
+                markReadCard(event.target.closest('.card[data-article-id]'));
+            }
+            if (event.target.closest('.chip,.nav-item')) {
+                window.setTimeout(refreshAll, 120);
+            }
+        }, {passive: true});
+        var container = document.getElementById('articles-container');
+        if (container && window.MutationObserver) {
+            var timer = null;
+            new MutationObserver(function () {
+                window.clearTimeout(timer);
+                timer = window.setTimeout(refreshAll, 400);
+            }).observe(container, {childList: true});
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
 </script>
 </body>
 </html>
