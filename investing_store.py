@@ -2034,6 +2034,65 @@ class InvestingStore:
         _live_cache["data"] = None
         return {"set": False, "last4": "", "readable": False}
 
+    def earnings_calendar(self, holdings):
+        """FP271: next results dates from Finnhub free
+        /calendar/earnings, per holding, cached 12h.
+        US-listed coverage; non-US lines may honestly have
+        no date. Never invents a date."""
+        import datetime as _dt, time as _time
+        today=_dt.date.today()
+        key=""
+        try: key=self.finnhub_key()
+        except Exception: key=""
+        if not key:
+            out=earnings_alerts(holdings)
+            out["dates"]=[]; out["source"]=""
+            out["note"]="Earnings dates need the Finnhub key already used for live prices; none is saved, so no dates are shown. Nothing is guessed."
+            return out
+        cache=globals().setdefault("_earnings_cache",{"at":0,"data":{}})
+        if _time.time()-cache["at"]>12*3600:
+            cache["data"]={}; cache["at"]=_time.time()
+        dates=[]
+        try:
+            import requests
+            for h in holdings or []:
+                t=(h.get("ticker") or "").strip().upper()
+                if not t or not t.replace(".","").isalpha(): continue
+                if t in cache["data"]:
+                    row=cache["data"][t]
+                else:
+                    row=None
+                    try:
+                        r=requests.get("https://finnhub.io/api/v1/calendar/earnings",
+                            params={"from":today.isoformat(),
+                                    "to":(today+_dt.timedelta(days=120)).isoformat(),
+                                    "symbol":t},
+                            headers={"X-Finnhub-Token":key},timeout=(3,8))
+                        if r.status_code==200:
+                            items=(r.json() or {}).get("earningsCalendar") or []
+                            future=[i for i in items if str(i.get("date") or "")>=today.isoformat()]
+                            if future:
+                                i=sorted(future,key=lambda x:x.get("date"))[0]
+                                row={"ticker":t,"name":h.get("name") or t,
+                                     "date":str(i.get("date"))[:10],
+                                     "hour":i.get("hour") or "",
+                                     "eps_estimate":i.get("epsEstimate"),
+                                     "revenue_estimate":i.get("revenueEstimate")}
+                    except Exception:
+                        row=None
+                    cache["data"][t]=row
+                if row:
+                    try: days=(_dt.date.fromisoformat(row["date"])-today).days
+                    except Exception: continue
+                    if days>=0: dates.append(dict(row,days=days,name=h.get("name") or t))
+        except Exception:
+            pass
+        dates.sort(key=lambda x:(x["days"],x["ticker"]))
+        alerts=[d for d in dates if d["days"]<=7]
+        return {"available":bool(dates),"dates":dates,"alerts":alerts,
+                "source":"Finnhub earnings calendar (free tier)",
+                "note":("" if dates else "Finnhub returned no upcoming results dates for your holdings in the next 120 days (non-US lines may not be covered). Nothing is guessed.")}
+
     def state(self):
         companies = self.list_companies()
         holdings = self.list_holdings()
@@ -2105,9 +2164,9 @@ class InvestingStore:
             # the same maths when Richie changes the amount.
             "next_contribution": plan_next_contribution(
                 holdings, plan["amount"]),
-            # FP236: honestly empty until a real earnings
-            # source exists; ±5% day moves use prices payload.
-            "earnings": earnings_alerts(holdings),
+            # FP271: Finnhub free earnings calendar (key already
+            # stored for live prices); honest empty on failure.
+            "earnings": self.earnings_calendar(holdings),
             "move_alert_threshold_pct":
                 MOVE_ALERT_THRESHOLD_PCT,
             "simulator": simulator_table(

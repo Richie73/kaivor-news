@@ -1,0 +1,11 @@
+FP266-274 (1 Jan 2027, Richie: Build all of them)
+FP266 narrated morning brief in Podcasts/Listen, phone voice free labelled not Eddie
+FP267 news front-page hero + compact rows
+FP268 investing pot chart, contributions marked, no invented values
+FP269 Encore guest pages across shows, basis stated
+FP270 local schematic map Cheshire/Wirral pins from story text
+FP271 earnings countdown Finnhub free calendar, honest unavailable
+FP272 sleep timer choices, 60s fade, end-of-episode
+FP273 auto dark/light by sleep schedule 21:30/05:05, default off
+FP274 what-if slider hypothetical labelled
+SW fp274-v1

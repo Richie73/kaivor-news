@@ -20,4 +20,4 @@ def test_cross_page():
     for f in ('index','reading','investing','cis'):
         assert 'podbar' not in (ROOT/f'templates/{f}.html').read_text(),f
     assert 'pod_now_bar' not in BAR  # retired no-op stub
-def test_sw(): assert 'fp260-v1' in SW
+def test_sw(): assert 'fp274-v1' in SW

@@ -299,7 +299,7 @@ class WiringTests(unittest.TestCase):
 
     def test_service_worker_bumped(self):
         sw = (ROOT / "static" / "service-worker.js").read_text()
-        self.assertIn("const VERSION = 'fp258-v1';", sw)
+        self.assertIn("const VERSION = 'fp274-v1';", sw)
 
 
 if __name__ == "__main__":

@@ -233,6 +233,19 @@ details.podfold{margin:14px 0 0}details.podfold>summary{font-size:1.08rem;font-w
 .shelf,.podcont{scroll-snap-type:x mandatory}
 .shelf>* ,.podcont>*{scroll-snap-align:start}
 @media (prefers-reduced-motion:reduce){.podcard,.podtile,.podhome .podep,#podNP{animation:none}#podNP .art{transition:none;transform:none}.podshelf,.shelf,.podcont{scroll-snap-type:none}}
+/* FP266/269/272 brief card, guest page, sleep choices: compact */
+.podbriefcard{background:#141418;border:1px solid #26262e;border-radius:16px;padding:10px 12px;margin:10px 0}
+.podbriefcard .bt{font-weight:800;font-size:.94rem;line-height:1.25}
+.podbriefcard .bm{color:#a1a1aa;font-size:.76rem;margin-top:2px;line-height:1.35}
+.podbriefcard .podacts{margin-top:8px}
+.podbriefsmall{color:#a1a1aa;font-size:.8rem;background:#101014;border:1px solid #26262e;border-radius:14px;padding:8px 12px;margin:10px 0;display:flex;gap:8px;align-items:center}
+.podbriefsmall .grow{flex:1;min-width:0}
+.podguesthead{margin:4px 0 10px}
+.podguesthead h1{margin-bottom:2px}
+.podguestshow{font-size:1rem;font-weight:800;margin:18px 0 2px}
+.podsleepopts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0 2px}
+.podsleepopts .chip{border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35)}
+.podsleepopts .chip.on{background:#fff;color:#000}
 </style></head><body>
 <header><a href="/" style="color:#a1a1aa;text-decoration:none;font-size:1.2rem" aria-label="Back to Kaivor">‹</a><div class="logo"><i>▶</i> Encore</div><div class="sp"></div>
 <button class="icon" id="searchBtn" aria-label="Search">⌕</button>
@@ -542,7 +555,8 @@ function homeHTML(){
   <h2>Watch next</h2><p class="sub2">From your genre shelves · opens in Morphe</p>
   ${picks.map(card).join('')}`;
  }else if(homeTab==="Listen"){
-  body=`${podPanelHTML()}
+  body=`${podBriefCardHTML()}
+  ${podPanelHTML()}
   ${appRowHTML(["Pocket Casts","Audible","Kindle","Amazon Music"])}
   ${pickUp.listen}
   ${librivoxHTML()}`;
@@ -568,7 +582,7 @@ let podDetail=null,podProcessing=null,podFolder='',podSearchResults=null;
 const podAudio=document.createElement('audio');
 podAudio.preload='metadata';podAudio.style.display='none';
 document.body.appendChild(podAudio);
-let podNow=null,podSkipped=new Set(),podUndo=null,podSleepTimer=null;
+let podNow=null,podSkipped=new Set(),podUndo=null;
 let podLastSave=0,podPoll=null;
 let podResumeAt=0,podResumeApplied=true; // FP220 resume guard
 let podNP=false,podCar=false,podTint='',podChapters=[];
@@ -591,6 +605,10 @@ let podDlRows=null,podDlChecking=false,podDlError='',podDlLastCheck=0; // FP250 
 let podDlMenuKey='',podDlConfirmKey=''; // FP250 row menu / inline delete confirm
 let podRestored=false; // FP256 bar restored paused after reopen
 let podBarPending=false; // FP260 restored bar hidden until server position reconciles
+let podBriefCard=null; // FP266 narrated brief: null|loading|ready|error
+let podBriefSpeech={state:'idle',index:0},podBriefSpeechGen=0; // FP266
+let podGuestPage=null; // FP269 {name,status,results,guestMatches,searched,error}
+let podSleepMode='',podSleepOpen=false,podSleepEpisodeKey='',podSleepTick=null,podSleepChoice=0; // FP272 ''|minutes|end
 let podAudioKey='',podPlayGen=0; // FP257: key of episode actually loaded in podAudio
 // FP256 Spotify-style bottom bar: persist a light now-playing
 // snapshot (no audio/feed URLs — a paid feed URL must never sit
@@ -1096,6 +1114,331 @@ function podPanelHTML(){
  ${cont?`<p class="sub2" style="margin:6px 0 0">Continue: ${esc(cont.episode.title||'')} · ${podFmt(cont.position)} in</p>`:''}
  <div class="row"><button id="podOpenBtn" class="primary">▶ Open Podcasts</button></div></div>`;
 }
+// FP266 narrated morning brief. Phone speechSynthesis only —
+// free, on-device, and labelled as such; never dressed up as a
+// recorded voice. Card lives at the top of Listen and of the
+// full Podcasts view, nowhere else. The brief itself comes
+// from the PIN-gated /api/hub/latest-brief proxy.
+function podBriefStripMarkdown(md){
+ return String(md||'')
+  .replace(/!\[[^\]]*\]\([^)]*\)/g,'')                 // images out
+  .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')              // links keep their words
+  .replace(/https?:\/\/\S+/g,'')                       // bare URLs out
+  .replace(/<[^>]+>/g,' ')                             // stray HTML out
+  .replace(/^\s{0,3}#{1,6}\s*/gm,'')                   // heading markers
+  .replace(/^\s*>\s?/gm,'')                            // blockquotes
+  .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm,'')            // list bullets
+  .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm,'')              // table rules
+  .replace(/\|/g,', ')                                 // table cells
+  .replace(/(\*\*|__)(.*?)\1/g,'$2')
+  .replace(/(\*|_)(.*?)\1/g,'$2')
+  .replace(/`([^`]*)`/g,'$1')
+  .replace(/\(\s*\)/g,'')
+  .replace(/[ \t]+/g,' ')
+  .replace(/\n{3,}/g,'\n\n')
+  .trim();
+}
+function podBriefChunks(text){
+ // Sentence-sized chunks, combined to ~220 chars: long single
+ // utterances are where phone voices stall or get cut off.
+ const chunks=[];let cur='';
+ const push=()=>{if(cur.trim())chunks.push(cur.trim());cur=''};
+ for(const para of String(text||'').split(/\n+/)){
+  const sentences=para.match(/[^.!?…]+[.!?…]+["'”)]*\s*|[^.!?…]+$/g)||[];
+  for(let s of sentences){
+   s=s.trim();if(!s)continue;
+   while(s.length>220){ // one very long sentence: split at a clause
+    let cut=s.lastIndexOf(', ',220);
+    if(cut<80)cut=s.lastIndexOf(' ',220);
+    if(cut<40)cut=220;
+    push();chunks.push(s.slice(0,cut+1).trim());s=s.slice(cut+1).trim()}
+   if(cur&&cur.length+s.length+1>220)push();
+   cur=cur?cur+' '+s:s;
+  }
+  push(); // paragraph/heading break = a breath
+ }
+ push();
+ return chunks;
+}
+function podBriefDateLabel(brief){
+ const raw=String((brief&&(brief.created_at||brief.date))||'');
+ if(!raw)return '';
+ const d=new Date(raw);
+ if(isNaN(d))return raw.slice(0,10);
+ let label=d.toLocaleDateString('en-GB',
+  {weekday:'short',day:'numeric',month:'short',year:'numeric'});
+ if(raw.includes('T'))label+=' · '+d.toLocaleTimeString('en-GB',
+  {hour:'2-digit',minute:'2-digit'});
+ return label;
+}
+function podBriefCardHTML(){
+ if(!('speechSynthesis' in window))
+  return `<div class="podbriefsmall"><span class="grow">🌅 Morning brief — this browser has no phone voice (speechSynthesis), so it can't be read aloud here.</span></div>`;
+ if(!podBriefCard||podBriefCard.status==='loading')
+  return `<div class="podbriefsmall"><span class="grow">🌅 Loading the latest morning brief…</span></div>`;
+ if(podBriefCard.status==='error')
+  return `<div class="podbriefsmall"><span class="grow">🌅 ${esc(podBriefCard.error)}</span><button class="chip" id="podBriefRetry">Retry</button></div>`;
+ const b=podBriefCard,playing=podBriefSpeech.state==='playing',
+  paused=podBriefSpeech.state==='paused';
+ return `<div class="podbriefcard">
+ <div class="bt">🌅 ${esc(b.title||'Morning brief')}</div>
+ <div class="bm">${b.dateLabel?esc(b.dateLabel)+' · ':''}Phone voice, free — not Eddie's recorded voice</div>
+ <div class="podacts">
+ <button class="primary" id="podBriefPlay">${playing?'⏸ Pause':paused?'▶ Resume':'▶ Play brief'}</button>
+ <button id="podBriefStop" ${podBriefSpeech.state==='idle'?'disabled':''}>■ Stop</button>
+ <span class="bm" id="podBriefProgress">${podBriefSpeech.state==='idle'?'':(paused?'Paused':'Reading')+' · part '+(podBriefSpeech.index+1)+' of '+b.chunks.length}</span>
+ </div></div>`;
+}
+async function podLoadBriefCard(force){
+ if(podBriefCard&&!force)return; // loading/ready/error: no refetch per render
+ podBriefCard={status:'loading'};
+ try{
+  const r=await fetch('/api/hub/latest-brief');
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||d.success===false){
+   const locked=r.status===401||r.status===403;
+   throw new Error(locked
+    ?'Morning brief is locked — unlock via the 📚 Reading tab (same PIN), then Retry.'
+    :(d.error||'Morning brief unavailable right now.'))}
+  let brief=d.brief||(d.data&&d.data.brief)||d.latest_brief||d;
+  if(brief&&brief.brief)brief=brief.brief; // tolerate one more nesting level
+  const md=(brief&&(brief.content_markdown||brief.markdown
+   ||brief.content||brief.text))||'';
+  const chunks=podBriefChunks(podBriefStripMarkdown(md));
+  if(!chunks.length)
+   throw new Error('No morning brief is available yet.');
+  podBriefCard={status:'ready',
+   title:String((brief&&brief.title)||'Morning brief'),
+   dateLabel:podBriefDateLabel(brief),chunks:chunks};
+ }catch(e){
+  podBriefCard={status:'error',
+   error:String(e.message||'Morning brief unavailable right now.')};
+ }
+ if(podInPodcasts()&&!podGuestPage)render();
+}
+function podBriefUpdateUI(){
+ const play=$('podBriefPlay'),stop=$('podBriefStop'),
+  prog=$('podBriefProgress');
+ if(play)play.textContent=podBriefSpeech.state==='playing'?'⏸ Pause'
+  :podBriefSpeech.state==='paused'?'▶ Resume':'▶ Play brief';
+ if(stop)stop.disabled=podBriefSpeech.state==='idle';
+ if(prog)prog.textContent=podBriefSpeech.state==='idle'?''
+  :(podBriefSpeech.state==='paused'?'Paused':'Reading')
+  +' · part '+(podBriefSpeech.index+1)+' of '
+  +((podBriefCard&&podBriefCard.chunks.length)||0);
+}
+function podBriefSpeakFrom(index){
+ const chunks=(podBriefCard&&podBriefCard.chunks)||[];
+ if(index>=chunks.length){podBriefStopSpeech(false);
+  toast('Morning brief finished 🌅');return}
+ podBriefSpeech={state:'playing',index:index};
+ const gen=++podBriefSpeechGen;
+ const u=new SpeechSynthesisUtterance(chunks[index]);
+ u.lang='en-GB';
+ try{const voices=speechSynthesis.getVoices()||[];
+  u.voice=voices.find(v=>/^en[-_]GB/i.test(v.lang||''))
+   ||voices.find(v=>/^en/i.test(v.lang||''))||null}catch(e){}
+ u.onend=()=>{if(gen===podBriefSpeechGen
+   &&podBriefSpeech.state==='playing')podBriefSpeakFrom(index+1)};
+ u.onerror=e=>{if(gen!==podBriefSpeechGen)return;
+  if(e&&['canceled','cancelled','interrupted'].includes(e.error))return;
+  podBriefStopSpeech(false);
+  toast('Phone voice stopped — tap Play brief to try again')};
+ speechSynthesis.speak(u);
+ podBriefUpdateUI();
+}
+function podBriefStopSpeech(announce){
+ podBriefSpeechGen++;
+ podBriefSpeech={state:'idle',index:0};
+ try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}
+ podBriefUpdateUI();
+ if(announce)toast('Morning brief stopped');
+}
+function podBriefToggle(){
+ if(!podBriefCard||podBriefCard.status!=='ready')return;
+ if(!('speechSynthesis' in window)){
+  toast('No phone voice in this browser');return}
+ if(podBriefSpeech.state==='playing'){
+  speechSynthesis.pause();podBriefSpeech.state='paused';
+  podBriefUpdateUI();return}
+ if(podBriefSpeech.state==='paused'){
+  speechSynthesis.resume();podBriefSpeech.state='playing';
+  podBriefUpdateUI();return}
+ if(podNow&&!podAudio.paused)podAudio.pause(); // no talking over a podcast
+ try{speechSynthesis.cancel()}catch(e){}
+ podBriefSpeakFrom(0);
+}
+// FP269 guest pages: a guest chip opens a page of that guest's
+// episodes across shows (existing discover search), grouped by
+// show. Basis stays explicit: "guest match" = extracted as a
+// named guest; "mentioned" = the name merely appears.
+function podGuestTopics(results,name){
+ const counts=new Map(),explicit=new Set();
+ const stop=new Set(('the and for with from that this are was were has have had not but you your yours our ours they them then than into about over under after before between through during each other more most some such only also just like when what where which while who whom whose why how all any can could should would will shall may might must been being were does did done get gets got one two three new episode episodes podcast show shows part full interview talk talks conversation discusses discuss discussing joins joined guest guests host hosts today week year years time life work world people thing things really much many very own out off per via vs featuring feat presents present special bonus exclusive').split(' '));
+ const nameWords=new Set(String(name||'').toLowerCase()
+  .split(/[^a-z']+/).filter(Boolean));
+ const showWords=new Set();
+ (results||[]).forEach(ep=>String(ep.show_title||'').toLowerCase()
+  .split(/[^a-z']+/).forEach(w=>{if(w)showWords.add(w)}));
+ const add=(word,weight)=>{if(word)counts.set(word,
+  (counts.get(word)||0)+weight)};
+ (results||[]).forEach(ep=>{
+  (ep.topics||[]).forEach(t=>{const w=String(t).trim();
+   if(w){explicit.add(w);add(w,3)}});
+  const words=(String(ep.title||'')+' '
+   +String(ep.description||'')).toLowerCase()
+   .match(/[a-z][a-z'-]{3,}/g)||[];
+  [...new Set(words)].forEach(w=>{ // once per episode
+   if(stop.has(w)||nameWords.has(w)||showWords.has(w))return;
+   add(w,1)});
+ });
+ return [...counts.entries()]
+  .filter(([w,n])=>explicit.has(w)||n>=2)
+  .sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
+  .slice(0,8)
+  .map(([w])=>w.charAt(0).toUpperCase()+w.slice(1));
+}
+function podGuestPageHTML(){
+ const g=podGuestPage;
+ let body=`<div class="row" style="margin:6px 0 10px"><button id="podGuestBack">‹ Podcasts</button></div>
+ <div class="podguesthead"><h1>🎙 ${esc(g.name)}</h1>`;
+ if(g.status==='loading'){
+  body+='<p class="sub">Finding their episodes across your shows…</p></div>';
+  return '<div class="podhome">'+body+'</div>'}
+ if(g.status==='error'){
+  body+=`<p class="sub">${esc(g.error)}</p></div>
+  <div class="row"><button id="podGuestRetry" class="primary">Retry</button></div>`;
+  return '<div class="podhome">'+body+'</div>'}
+ const results=g.results||[];
+ const guestN=results.filter(ep=>ep.match_basis==='guest').length;
+ const mentionN=results.length-guestN;
+ body+=`<p class="sub">${guestN} guest episode${guestN===1?'':'s'}`
+  +(mentionN?' · '+mentionN+' mention'+(mentionN===1?'':'s')+' only':'')
+  +(g.searched?' · searched '+g.searched+' episodes across your shows':'')
+  +'</p></div>';
+ if(!results.length){
+  body+='<p class="sub2">No episodes in your shows name them as a guest or mention them.</p>';
+  return '<div class="podhome">'+body+'</div>'}
+ const topics=podGuestTopics(results,g.name);
+ if(topics.length)body+='<p class="sub2" style="margin-bottom:2px">Keeps coming up in titles and descriptions:</p>'
+  +'<div class="chips">'+topics.map(t=>`<span class="chip">${esc(t)}</span>`).join('')+'</div>';
+ body+='<p class="sub2">🎙 guest match = named as a guest · mentioned = name appears, not confirmed as guest.</p>';
+ const groups=new Map();
+ results.forEach(ep=>{const show=ep.show_title||'Unknown show';
+  if(!groups.has(show))groups.set(show,[]);
+  groups.get(show).push(ep)});
+ const ordered=[...groups.entries()].sort((a,b)=>{
+  const ga=a[1].filter(ep=>ep.match_basis==='guest').length,
+   gb=b[1].filter(ep=>ep.match_basis==='guest').length;
+  if(gb!==ga)return gb-ga;
+  const da=Math.max(...a[1].map(ep=>Date.parse(ep.published||'')||0)),
+   db=Math.max(...b[1].map(ep=>Date.parse(ep.published||'')||0));
+  return db-da});
+ for(const [show,eps] of ordered){
+  const gn=eps.filter(ep=>ep.match_basis==='guest').length;
+  eps.sort((a,b)=>((a.match_basis==='guest'?0:1)
+    -(b.match_basis==='guest'?0:1))
+   ||((Date.parse(b.published||'')||0)
+    -(Date.parse(a.published||'')||0)));
+  body+=`<div class="podguestshow">${esc(show)}</div>`
+   +`<p class="sub2">${eps.length} episode${eps.length===1?'':'s'}`
+   +(gn?' · '+gn+' as guest':' · mentioned only')+'</p>'
+   +eps.map(ep=>podEpisodeRow(ep,true)).join('');
+ }
+ return '<div class="podhome">'+body+'</div>';
+}
+async function podOpenGuest(name){
+ const q=String(name||'').trim();
+ if(q.length<3){toast('Guest name too short to search');return}
+ podGuestPage={name:q,status:'loading',results:[]};
+ podDetail=null;podNP=false;podOpen=true;
+ tab='Home';homeTab='Listen';genre=null;mixOpen=false;
+ render();window.scrollTo(0,0);
+ try{
+  const d=await podApi('/api/podcasts/discover?q='+encodeURIComponent(q));
+  if(!podGuestPage||podGuestPage.name!==q)return; // superseded/closed
+  podDiscover=d.results||[];
+  podGuestPage={name:q,status:'ready',results:d.results||[],
+   guestMatches:d.guest_matches||0,searched:d.searched||0};
+ }catch(e){
+  if(!podGuestPage||podGuestPage.name!==q)return;
+  podGuestPage={name:q,status:'error',results:[],error:e.message};
+ }
+ if(podOpen)render();
+}
+// FP272 sleep timer: 15/30/45/60 minutes or end of episode,
+// fading over the last 60 seconds (FP187 faded 30s after a
+// fixed 30 minutes). Cancelling restores full volume at once.
+function podSleepRemainingMs(){
+ if(podSleepMode==='minutes')
+  return Math.max(0,podSleepEndsAt-Date.now());
+ if(podSleepMode==='end'){
+  const dur=podAudio.duration||(podNow&&podNow.duration)||0;
+  if(!(dur>0))return null; // length unknown yet: no fake countdown
+  const pos=podRestored?(podNow.position||0):(podAudio.currentTime||0);
+  return Math.max(0,(dur-pos)/Math.max(.25,podBaseRate||1)*1000)}
+ return null;
+}
+function podSleepClock(ms){
+ const s=Math.max(0,Math.ceil(ms/1000));
+ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+}
+function podSleepLabel(){
+ if(!podSleepMode)return '🌙 Sleep';
+ const ms=podSleepRemainingMs();
+ return '🌙 '+(ms==null?'End':podSleepClock(ms));
+}
+function podSleepStatusText(){
+ if(!podSleepMode)return 'Sleep timer off.';
+ const ms=podSleepRemainingMs();
+ if(podSleepMode==='end')
+  return 'Pauses at the end of this episode'
+   +(ms==null?'':' (about '+podSleepClock(ms)+' left)')
+   +' — volume fades over the last minute, and the next queued episode will not start.';
+ return 'Pauses in '+podSleepClock(ms||0)
+  +' — volume fades over the last minute.';
+}
+function podSleepUpdateUI(){
+ const btn=$('podSleep');if(btn)btn.textContent=podSleepLabel();
+ const mini=$('podSleepMini');
+ if(mini)mini.textContent=podSleepLabel();
+ const st=$('podSleepStatus');
+ if(st)st.textContent=podSleepStatusText();
+}
+function podSleepClear(restoreVolume){
+ if(podSleepTick){clearInterval(podSleepTick);podSleepTick=null}
+ podSleepMode='';podSleepEndsAt=0;podSleepEpisodeKey='';podSleepChoice=0;
+ if(restoreVolume!==false)podAudio.volume=1;
+}
+function podSleepTickFn(){
+ if(podSleepMode==='end'&&podNow
+    &&podSleepEpisodeKey&&podNow.key!==podSleepEpisodeKey){
+  podSleepClear(true);podRenderPlayer();return}
+ const ms=podSleepRemainingMs();
+ if(podSleepMode==='minutes'&&ms!==null&&ms<=0){
+  podSleepClear(true);podAudio.pause();
+  toast('Sleep timer: paused 🌙');podRenderPlayer();return}
+ if(ms!==null&&ms<=60000)podAudio.volume=Math.max(0,ms/60000);
+ else if(podAudio.volume<1)podAudio.volume=1; // seeked back out of the fade
+ podSleepUpdateUI();
+}
+function podSleepSet(choice){
+ podSleepClear(true);
+ if(!choice){toast('Sleep timer off');podRenderPlayer();return}
+ podSleepChoice=choice;
+ if(choice==='end'){
+  podSleepMode='end';
+  podSleepEpisodeKey=(podNow&&podNow.key)||'';
+  toast('Sleep timer: end of episode 🌙 (fades out)');
+ }else{
+  podSleepMode='minutes';
+  podSleepEndsAt=Date.now()+choice*60*1000;
+  toast('Sleep timer: '+choice+' minutes 🌙 (fades out)');
+ }
+ podSleepTick=setInterval(podSleepTickFn,500);
+ podSleepTickFn();
+ podRenderPlayer();
+}
 function podEpisodeRow(ep,inShow){
  // FP231 compact row: small art, 2-line title, Play + \u22ef menu.
  // Every old action lives in the menu; swipe still works.
@@ -1126,7 +1469,8 @@ function podFindEpisode(key){
  const pools=[podEpisodes,(podState&&podState.queue)||[],
   ((podState&&podState.history)||[]).map(h=>h.episode),
   ((podState&&podState.bookmarks)||[]).map(b=>b.episode),
-  podDiscover||[],podSimilar||[],(podRecs&&podRecs.results)||[],
+  podDiscover||[],(podGuestPage&&podGuestPage.results)||[],
+  podSimilar||[],(podRecs&&podRecs.results)||[],
   ((podState&&podState.ready_recent)||[]).map(r=>r.episode)];
  for(const pool of pools){const hit=(pool||[]).find(e=>e&&e.key===key);
   if(hit){ // FP220: history/queue payloads carry no live position;
@@ -1256,12 +1600,14 @@ function podShelfCard(ep,opts){
  ${opts.pct?`<span class="podprog"><i style="width:${opts.pct}%"></i></span>`:''}</button>`;
 }
 function podHTML(){
+ if(podGuestPage)return podGuestPageHTML(); // FP269
  const s=podSettings();
  const subs=(podState&&podState.subscriptions)||[];
  const folders=[...new Set(subs.map(x=>x.folder).filter(Boolean))];
  const shownSubs=podFolder?subs.filter(x=>x.folder===podFolder):subs;
  let body=`<div class="row" style="margin:6px 0 10px"><button id="podBack">‹ Listen</button></div>
  <h1>🎧 Podcasts</h1><p class="sub">Ad-skipping player · positions sync in Kaivor</p>
+ ${podBriefCardHTML()}
  <div class="row"><input class="search" id="podQ" placeholder="Search podcasts…" style="flex:1;margin:0">
  <button id="podSearchBtn" class="primary" style="flex:0 0 96px">Search</button></div>
  <details class="podfold"><summary>Add by RSS address</summary>
@@ -1463,7 +1809,7 @@ function podHTML(){
  ${diaryDays.length?'<p class="sub2" style="margin:10px 0 2px"><b>Last 14 days</b> · 🔥 '+(st.streak_days||0)+'-day streak</p>'
   +diaryDays.map(d=>`<div class="podrowline"><span class="grow">${dayLabel(d.day)}</span><span class="poddaybar"><i style="width:${Math.round((d.seconds||0)/diaryMax*100)}%"></i></span><span class="mut">${d.seconds?podDurHuman(d.seconds):'—'}</span></div>`).join(''):''}
  ${(diary.top_guests_month&&diary.top_guests_month.length)?'<p class="sub2" style="margin:10px 0 2px"><b>Top guests this month</b></p>'
-  +diary.top_guests_month.map(g=>`<div class="podrowline"><span class="grow">🎙 ${esc(g.name)}</span><span class="mut">${g.episodes} episode${g.episodes===1?'':'s'}</span></div>`).join('')
+  +diary.top_guests_month.map(g=>`<div class="podrowline"><span class="grow"><button class="chip" data-pod-guest="${esc(g.name)}">🎙 ${esc(g.name)}</button></span><span class="mut">${g.episodes} episode${g.episodes===1?'':'s'}</span></div>`).join('')
   :'<p class="sub2" style="margin:10px 0 0">No named guests in this month\'s finished episodes yet.</p>'}
  </div></details>`;
  body+=podDownloadsHTML(s);
@@ -1481,7 +1827,7 @@ function podHTML(){
  <label class="check">Default speed <select id="podSetSpeed">
  ${[...new Set([0.8,1,1.25,1.5,1.75,2,2.5,3,podDefaultSpeed()])].sort((a,b)=>a-b).map(v=>`<option value="${v}" ${podDefaultSpeed()===v?'selected':''}>${v}×</option>`).join('')}
  </select> for shows without their own speed</label>
- <p class="sub2" style="margin:0">Both off unless you switch them on. A speed picked on the player is remembered for that show only and never changes the default; the sleep timer fades out gently; car mode lives on the player.</p></div></details>`;
+ <p class="sub2" style="margin:0">Both off unless you switch them on. A speed picked on the player is remembered for that show only and never changes the default; the sleep timer (15/30/45/60 minutes or end of episode, on the player) fades out over its last minute; car mode lives on the player.</p></div></details>`;
  body+=podAutoFavHTML();
  body+=`<details class="podfold" data-fold="adskipping" ${podOpenFolds.has('adskipping')?'open':''}><summary>Ad skipping &amp; keys</summary><div class="panel">
  <label class="check"><input type="checkbox" id="podSetAds" ${s.skip_ads?'checked':''}> Skip adverts</label>
@@ -1594,7 +1940,7 @@ function podPlayerHTML(){
  let html=_showMini?`<div id="podMini" role="region" aria-label="Now playing">
  ${podArt(podNow.artwork,podNow.show_title||podNow.title)}
  <div class="mt" id="podMiniOpen"><b>${esc(podNow.title||'')}</b>
- <span>${esc(podNow.show_title||'')} · <span id="podMiniTime">${podFmt(_pos)}</span>${podRestored?' · paused':''}${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}</span></div>
+ <span>${esc(podNow.show_title||'')} · <span id="podMiniTime">${podFmt(_pos)}</span>${podRestored?' · paused':''}${podProcessing&&podProcessing.status==='ready'?' · ✂ ads mapped':''}${podSleepMode?' · <span id="podSleepMini">'+podSleepLabel()+'</span>':''}</span></div>
  <button id="podFwd30Mini" aria-label="Forward 30 seconds">+30</button>
  <button id="podPlayPause" class="primary" aria-label="Play or pause">${playing?'⏸':'▶'}</button>
  <button id="podMiniClose" aria-label="Stop and close player">✕</button>
@@ -1641,11 +1987,16 @@ function podPlayerHTML(){
    const label=st==='ready'?'✂ Ads mapped ✓':busy?'✂ Mapping…':(['failed','needs_free_key','no_transcript'].includes(st)?'✂ Retry cut ads':'✂ Cut ads');
    return `<div class="npactions">
   <button id="podCutAdsNP" class="cutads" ${busy||st==='ready'?'disabled':''}>${label}</button>
-  <button id="podSleep">${podSleepEndsAt?'🌙 '+Math.max(0,Math.ceil((podSleepEndsAt-Date.now())/60000))+'m':'🌙 Sleep'}</button>
+  <button id="podSleep" aria-expanded="${podSleepOpen?'true':'false'}">${podSleepLabel()}</button>
   <button id="podBookmark">🔖 Bookmark</button>
   <button id="podNext">⏭ Next</button>
   <button id="podShareNP">🔗 Share</button>
   <button id="podSlipped" ${podSlippedBusy?'disabled':''}>⚠ Advert slipped through</button></div>
+  ${podSleepOpen?`<div class="podsleepopts" role="group" aria-label="Sleep timer">
+  ${[15,30,45,60].map(m=>`<button class="chip ${podSleepChoice===m?'on':''}" data-pod-sleep-choice="${m}">${m} min</button>`).join('')}
+  <button class="chip ${podSleepChoice==='end'?'on':''}" data-pod-sleep-choice="end">End of episode</button>
+  ${podSleepMode?'<button class="chip" data-pod-sleep-choice="0">Off</button>':''}
+  </div><p class="sub2" id="podSleepStatus" style="text-align:center;margin:6px 0 0">${podSleepStatusText()}</p>`:''}
   <p class="sub2 npstatus">${st==='ready'?'Amber bars on the waveform will be skipped':busy?('✂ '+esc((podProcessing&&podProcessing.error)||'Mapping adverts…')+' — keep listening, skipping switches on when ready'):(['failed','needs_free_key','no_transcript'].includes(st)?esc((podProcessing&&podProcessing.error)||'Ad mapping stopped — tap Retry cut ads'):'Adverts not mapped yet — tap ✂ Cut ads')}</p>`})()}
   <div class="npinfo">
   ${desc?`<h2>About this episode</h2><p>${esc(desc.length>400?desc.slice(0,400)+'…':desc)}</p>`:''}
@@ -1728,12 +2079,8 @@ function podRenderPlayer(){
  document.querySelectorAll('[data-pod-skip-to]').forEach(b=>b.onclick=()=>{
   const ep=((podState&&podState.queue)||[]).find(e=>e.key===b.dataset.podSkipTo);
   if(ep)podPlay(ep)});
- document.querySelectorAll('#podNP [data-pod-guest]').forEach(b=>b.onclick=async()=>{
-  const q=b.dataset.podGuest;podNP=false;podRenderPlayer();toast('Finding '+q+'…');
-  try{const d=await podApi('/api/podcasts/discover?q='+encodeURIComponent(q));
-   podDiscover=d.results;render();
-   toast((d.guest_matches||0)+' guest episode'+(d.guest_matches===1?'':'s')+' for '+q)}
-  catch(e){toast(e.message)}});
+ document.querySelectorAll('#podNP [data-pod-guest]').forEach(b=>b.onclick=()=>{
+  podNP=false;podRenderPlayer();podOpenGuest(b.dataset.podGuest)}); // FP269
  const briefNP=$('podBriefNP');if(briefNP)briefNP.onclick=async()=>{
   briefNP.disabled=true;briefNP.textContent='✨ Making your brief…';
   try{podBrief=await podApi('/api/podcasts/brief',{method:'POST',
@@ -1745,19 +2092,11 @@ function podRenderPlayer(){
   // have playbackRate boosted above the show's speed right now
   const next=speeds[(speeds.indexOf(podBaseRate)+1)%speeds.length]||1;
   podSetShowSpeed(next)};
- const sl=$('podSleep');if(sl)sl.onclick=()=>{
-  if(podSleepTimer){clearTimeout(podSleepTimer);podSleepTimer=null;podSleepEndsAt=0;podRenderPlayer();
-   clearInterval(podFadeTimer);podAudio.volume=1;toast('Sleep timer off');return}
-  podSleepEndsAt=Date.now()+30*60*1000;podRenderPlayer();toast('Sleep timer: 30 minutes 🌙 (fades out)');
-  podSleepTimer=setTimeout(()=>{
-   // FP187 gentle fade over the last 30 seconds
-   podFadeTimer=setInterval(()=>{
-    podAudio.volume=Math.max(0,podAudio.volume-0.05);
-    if(podAudio.volume<=0){clearInterval(podFadeTimer);
-     podAudio.pause();podAudio.volume=1;podSleepTimer=null;podSleepEndsAt=0;
-     toast('Sleep timer: paused 🌙')}
-   },1500);
-  },29.5*60*1000)};
+ const sl=$('podSleep');if(sl)sl.onclick=()=>{ // FP272 choices
+  podSleepOpen=!podSleepOpen;podRenderPlayer()};
+ document.querySelectorAll('[data-pod-sleep-choice]').forEach(b=>b.onclick=()=>{
+  const v=b.dataset.podSleepChoice;
+  podSleepSet(v==='end'?'end':parseInt(v,10)||0)});
  const bm=$('podBookmark');if(bm)bm.onclick=async()=>{
   const note=prompt('Bookmark note (optional)','')||'';
   try{await podApi('/api/podcasts/bookmarks',{method:'POST',
@@ -1796,7 +2135,7 @@ function podRenderPlayer(){
  const nx=$('podNext');if(nx)nx.onclick=()=>podPlayNext();
  const cnx=$('podCarNext');if(cnx)cnx.onclick=()=>podPlayNext();
 }
-let podFadeTimer=null,podBaseRate=1;
+let podBaseRate=1;
 function podShareMoment(){
  if(!podNow)return;
  const at=Math.floor(podAudio.currentTime||0);
@@ -1964,6 +2303,9 @@ podAudio.addEventListener('seeked',()=>{podResumeApplied=true;
  podSavePosition(undefined,{reset:true})});
 podAudio.addEventListener('play',()=>podRenderPlayer());
 podAudio.addEventListener('ended',async()=>{
+ // FP272: end-of-episode sleep wins over autoplay-next.
+ const sleepAtEnd=podSleepMode==='end';
+ if(sleepAtEnd)podSleepClear(true);
  await podSavePosition(true);
  const finished=podNow;
  // FP240 skip report card: actual skips this listen only.
@@ -1989,8 +2331,9 @@ podAudio.addEventListener('ended',async()=>{
    if(podDlRows)podDlRows=podDlRows.filter(r=>r.key!==finished.key);
    lsSet('pod_downloaded',[...podDownloaded]);lsSet('pod_dl_meta',podDlMeta);
    toast(finishedMeta.trip?'Trip download deleted 🧳':'Offline copy deleted ⬇')}catch(e){}}
- if(podSettings().autoplay_next===false){
-  podNow=null;podBarClear();podRenderPlayer();podLoad();return}
+ if(sleepAtEnd||podSettings().autoplay_next===false){
+  if(sleepAtEnd)toast('Sleep timer: paused at end of episode 🌙');
+  podNow=null;podNP=false;podBarClear();podRenderPlayer();podLoad();return}
  podPlayNext();
 });
 function podMediaSession(ep){
@@ -2008,6 +2351,10 @@ function podMediaSession(ep){
 }
 async function podPlay(ep,fromSeconds){
  if(!ep||!ep.audio_url){toast('That episode has no audio link.');return}
+ // FP272: end-of-episode was for the old episode, not this one.
+ if(podSleepMode==='end'&&podSleepEpisodeKey
+    &&ep.key!==podSleepEpisodeKey)podSleepClear(true);
+ if(podBriefSpeech.state!=='idle')podBriefStopSpeech(false); // FP266 no overlap
  const gen=++podPlayGen; // FP257: stale async plays must not win
  if(podNow&&podNow.key!==ep.key)podSavePosition();
  try{podAudio.pause()}catch(e){}
@@ -2241,8 +2588,21 @@ async function podTripCutThenDownload(ep){
 function podBind(){
  const openBtn=$('podOpenBtn');
  if(openBtn)openBtn.onclick=()=>{podOpen=true;tab='Home';homeTab='Listen';render();window.scrollTo(0,0);if(!podState)podLoad()};
+ // FP266: fetch only in Podcasts/Listen, bind in both.
+ if(podInPodcasts()&&!podGuestPage&&'speechSynthesis' in window)
+  podLoadBriefCard();
+ const briefPlay=$('podBriefPlay');
+ if(briefPlay)briefPlay.onclick=()=>podBriefToggle();
+ const briefStop=$('podBriefStop');
+ if(briefStop)briefStop.onclick=()=>podBriefStopSpeech(true);
+ const briefRetry=$('podBriefRetry');
+ if(briefRetry)briefRetry.onclick=()=>{podBriefCard=null;render()};
  if(!podOpen)return;
- const back=$('podBack');if(back)back.onclick=()=>{podOpen=false;podDetail=null;render();window.scrollTo(0,0)};
+ const guestBack=$('podGuestBack'); // FP269
+ if(guestBack)guestBack.onclick=()=>{podGuestPage=null;render();window.scrollTo(0,0)};
+ const guestRetry=$('podGuestRetry');
+ if(guestRetry)guestRetry.onclick=()=>podOpenGuest(podGuestPage.name);
+ const back=$('podBack');if(back)back.onclick=()=>{podOpen=false;podDetail=null;podGuestPage=null;render();window.scrollTo(0,0)};
  const doSearch=async()=>{
   const q=$('podQ').value.trim();if(!q)return;
   toast('Searching…');
@@ -2497,13 +2857,8 @@ function podBind(){
  const dt=$('podDescToggle');if(dt)dt.onclick=()=>{podDescOpen=!podDescOpen;render()};
  const ct=$('podChaptersToggle');if(ct)ct.onclick=()=>{podChaptersOpen=!podChaptersOpen;render()};
  const tt=$('podTranscriptToggle');if(tt)tt.onclick=()=>{podTranscriptOpen=!podTranscriptOpen;render()};
- document.querySelectorAll('[data-pod-guest]').forEach(b=>b.onclick=async()=>{
-  const q=b.dataset.podGuest;toast('Finding '+q+'…');
-  try{const d=await podApi('/api/podcasts/discover?q='+encodeURIComponent(q));
-   podDiscover=d.results;podDetail=null;render();
-   toast((d.guest_matches||0)+' guest episode'+(d.guest_matches===1?'':'s')+' for '+q);
-   const el=$('podGQ');if(el)el.scrollIntoView({behavior:'smooth'})}
-  catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-pod-guest]').forEach(b=>b.onclick=()=>{
+  podOpenGuest(b.dataset.podGuest)}); // FP269 guest page, not a toast
  document.querySelectorAll('[data-pod-eplen]').forEach(b=>b.onclick=()=>{
   podEpLen=b.dataset.podEplen;podEpShown=20;render()});
  document.querySelectorAll('[data-pod-epguest]').forEach(b=>b.onclick=()=>{
@@ -2711,6 +3066,10 @@ async function podVerdict(index,verdict){
 
 
 function render(){
+ // FP266: no orphan phone voice — leaving Podcasts/Listen stops
+ // the brief (its controls live only there; podcasts keep the bar).
+ if(!podInPodcasts()&&podBriefSpeech.state!=='idle')
+  podBriefStopSpeech(false);
  const v=$('view');
  if(mixOpen){const mix=dailyMix();
   v.innerHTML=`<h1>Daily Mix</h1><p class="sub">${mix.length} videos · today's queue</p>

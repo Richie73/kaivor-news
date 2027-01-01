@@ -113,11 +113,23 @@ details.sellbox summary{cursor:pointer;font-weight:800;min-height:44px;display:f
 .targetrow input{flex:1;min-width:0;min-height:42px;padding:8px 10px}
 .toggle{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
 .toggle input{width:26px;height:26px;min-height:26px;accent-color:var(--accent)}
+.potchart{width:100%;height:auto;display:block;margin:6px 0 2px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:.8rem;line-height:1.4}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.earnrow{padding:9px 0;border-bottom:1px solid var(--line)}
+.earnrow:last-child{border-bottom:none}
+.earnrow .when{float:right;text-align:right;font-weight:800;white-space:nowrap;margin-left:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0 4px}
+.grid3 .stat{padding:11px 8px;text-align:center}
+.grid3 .stat b{font-size:1.08rem}
+input[type=range]{min-height:44px;padding:0;accent-color:var(--accent);border:none;background:transparent}
+.sliderlbl{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 0}
+.sliderlbl b{font-size:1.05rem}
 @media (max-width:420px){.grid{grid-template-columns:1fr 1fr}h1{font-size:1.32rem}}
 </style></head><body>
 <header><a href="/" aria-label="Back to Kaivor">‹</a>
 <div class="logo"><span>◆</span> Investing</div>
-<div class="ver">FP242</div></header>
+<div class="ver">FP274</div></header>
 <main>
 <h1>Your investing plan</h1>
 <p class="sub" id="planSentence">Your personal investment researcher: plain-English checks on companies, ideas worth looking at, and what to do next. Eddie does the research, you make the decisions.</p>
@@ -175,7 +187,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money=v=>'£'+Number(v||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money0=v=>'£'+Math.round(Number(v||0)).toLocaleString('en-GB');
-let STATE=null, TAB='dashboard', FILTER='', PRICES_TRIED=false, MARKET=null, MKT_SECTOR='', MKT_FILTER='', ANY_TICKER='', ANY_RESULT='', ANY_LOOKUP=null, MKT_PRICES={}, MKT_TRIED=false, OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null, INSIGHT_SUB=null, NEWS=null, ALERTED={}, REC_RISK='higher', REC_FOCUS='both', PLAN_AMOUNT=null;
+let STATE=null, TAB='dashboard', FILTER='', PRICES_TRIED=false, MARKET=null, MKT_SECTOR='', MKT_FILTER='', ANY_TICKER='', ANY_RESULT='', ANY_LOOKUP=null, MKT_PRICES={}, MKT_TRIED=false, OPEN_ID=null, SHOW_ARCHIVED=false, DECISION=null, CHART_ID=null, CHART_RANGE='1Y', CHART_TYPE='candles', CHART_DATA=null, INSIGHT_SUB=null, NEWS=null, ALERTED={}, REC_RISK='higher', REC_FOCUS='both', PLAN_AMOUNT=null, WHATIF_WEEKLY=null, WHATIF_YEARS=10;
 const CHECK_ORDER=['sells','growth','cash','debt','priced_in','kill_risk','sell_reason'];
 const CHECK_HINTS={
  sells:'What does it sell, and who pays for it? If you cannot explain it, it is not understood yet.',
@@ -237,6 +249,9 @@ async function loadDecision(){
  }catch(e){DECISION=null} PRICES_TRIED=true;
  const el=$('decisionCard');
  if(el)el.outerHTML=decisionHtml();
+ // FP268: prices have landed, so refresh the pot chart's
+ // today note (the point itself stays at entered values).
+ const pot=$('potChartCard');if(pot)pot.outerHTML=potChartHtml();
  checkPriceAlerts();refreshMoveAlerts();
  const mv=$('movers');if(mv)mv.outerHTML=moversHtml();bindMovers();
  bindDecision();
@@ -579,7 +594,13 @@ function alertsCardHtml(){
  return '<article class="card"><h2>Price alerts</h2>'
   +'<p class="meta">Quiet, in this app only: a note at the top of the Dashboard if something you own moves 5% or more in a day, shown once a day. No emails, no buzzing your phone at 3am.</p>'
   +'<p class="meta">Buy targets: set one on any Watchlist card, in the same currency as its price. If the price reaches it while this page is open, a quiet note appears at the top of Dashboard and Watchlist, once a day per company. It is your number and your call — nothing is bought for you, and there is no check while the page is closed.</p>'
-  +(earn.available?'':'<p class="meta">'+esc(earn.note||'Earnings dates are not available in this app yet, so no earnings warnings are shown.')+'</p>')
+  // FP271: the note is shown either way — when dates are on
+  // it may carry the source/caveat, and the countdown card
+  // above has the full list; when off it says so honestly.
+  +(earn.available
+    ?'<p class="meta"><strong>Earnings dates are on:</strong> results due within 7 days for something you own join the quiet strip at the top of the Dashboard, once a day. The Results countdown card lists every holding. Dates can move; a results day is a fact, not a buy or sell signal.'
+     +(earn.note?' '+esc(earn.note):'')+'</p>'
+    :'<p class="meta">'+esc(earn.note||'Earnings dates are not available in this app yet, so no earnings warnings are shown. Nothing is guessed to fill the gap.')+'</p>')
   +'<label class="toggle"><input type="checkbox" id="alertToggle"'+(st.price_alerts?' checked':'')+'> Also pop up 3%+ watchlist moves while this page is open</label></article>';
 }
 function bindAlerts(){
@@ -710,6 +731,293 @@ function bindPlanner(){
  input.oninput=()=>{PLAN_AMOUNT=Number(input.value);renderPlanOut()};
  document.querySelectorAll('[data-plan-amt]').forEach(b=>b.onclick=()=>{
   PLAN_AMOUNT=Number(b.dataset.planAmt);input.value=PLAN_AMOUNT;renderPlanOut()});
+}
+// FP268 pot over time + FP271 earnings countdown + FP274
+// what-if slider. Stocks & shares ISA only: STATE.deposits
+// is NOT pre-filtered (it can carry account 'other'), so
+// every sum here filters account==='stocks_isa' itself and
+// no other account's money or details ever reach these
+// cards. Holdings carry no share counts, so prices cannot
+// revalue them exactly; today's pot point is entered
+// holding values (holdingValue) plus uninvested cash, with
+// today's price moves reported beside it, never folded in
+// on a guess. Hypotheticals are labelled; Richie decides.
+function potData(){
+ const today=new Date();today.setHours(0,0,0,0);
+ const byDay={};
+ (STATE.deposits||[]).forEach(x=>{
+  if(x.account!=='stocks_isa')return;
+  const amt=Number(x.amount||0);
+  const when=new Date(String(x.date||'')+'T00:00:00');
+  if(!(amt>0)||isNaN(when)||when>today)return;
+  const key=when.getTime();
+  byDay[key]=(byDay[key]||0)+amt;
+ });
+ let cum=0;
+ const points=Object.keys(byDay).map(Number).sort((a,b)=>a-b)
+  .map(t=>{cum=Math.round((cum+byDay[t])*100)/100;
+   return {time:t,added:Math.round(byDay[t]*100)/100,cum:cum}});
+ const holdings=STATE.holdings||[];
+ const holdingsValue=holdings.reduce((s,h)=>s+holdingValue(h),0);
+ const paidIn=holdings.reduce((s,h)=>s+Number(h.paid_in||0),0);
+ const cashLeft=Math.max(0,Math.round((cum-paidIn)*100)/100);
+ return {today:today.getTime(),points:points,deposited:cum,
+  holdingsValue:Math.round(holdingsValue*100)/100,
+  cashLeft:cashLeft,
+  current:Math.round((holdingsValue+cashLeft)*100)/100};
+}
+function potPriceNote(){
+ const holdings=STATE.holdings||[];
+ if(!holdings.length)return '';
+ const prices=(DECISION&&DECISION.prices)||{};
+ let priced=0,shift=0;
+ holdings.forEach(h=>{
+  const pr=prices[String(h.ticker||'').trim().toUpperCase()];
+  if(pr&&pr.day_change_pct!==null&&pr.day_change_pct!==undefined
+     &&isFinite(pr.day_change_pct)){
+   priced++;shift+=holdingValue(h)*Number(pr.day_change_pct)/100;
+  }});
+ if(priced)
+  return ' Prices are in for '+priced+' of '+holdings.length
+   +' holdings; today\'s moves alone are about '
+   +(shift>=0?'+':'−')+money(Math.abs(shift))
+   +' on the entered values. That is not folded into the point:'
+   +' your entered figures may already include today, and no'
+   +' share counts are stored to revalue exactly.';
+ return PRICES_TRIED
+  ?' Prices are unavailable right now, so today\'s point is your entered figures only.'
+  :' Checking prices…';
+}
+function potChartHtml(){
+ const d=potData();
+ const known=d.points.length+((d.deposited>0||d.holdingsValue>0)?1:0);
+ let h='<article class="card" id="potChartCard"><h2>Your pot over time</h2>';
+ if(known<2||!d.points.length){
+  return h+'<p class="meta">Not enough known points to draw a line yet —'
+   +' that needs a stocks &amp; shares ISA deposit date plus today\'s pot.'
+   +' So far: '+money(d.deposited)+' deposited, holdings worth '
+   +money(d.holdingsValue)+' at your entered figures'
+   +(d.cashLeft>0?', plus '+money(d.cashLeft)+' uninvested cash':'')
+   +'. Nothing is invented to fill the gap.</p></article>';
+ }
+ const W=340,H=176,padL=40,padR=14,padT=20,padB=26;
+ const t0=d.points[0].time;
+ let t1=Math.max(d.today,d.points[d.points.length-1].time);
+ if(t1-t0<86400000)t1=t0+86400000;
+ const top=Math.max(d.deposited,d.current,1)*1.18;
+ const x=t=>padL+(t-t0)/(t1-t0)*(W-padL-padR);
+ const y=v=>padT+(1-v/top)*(H-padT-padB);
+ const fmtDay=t=>new Date(t).toLocaleDateString('en-GB',
+  {day:'numeric',month:'short',year:'2-digit'});
+ // Cumulative deposits are a step, not a slope: flat between
+ // deposit dates, jumping on the day money went in.
+ let step='M'+x(t0).toFixed(1)+' '+y(d.points[0].cum).toFixed(1);
+ for(let i=1;i<d.points.length;i++)
+  step+=' L'+x(d.points[i].time).toFixed(1)+' '+y(d.points[i-1].cum).toFixed(1)
+       +' L'+x(d.points[i].time).toFixed(1)+' '+y(d.points[i].cum).toFixed(1);
+ const last=d.points[d.points.length-1];
+ const area=step+' L'+x(last.time).toFixed(1)+' '+y(0).toFixed(1)
+  +' L'+x(t0).toFixed(1)+' '+y(0).toFixed(1)+' Z';
+ const labelDots=d.points.length<=8;
+ const anchor=px=>px<W*0.22?'start':(px>W*0.78?'end':'middle');
+ let svg='<svg class="potchart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'
+  +esc('Stocks and shares ISA deposits reaching '+money(d.deposited)
+   +', pot worth '+money(d.current)+' today at entered figures.')+'">';
+ [0,top/2,top/1.18].forEach(v=>{
+  svg+='<line x1="'+padL+'" y1="'+y(v).toFixed(1)+'" x2="'+(W-padR)
+   +'" y2="'+y(v).toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>'
+   +'<text x="'+(padL-5)+'" y="'+(y(v)+3.5).toFixed(1)
+   +'" text-anchor="end" font-size="10" fill="var(--muted)">'
+   +esc(money0(v))+'</text>';
+ });
+ svg+='<path d="'+area+'" fill="var(--accent)" opacity="0.13"/>'
+  +'<path d="'+step+'" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>'
+  // Dashed leg to today: the value now is known, the path
+  // between the last deposit and today is not.
+  +'<line x1="'+x(last.time).toFixed(1)+'" y1="'+y(last.cum).toFixed(1)
+  +'" x2="'+x(d.today).toFixed(1)+'" y2="'+y(d.current).toFixed(1)
+  +'" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 4"/>';
+ d.points.forEach((p,i)=>{
+  svg+='<circle cx="'+x(p.time).toFixed(1)+'" cy="'+y(p.cum).toFixed(1)
+   +'" r="4" fill="var(--accent)"><title>'
+   +esc('+'+money(p.added)+' on '+fmtDay(p.time)
+    +' — '+money(p.cum)+' deposited in total')+'</title></circle>';
+  if(labelDots||i===0||i===d.points.length-1)
+   svg+='<text x="'+x(p.time).toFixed(1)+'" y="'+(y(p.cum)-9).toFixed(1)
+    +'" text-anchor="'+anchor(x(p.time))
+    +'" font-size="10.5" font-weight="700" fill="var(--text)">+'
+    +esc(money0(p.added))+'</text>';
+ });
+ const todayCol=d.current>=d.deposited?'var(--good)':'var(--bad)';
+ svg+='<circle cx="'+x(d.today).toFixed(1)+'" cy="'+y(d.current).toFixed(1)
+  +'" r="5" fill="'+todayCol+'" stroke="var(--card)" stroke-width="2"><title>'
+  +esc('Today: '+money(d.current))+'</title></circle>'
+  +'<text x="'+x(d.today).toFixed(1)+'" y="'+(y(d.current)-10).toFixed(1)
+  +'" text-anchor="'+anchor(x(d.today))
+  +'" font-size="11" font-weight="800" fill="var(--text)">today '
+  +esc(money(d.current))+'</text>'
+  +'<text x="'+x(t0).toFixed(1)+'" y="'+(H-7)+'" text-anchor="'
+  +anchor(x(t0))+'" font-size="10.5" fill="var(--muted)">'
+  +esc(fmtDay(t0))+'</text>';
+ if(d.today!==t0)
+  svg+='<text x="'+x(d.today).toFixed(1)+'" y="'+(H-7)
+   +'" text-anchor="'+anchor(x(d.today))
+   +'" font-size="10.5" fill="var(--muted)">'+esc(fmtDay(d.today))+'</text>';
+ svg+='</svg>';
+ return h+svg
+  +'<div class="legend"><span><i style="background:var(--accent)"></i>'
+  +'paid in, stocks &amp; shares ISA only ('+money(d.deposited)+')</span>'
+  +'<span><i style="background:'+todayCol+'"></i>pot today: holdings '
+  +money(d.holdingsValue)+' at your entered figures'
+  +(d.cashLeft>0?' + '+money(d.cashLeft)+' uninvested cash':'')
+  +'</span></div>'
+  +'<p class="meta" style="margin-top:8px">Only the deposit dates and'
+  +' today are known, so the steps are real and the dashed leg is not'
+  +' a daily history — no in-between values are invented.'
+  +potPriceNote()+'</p></article>';
+}
+function earnDays(x){
+ if(x.days!==null&&x.days!==undefined&&isFinite(x.days))
+  return Math.round(Number(x.days));
+ const when=new Date(String(x.date||'')+'T00:00:00');
+ if(isNaN(when))return null;
+ const today=new Date();today.setHours(0,0,0,0);
+ return Math.round((when-today)/86400000);
+}
+function earnHourWords(hour){
+ const k=String(hour||'').trim().toLowerCase();
+ if(k==='bmo')return 'before the US market opens';
+ if(k==='amc')return 'after the US market closes';
+ if(k==='dmh')return 'during US market hours';
+ return k?esc(hour):'';
+}
+function compactNum(v){
+ const n=Number(v),a=Math.abs(n);
+ const trim=s=>s.replace(/\.?0+$/,'');
+ if(a>=1e12)return trim((n/1e12).toFixed(2))+'tn';
+ if(a>=1e9)return trim((n/1e9).toFixed(2))+'bn';
+ if(a>=1e6)return trim((n/1e6).toFixed(2))+'m';
+ if(a>=1e3)return trim((n/1e3).toFixed(1))+'k';
+ return n.toLocaleString('en-GB',{maximumFractionDigits:2});
+}
+function earningsHtml(){
+ const earn=STATE.earnings||{};
+ let h='<article class="card" id="earningsCard"><h2>Results countdown</h2>';
+ const held={};
+ (STATE.holdings||[]).forEach(x=>{
+  held[String(x.ticker||'').trim().toUpperCase()]=x});
+ const seen={},rows=[];
+ (Array.isArray(earn.dates)?earn.dates:[]).forEach(x=>{
+  const ticker=String(x.ticker||'').trim().toUpperCase();
+  const days=earnDays(x);
+  const when=new Date(String(x.date||'')+'T00:00:00');
+  if(!ticker||seen[ticker]||days===null||days<0||isNaN(when))return;
+  // Next results per holding: ignore anything not owned.
+  if(Object.keys(held).length&&!held[ticker])return;
+  seen[ticker]=1;
+  rows.push({ticker:ticker,name:x.name||(held[ticker]||{}).name||ticker,
+   date:when,days:days,hour:x.hour,
+   eps:x.eps_estimate,revenue:x.revenue_estimate,
+   holding:held[ticker]||null});
+ });
+ rows.sort((a,b)=>(a.days-b.days)||a.ticker.localeCompare(b.ticker));
+ if(!earn.available||!rows.length){
+  return h+'<p class="meta">'
+   +esc(earn.available
+     ?'No upcoming results dates for your holdings right now. '
+      +'Nothing is guessed to fill the gap.'
+     :(earn.note||'Earnings dates are not available in this app yet, '
+      +'so no countdown is shown. Nothing is guessed to fill the gap.'))
+   +'</p></article>';
+ }
+ h+='<p class="meta">Next results for each holding, soonest first.'
+  +' What to watch, in plain English: sales and profit against the'
+  +' estimates, cash coming in, and what the company says about the'
+  +' months ahead. Prices often jump either way on the day — a fact'
+  +' to be ready for, not a buy or sell signal. Your decision.</p>';
+ h+=rows.map(r=>{
+  const when=r.days===0?'today':r.days===1?'tomorrow':'in '+r.days+' days';
+  const hour=earnHourWords(r.hour);
+  const est=[];
+  if(r.eps!==null&&r.eps!==undefined&&isFinite(r.eps))
+   est.push('EPS estimate '+Number(r.eps).toLocaleString('en-GB',
+    {minimumFractionDigits:2,maximumFractionDigits:4}));
+  if(r.revenue!==null&&r.revenue!==undefined&&isFinite(r.revenue))
+   est.push('revenue estimate '+compactNum(r.revenue));
+  const sell=r.holding?String(r.holding.why_sell||'').trim():'';
+  const question=r.holding?String(r.holding.why_sell_question||'').trim():'';
+  return '<div class="earnrow"><span class="when">'+esc(when)+'</span>'
+   +'<strong>'+esc(r.name)+'</strong> <span class="meta">'+esc(r.ticker)+'</span>'
+   +'<div class="meta">'+esc(r.date.toLocaleDateString('en-GB',
+      {weekday:'short',day:'numeric',month:'short',year:'numeric'}))
+   +(hour?' · '+hour:'')
+   +(est.length?' · '+esc(est.join(' · '))+' (estimates, not results)':'')
+   +'</div>'
+   +(sell?'<div class="meta">Check it against your sell rule: “'
+      +esc(sell)+'”</div>'
+     :question?'<div class="meta">Your unanswered question: '
+      +esc(question)+'</div>':'')
+   +'</div>';
+ }).join('');
+ if(earn.note)h+='<p class="meta" style="margin-top:8px">'
+  +esc(earn.note)+'</p>';
+ return h+'</article>';
+}
+function whatIfHtml(){
+ if(WHATIF_WEEKLY===null){
+  const def=Number((STATE.contribution||{}).amount);
+  WHATIF_WEEKLY=isFinite(def)?Math.max(0,Math.min(100,Math.round(def))):25;
+ }
+ return '<article class="card" id="whatIfCard"><h2>What if…?</h2>'
+  +'<p class="meta"><strong>Hypothetical illustration, not a forecast'
+  +' and not a promise.</strong> It pretends growth is smooth every'
+  +' week; real markets jump about and can fall, and you could get'
+  +' back less than you put in. Fees, inflation and tax are left out.'
+  +' For scale only — what you actually put in is your decision.</p>'
+  +'<label class="sliderlbl" for="whatIfWeekly"><span>Put in each week</span>'
+  +'<b id="whatIfWeeklyVal">'+money0(WHATIF_WEEKLY)+'</b></label>'
+  +'<input id="whatIfWeekly" type="range" min="0" max="100" step="1" value="'
+  +WHATIF_WEEKLY+'" aria-label="Weekly amount in pounds">'
+  +'<label class="sliderlbl" for="whatIfYears"><span>For how long</span>'
+  +'<b id="whatIfYearsVal">'+WHATIF_YEARS
+  +(WHATIF_YEARS===1?' year':' years')+'</b></label>'
+  +'<input id="whatIfYears" type="range" min="1" max="20" step="1" value="'
+  +WHATIF_YEARS+'" aria-label="Years">'
+  +'<div id="whatIfOut"></div></article>';
+}
+function renderWhatIfOut(){
+ const out=$('whatIfOut');if(!out)return;
+ const pot=potData().current;
+ const weekly=WHATIF_WEEKLY,years=WHATIF_YEARS,weeks=years*52;
+ const paidIn=weekly*weeks;
+ // FV of today's pot plus end-of-week contributions, with
+ // the annual rate converted to its weekly equivalent.
+ const fv=pct=>{
+  const r=pct/100,wr=Math.pow(1+r,1/52)-1;
+  return pot*Math.pow(1+r,years)
+   +(wr===0?paidIn:weekly*((Math.pow(1+wr,weeks)-1)/wr));
+ };
+ out.innerHTML='<div class="grid3">'
+  +[2,5,8].map(p=>'<div class="stat"><b>'+money0(fv(p))+'</b>'
+    +'<span>at '+p+'% a year</span></div>').join('')
+  +'</div><p class="meta">That is '+money0(weekly)+' a week for '
+  +years+(years===1?' year':' years')+': <strong>'+money0(paidIn)
+  +' paid in</strong> on top of today\'s '+money(pot)+' pot (holdings'
+  +' at your entered figures plus uninvested cash, stocks &amp; shares'
+  +' ISA only). The gap between the three numbers is the point —'
+  +' nobody knows which, if any, turns up.</p>';
+}
+function bindWhatIf(){
+ const w=$('whatIfWeekly'),y=$('whatIfYears');
+ if(!w||!y)return;
+ renderWhatIfOut();
+ w.oninput=()=>{WHATIF_WEEKLY=Number(w.value);
+  $('whatIfWeeklyVal').textContent=money0(WHATIF_WEEKLY);
+  renderWhatIfOut()};
+ y.oninput=()=>{WHATIF_YEARS=Number(y.value);
+  $('whatIfYearsVal').textContent=WHATIF_YEARS
+   +(WHATIF_YEARS===1?' year':' years');
+  renderWhatIfOut()};
 }
 // FP242 buy-target prices: one optional target per watchlist
 // company, in the same currency as the price on its card,
@@ -852,12 +1160,21 @@ function moveAlerts(){
    +'% today ('+(pr.label||'delayed')+'). A big move is a fact, not an instruction.'});
  });
  const earn=STATE.earnings||{};
- (earn.alerts||[]).forEach(a=>{
+ // FP271: server alerts lead; if it ever sends dates without
+ // an alerts list, derive the same within-7-days strip here.
+ const earnAlerts=Array.isArray(earn.alerts)?earn.alerts
+  :(earn.dates||[]).filter(a=>{const d=earnDays(a);
+     return d!==null&&d>=0&&d<=7});
+ earnAlerts.forEach(a=>{
+  const days=earnDays(a);
+  if(days===null||days<0)return;
   const id='earn:'+a.ticker+':'+a.date;
   if(gone.includes(id))return;
-  out.push({id:id,text:a.name+' ('+a.ticker+') reports results '
-   +(a.days===0?'today':a.days===1?'tomorrow':'in '+a.days+' days')
-   +' ('+a.date+'). Prices often jump around results day.'});
+  const hour=earnHourWords(a.hour);
+  out.push({id:id,text:(a.name||a.ticker)+' ('+a.ticker+') reports results '
+   +(days===0?'today':days===1?'tomorrow':'in '+days+' days')
+   +' ('+a.date+(hour?', '+hour:'')
+   +'). Prices often jump around results day.'});
  });
  return out;
 }
@@ -932,9 +1249,11 @@ function renderDashboard(){
   +(d.bought_note?'<p class="meta"><strong>'+esc(d.bought_note)+'</strong></p>':'')
   +'</section>';
  h+=moveAlertsHtml();
+ h+=potChartHtml();
  h+=moversHtml();
  h+=moneyCardHtml(planC);
  h+='<article class="card nextcard" id="decisionCard"><h2>Pie or single stock right now?</h2><p class="meta">Checking prices and your checks…</p></article>';
+ h+=earningsHtml();
  h+='<article class="card"><h2>Your pie plan</h2>'
   +'<p class="meta">How each '+money(weekly)+' contribution would split, whenever you make one. Finalised 28 Dec 2026: you chose Alphabet for the 15% slice; Microsoft is first reserve on the watchlist. Your first £25 went into 9 holdings and your second £25 into ASML £10, Broadcom £9 and Micron £6 (12 holdings, see Portfolio); metals are now about 10% of the pot, so a future contribution can rebalance toward metals. This plan is for future contributions.</p>'
   +plan.map(x=>{
@@ -949,6 +1268,7 @@ function renderDashboard(){
   +'<div class="row"><button class="btn primary" id="dashWatch">See the watchlist</button>'
   +'<button class="btn" id="dashSuggest">Eddie\'s suggestions</button></div></article>';
  h+=plannerHtml();
+ h+=whatIfHtml();
  const steps=[
   ['ASML checks done', !!(byTicker.ASML&&byTicker.ASML.checks_done>=6)],
   ['Microsoft and Alphabet checks done', !!(byTicker.MSFT&&byTicker.MSFT.checks_done>=6&&byTicker.GOOGL&&byTicker.GOOGL.checks_done>=6)],
@@ -970,7 +1290,7 @@ function renderDashboard(){
  h+=livePricesHtml();
  h+=glossaryHtml();
  $('view').innerHTML=h;
- bindLivePrices();bindMoneyCard();bindMovers();bindAlerts();bindPlanner();bindMoveAlerts();
+ bindLivePrices();bindMoneyCard();bindMovers();bindAlerts();bindPlanner();bindWhatIf();bindMoveAlerts();
  $('dashWatch').onclick=()=>setTab('watchlist');
  $('dashSuggest').onclick=()=>setTab('insights');
  if(DECISION){const el=$('decisionCard');if(el)el.outerHTML=decisionHtml();checkPriceAlerts();refreshMoveAlerts()}

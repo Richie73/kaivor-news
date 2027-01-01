@@ -1881,6 +1881,98 @@
         .fp264-actions button { flex:1; }
         .fp263-toggle.on { background:var(--brand); color:var(--on-brand);
             border-color:transparent; }
+        /* FP267: front-page hero + compact rows. JS marks the first
+           visible eligible story .fp267-hero and the following
+           visible stories .fp267-compact (news categories only,
+           never Deals/Puzzles/Media, only with 3+ visible cards).
+           Pure presentation: actions, cluster chips and the
+           Read clean / Freedium rows are untouched. */
+        #articles-container .card.fp267-hero { padding:16px; margin-bottom:14px;
+            border-color:color-mix(in srgb, var(--brand) 46%, var(--border));
+            box-shadow:var(--elev-2); }
+        #articles-container .card.fp267-hero .card-image { aspect-ratio:16/10; margin-bottom:12px; }
+        #articles-container .card.fp267-hero h3 { font-size:24px; line-height:1.22; margin-bottom:8px; }
+        #articles-container .card.fp267-hero .card-source .source-name,
+        #articles-container .card.fp267-hero .published { font-size:var(--text-base); }
+        #articles-container .card.fp267-hero .article-description { font-size:var(--text-lg) !important;
+            line-height:var(--leading-normal) !important; }
+        #articles-container .card.fp267-compact { padding:10px 12px; margin-bottom:8px; }
+        #articles-container .card.fp267-compact .card-image { float:right; width:104px;
+            aspect-ratio:4/3; margin:2px 0 8px 10px; }
+        #articles-container .card.fp267-compact h3 { font-size:15px; line-height:1.3; margin-bottom:4px; }
+        #articles-container .card.fp267-compact .article-description,
+        #articles-container .card.fp267-compact .intel-hint,
+        #articles-container .card.fp267-compact .stock-credit { display:none !important; }
+        #articles-container .card.fp267-compact .evidence-details,
+        #articles-container .card.fp267-compact .btn-group { clear:both; }
+        #articles-container .card.fp267-flash { outline:3px solid var(--brand); outline-offset:2px; }
+        @media (min-width:840px) {
+            #articles-container .card.fp267-hero { grid-column:1 / -1; }
+            #articles-container .card.fp267-hero h3 { font-size:30px; }
+        }
+        @media (max-width:380px) {
+            #articles-container .card.fp267-compact .card-image { width:88px; }
+            #articles-container .card.fp267-hero h3 { font-size:21px; }
+        }
+
+        /* FP270: schematic local map. No map tiles, no CDN: an
+           inline SVG sketch plus pins whose counts come only from
+           place names in visible stories' titles/descriptions. */
+        #fp270-local-map { margin:0 0 12px; }
+        #fp270-local-map[hidden] { display:none; }
+        .fp270-toggle { width:100%; text-align:left; display:flex; align-items:center;
+            justify-content:space-between; gap:10px; padding:10px 14px; font-weight:700; }
+        .fp270-toggle .fp270-chev { color:var(--muted); font-weight:700; }
+        .fp270-body { margin-top:8px; background:var(--surface); border:1px solid var(--border);
+            border-radius:var(--radius-md); padding:12px; box-shadow:var(--elev-1); }
+        .fp270-body[hidden] { display:none; }
+        .fp270-note { color:var(--muted); font-size:var(--text-base);
+            line-height:var(--leading-normal); margin:0 0 10px; }
+        .fp270-schematic { position:relative; height:320px; overflow:hidden;
+            border:1px solid var(--border); border-radius:var(--radius-sm);
+            background:linear-gradient(160deg,
+                color-mix(in srgb, var(--brand) 12%, var(--surface-2)),
+                var(--surface-2) 55%,
+                color-mix(in srgb, var(--brand) 7%, var(--surface))); }
+        .fp270-schematic svg { position:absolute; inset:0; width:100%; height:100%; }
+        .fp270-water { fill:color-mix(in srgb, var(--blue) 34%, transparent); }
+        .fp270-road { fill:none; stroke:color-mix(in srgb, var(--muted) 55%, transparent);
+            stroke-width:.7; stroke-dasharray:2.4 1.8; }
+        .fp270-area-label { position:absolute; color:var(--faint); font-size:var(--text-xs);
+            font-weight:800; letter-spacing:.14em; text-transform:uppercase;
+            pointer-events:none; }
+        .fp270-pin { position:absolute; transform:translate(-50%,-50%); z-index:2;
+            display:flex; align-items:center; gap:5px; padding:4px 8px 4px 5px;
+            border-radius:var(--radius-pill); background:color-mix(in srgb, var(--surface) 92%, transparent);
+            border:1px solid var(--border-strong); color:var(--text);
+            font-size:var(--text-sm); font-weight:700; white-space:nowrap;
+            box-shadow:var(--elev-1); }
+        .fp270-pin .fp270-dot { width:10px; height:10px; flex:0 0 auto; border-radius:50%;
+            background:var(--brand); border:2px solid var(--surface); }
+        .fp270-pin .fp270-count { min-width:18px; height:18px; padding:0 4px;
+            display:inline-flex; align-items:center; justify-content:center;
+            border-radius:var(--radius-pill); background:var(--brand);
+            color:var(--on-brand); font-size:var(--text-xs); font-weight:800; }
+        .fp270-pin.fp270-zero { opacity:.55; }
+        .fp270-pin.fp270-zero .fp270-dot { background:var(--faint); }
+        .fp270-pin.fp270-zero .fp270-count { background:var(--surface-3); color:var(--muted); }
+        .fp270-pin[aria-pressed="true"] { border-color:var(--brand);
+            box-shadow:0 0 0 2px color-mix(in srgb, var(--brand) 55%, transparent); }
+        .fp270-results { margin-top:10px; }
+        .fp270-results-title { font-size:var(--text-md); font-weight:800; margin:0 0 6px; }
+        .fp270-headline { display:block; width:100%; text-align:left; margin:0 0 6px;
+            padding:9px 11px; border-radius:var(--radius-sm); line-height:var(--leading-snug); }
+        .fp270-empty { color:var(--muted); font-size:var(--text-md); margin:0; }
+
+        /* FP273: dark/light auto by sleep schedule toggle, injected
+           into the Appearance theme picker. Default off. */
+        .fp273-auto { margin-top:14px; padding-top:12px; border-top:1px solid var(--border); }
+        .fp273-auto-label { display:flex; align-items:flex-start; gap:10px; cursor:pointer;
+            font-size:var(--text-md); font-weight:700; color:var(--text-bright); }
+        .fp273-auto-label input { width:20px; height:20px; margin:1px 0 0; flex:0 0 auto;
+            accent-color:var(--brand); }
+        .fp273-auto-note { color:var(--muted); font-size:var(--text-base);
+            line-height:var(--leading-normal); margin:6px 0 0 30px; }
     </style>
 </head>
 <body>
@@ -2217,6 +2309,38 @@
     <!-- FP110: live football scores. Shown only in the Sport view; see
          updateFootballScores below. -->
     <div id="football-scores" class="card" style="display:none"></div>
+
+    <!-- FP270: collapsed schematic local map. Pins/counts are
+         filled by JS from place names in visible story titles and
+         descriptions only; the sketch is inline SVG, no tiles. -->
+    <section id="fp270-local-map" aria-label="Local map" hidden>
+        <button type="button" class="fp270-toggle" id="fp270-toggle"
+                aria-expanded="false" aria-controls="fp270-body">
+            <span>🗺 Local map</span><span class="fp270-chev" aria-hidden="true">›</span>
+        </button>
+        <div class="fp270-body" id="fp270-body" hidden>
+            <p class="fp270-note">Schematic, not to scale. Pins count visible stories
+                whose title or description mentions the place — tap a pin for its headlines.</p>
+            <div class="fp270-schematic" id="fp270-schematic">
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="fp270-water" d="M0,0 L34,0 C30,10 24,16 18,24 C12,32 8,44 6,58 C4,74 6,88 10,100 L0,100 Z"></path>
+                    <path class="fp270-water" d="M58,0 L100,0 L100,16 C88,14 78,12 68,8 C62,5 58,3 58,0 Z"></path>
+                    <path class="fp270-road" d="M16,14 C24,24 30,30 40,50 C46,62 52,74 58,84"></path>
+                    <path class="fp270-road" d="M24,52 C36,54 50,56 64,58 C72,60 78,66 82,76"></path>
+                    <path class="fp270-road" d="M30,30 C42,38 54,48 64,58"></path>
+                    <path class="fp270-road" d="M36,74 C44,78 50,81 58,84"></path>
+                </svg>
+                <span class="fp270-area-label" style="left:8px;top:44%">River Dee</span>
+                <span class="fp270-area-label" style="right:8px;top:8px">River Mersey</span>
+                <span class="fp270-area-label" style="left:42%;top:34%">Wirral</span>
+                <span class="fp270-area-label" style="right:10px;bottom:10px">Cheshire</span>
+                <div id="fp270-pins"></div>
+            </div>
+            <div class="fp270-results" id="fp270-results" aria-live="polite">
+                <p class="fp270-empty">Tap a pin to see matching headlines.</p>
+            </div>
+        </div>
+    </section>
 
     <div id="articles-container">
     {% for article in articles %}
@@ -13696,6 +13820,367 @@ async function copySellingText(id, kind) {
             }).observe(container, {childList: true});
         }
     }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
+</script>
+
+<script>
+/* FP267 front-page hero + compact rows, FP270 schematic local map,
+   FP273 dark/light auto by sleep schedule. Progressive enhancement
+   over the existing cards/themes: no data flow, reader, PIN, glyph
+   or action changes. Read clean stays primary, Freedium stays in
+   the secondary row — this pack only restyles and observes. */
+(function () {
+    'use strict';
+    var reduced = window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var EXCLUDED = ['Deals', 'Puzzles', 'Media'];
+    var PLACES = [
+        {name: 'Wallasey', aliases: ['Wallasey'], x: 17, y: 15},
+        {name: 'Wirral/Birkenhead', aliases: ['Wirral', 'Birkenhead'], x: 33, y: 31},
+        {name: 'Neston', aliases: ['Neston'], x: 25, y: 53},
+        {name: 'Willaston', aliases: ['Willaston'], x: 42, y: 50},
+        {name: 'Puddington', aliases: ['Puddington'], x: 48, y: 65},
+        {name: 'Burton', aliases: ['Burton'], x: 35, y: 76},
+        {name: 'Ellesmere Port', aliases: ['Ellesmere Port'], x: 66, y: 58},
+        {name: 'Chester', aliases: ['Chester'], x: 60, y: 86}
+    ];
+    var selectedPlace = null;
+    var mapMatches = {};
+    var mapSignature = '';
+    var refreshTimer = null;
+
+    function esc(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+    function currentCategory() {
+        return (typeof newsCurrentCategory !== 'undefined' && newsCurrentCategory) ||
+            'All';
+    }
+    function viewReplaced() {
+        return typeof newsViewReplaced !== 'undefined' && !!newsViewReplaced;
+    }
+    function eligibleView() {
+        return !viewReplaced() && EXCLUDED.indexOf(currentCategory()) < 0;
+    }
+    function isVisibleCard(card) {
+        return card.style.display !== 'none' &&
+            !card.classList.contains('fp145-dismissed') &&
+            !card.classList.contains('fp152-in-carousel') &&
+            !card.classList.contains('skeleton-card') &&
+            card.offsetParent !== null;
+    }
+    function visibleStoryCards() {
+        var container = document.getElementById('articles-container');
+        if (!container) return [];
+        return Array.from(container.querySelectorAll('.card[data-article-id]'))
+            .filter(function (card) {
+                return isVisibleCard(card) &&
+                    EXCLUDED.indexOf(card.getAttribute('data-category') || '') < 0;
+            });
+    }
+
+    /* ---------- FP267 hero + compact rows ---------- */
+    function applyHero(cards) {
+        var container = document.getElementById('articles-container');
+        if (!container) return;
+        var active = eligibleView() && cards.length >= 3;
+        var hero = active ? cards[0] : null;
+        container.querySelectorAll('.card').forEach(function (card) {
+            var wantHero = card === hero;
+            var wantCompact = active && !wantHero && cards.indexOf(card) > 0;
+            if (card.classList.contains('fp267-hero') !== wantHero) {
+                card.classList.toggle('fp267-hero', wantHero);
+            }
+            if (card.classList.contains('fp267-compact') !== wantCompact) {
+                card.classList.toggle('fp267-compact', wantCompact);
+            }
+        });
+    }
+
+    /* ---------- FP270 schematic local map ---------- */
+    function cardPlaceText(card) {
+        var title = card.querySelector('h3');
+        var desc = card.querySelector('.article-description');
+        var text = ((title ? title.textContent : '') + ' ' +
+            (desc ? desc.textContent : ''));
+        /* Burton Albion is a football club, not the village. */
+        return text.replace(/Burton Albion/gi, ' ');
+    }
+    function mentionsPlace(text, place) {
+        return place.aliases.some(function (alias) {
+            var pattern = new RegExp('\\b' +
+                alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+            return pattern.test(text);
+        });
+    }
+    function renderMap(cards) {
+        var panel = document.getElementById('fp270-local-map');
+        if (!panel) return;
+        var show = eligibleView() && cards.length >= 1;
+        if (panel.hidden === show) panel.hidden = !show;
+        if (!show) return;
+        var texts = cards.map(cardPlaceText);
+        mapMatches = {};
+        PLACES.forEach(function (place) {
+            mapMatches[place.name] = cards.filter(function (card, i) {
+                return mentionsPlace(texts[i], place);
+            });
+        });
+        var signature = PLACES.map(function (place) {
+            return place.name + ':' + mapMatches[place.name].map(function (card) {
+                return card.getAttribute('data-article-id') || '';
+            }).join(',');
+        }).join('|') + '#' + (selectedPlace || '');
+        if (signature === mapSignature) return;
+        mapSignature = signature;
+        var pins = document.getElementById('fp270-pins');
+        var results = document.getElementById('fp270-results');
+        if (!pins || !results) return;
+        pins.innerHTML = PLACES.map(function (place) {
+            var count = mapMatches[place.name].length;
+            return '<button type="button" class="fp270-pin' +
+                (count ? '' : ' fp270-zero') + '" data-place="' + esc(place.name) +
+                '" aria-pressed="' + (selectedPlace === place.name ? 'true' : 'false') +
+                '" aria-label="' + esc(place.name) + ': ' + count +
+                (count === 1 ? ' story' : ' stories') +
+                '" style="left:' + place.x + '%;top:' + place.y + '%">' +
+                '<span class="fp270-dot" aria-hidden="true"></span>' +
+                esc(place.name) +
+                '<span class="fp270-count" aria-hidden="true">' + count + '</span></button>';
+        }).join('');
+        if (!selectedPlace) {
+            results.innerHTML =
+                '<p class="fp270-empty">Tap a pin to see matching headlines.</p>';
+            return;
+        }
+        var matches = mapMatches[selectedPlace] || [];
+        var html = '<p class="fp270-results-title">' + esc(selectedPlace) + ' — ' +
+            matches.length + (matches.length === 1 ? ' story' : ' stories') + '</p>';
+        if (!matches.length) {
+            html += '<p class="fp270-empty">No visible story mentions ' +
+                esc(selectedPlace) + ' in its title or description.</p>';
+        } else {
+            html += matches.map(function (card, i) {
+                var title = card.querySelector('h3');
+                var source = card.getAttribute('data-source') || '';
+                return '<button type="button" class="fp270-headline" data-place="' +
+                    esc(selectedPlace) + '" data-index="' + i + '">' +
+                    esc(title ? title.textContent.trim() : 'Story') +
+                    (source ? ' <span class="fp270-empty">· ' + esc(source) + '</span>' : '') +
+                    '</button>';
+            }).join('');
+        }
+        results.innerHTML = html;
+    }
+    function wireMap() {
+        var panel = document.getElementById('fp270-local-map');
+        if (!panel || panel.dataset.fp270Wired) return;
+        panel.dataset.fp270Wired = '1';
+        panel.addEventListener('click', function (event) {
+            var toggle = event.target.closest('#fp270-toggle');
+            if (toggle) {
+                var body = document.getElementById('fp270-body');
+                var open = body.hidden;
+                body.hidden = !open;
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                var chev = toggle.querySelector('.fp270-chev');
+                if (chev) chev.textContent = open ? '⌄' : '›';
+                if (open) { mapSignature = ''; refresh(); }
+                return;
+            }
+            var pin = event.target.closest('.fp270-pin');
+            if (pin) {
+                selectedPlace = pin.getAttribute('data-place');
+                mapSignature = '';
+                refresh();
+                return;
+            }
+            var headline = event.target.closest('.fp270-headline');
+            if (headline) {
+                var list = mapMatches[headline.getAttribute('data-place')] || [];
+                var card = list[Number(headline.getAttribute('data-index') || 0)];
+                if (!card) return;
+                card.scrollIntoView({behavior: reduced ? 'auto' : 'smooth',
+                    block: 'center'});
+                card.classList.add('fp267-flash');
+                window.setTimeout(function () {
+                    card.classList.remove('fp267-flash');
+                }, 2400);
+            }
+        });
+    }
+
+    /* ---------- FP273 auto theme by sleep schedule ---------- */
+    var AUTO_KEY = 'kaivor-auto-theme';
+    var AUTO_DARK_KEY = 'kaivor-auto-dark-theme';
+    var DARK_THEMES = ['forest', 'anfield', 'led', 'ghost'];
+    var THEME_ACCENT = {forest: 'sage', anfield: 'lfc', led: 'lfc',
+        newspaper: 'amber', ghost: 'violet'};
+    var THEME_BG = {forest: '#0a0f0b', anfield: '#160b0d', led: '#030303',
+        newspaper: '#f3ead9', ghost: '#07070c'};
+    var THEME_LABEL = {forest: 'Forest', anfield: 'Anfield', led: 'Retro LED',
+        newspaper: 'Newspaper', ghost: 'Ghost-dark'};
+
+    function lsGet(key) {
+        try { return window.localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function lsSet(key, value) {
+        try { window.localStorage.setItem(key, value); } catch (e) {}
+    }
+    function autoOn() { return lsGet(AUTO_KEY) === '1'; }
+    function darkChoice() {
+        var saved = lsGet(AUTO_DARK_KEY);
+        if (DARK_THEMES.indexOf(saved) >= 0) return saved;
+        var stored = lsGet('kaivor-theme');
+        return DARK_THEMES.indexOf(stored) >= 0 ? stored : 'forest';
+    }
+    function isNight(date) {
+        var mins = date.getHours() * 60 + date.getMinutes();
+        return mins >= 21 * 60 + 30 || mins < 5 * 60 + 5;
+    }
+    function applyThemeVisual(name) {
+        document.documentElement.setAttribute('data-theme', name);
+        document.documentElement.setAttribute('data-accent',
+            THEME_ACCENT[name] || 'sage');
+        document.querySelectorAll('.theme-swatch').forEach(function (btn) {
+            btn.setAttribute('aria-pressed',
+                btn.getAttribute('data-theme-choice') === name ? 'true' : 'false');
+        });
+        document.querySelectorAll('.accent-swatch').forEach(function (btn) {
+            btn.setAttribute('aria-pressed',
+                btn.getAttribute('data-accent-choice') ===
+                    (THEME_ACCENT[name] || 'sage') ? 'true' : 'false');
+        });
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta && THEME_BG[name]) meta.setAttribute('content', THEME_BG[name]);
+    }
+    function syncAutoToggle() {
+        var box = document.getElementById('fp273-auto-toggle');
+        var note = document.getElementById('fp273-auto-note');
+        if (box) box.checked = autoOn();
+        if (note) {
+            /* Only write on change: the toggle lives inside the
+               observed container in Settings, so rewriting the same
+               text would retrigger the observer for ever. */
+            var text = autoOn()
+                ? 'On — dark (' + THEME_LABEL[darkChoice()] +
+                  ') 21:30–05:05, Newspaper 05:05–21:30. ' +
+                  'Picking a theme manually turns auto off.'
+                : 'Off — dark (' + THEME_LABEL[darkChoice()] +
+                  ') 21:30–05:05, Newspaper 05:05–21:30 when on. ' +
+                  'Picking a theme manually turns auto off.';
+            if (note.textContent !== text) note.textContent = text;
+        }
+    }
+    function applyAutoTheme() {
+        if (!autoOn()) { syncAutoToggle(); return; }
+        applyThemeVisual(isNight(new Date()) ? darkChoice() : 'newspaper');
+        syncAutoToggle();
+    }
+    function setAuto(on) {
+        lsSet(AUTO_KEY, on ? '1' : '0');
+        if (on) {
+            var current = document.documentElement.getAttribute('data-theme');
+            if (DARK_THEMES.indexOf(current) >= 0) lsSet(AUTO_DARK_KEY, current);
+            applyAutoTheme();
+        } else {
+            var stored = lsGet('kaivor-theme');
+            applyThemeVisual(THEME_LABEL[stored] ? stored : 'forest');
+            syncAutoToggle();
+        }
+    }
+    function injectAutoToggle() {
+        var picker = document.getElementById('fp145-theme-picker');
+        if (!picker || document.getElementById('fp273-auto')) {
+            syncAutoToggle();
+            return;
+        }
+        var wrap = document.createElement('div');
+        wrap.className = 'fp273-auto';
+        wrap.id = 'fp273-auto';
+        wrap.innerHTML =
+            '<label class="fp273-auto-label">' +
+            '<input type="checkbox" id="fp273-auto-toggle">' +
+            '<span>Auto dark/light by sleep schedule</span></label>' +
+            '<p class="fp273-auto-note" id="fp273-auto-note"></p>';
+        picker.appendChild(wrap);
+        wrap.querySelector('#fp273-auto-toggle')
+            .addEventListener('change', function (event) {
+                setAuto(!!event.target.checked);
+            });
+        syncAutoToggle();
+    }
+    function wrapThemeFunctions() {
+        if (window.kaivorSetTheme && !window.kaivorSetTheme.fp273Wrapped) {
+            var originalSet = window.kaivorSetTheme;
+            window.kaivorSetTheme = function (name) {
+                /* A manual pick wins: auto off, dark picks are
+                   remembered as the stored dark choice. */
+                if (DARK_THEMES.indexOf(name) >= 0) lsSet(AUTO_DARK_KEY, name);
+                if (autoOn()) lsSet(AUTO_KEY, '0');
+                originalSet(name);
+                syncAutoToggle();
+            };
+            window.kaivorSetTheme.fp273Wrapped = true;
+        }
+        if (window.renderThemePicker && !window.renderThemePicker.fp273Wrapped) {
+            var originalPicker = window.renderThemePicker;
+            window.renderThemePicker = function () {
+                originalPicker();
+                injectAutoToggle();
+                if (autoOn()) applyAutoTheme();
+            };
+            window.renderThemePicker.fp273Wrapped = true;
+        }
+    }
+
+    /* ---------- wiring ---------- */
+    function refresh() {
+        var cards = visibleStoryCards();
+        applyHero(cards);
+        renderMap(cards);
+        injectAutoToggle();
+    }
+    function schedule(delay) {
+        window.clearTimeout(refreshTimer);
+        refreshTimer = window.setTimeout(refresh, delay || 140);
+    }
+    function init() {
+        wireMap();
+        wrapThemeFunctions();
+        refresh();
+        applyAutoTheme();
+        var container = document.getElementById('articles-container');
+        if (container && window.MutationObserver) {
+            new MutationObserver(function () { schedule(140); })
+                .observe(container, {childList: true, subtree: true,
+                    attributes: true, attributeFilter: ['style', 'class']});
+        }
+        document.addEventListener('click', function (event) {
+            if (event.target.closest('.chip,.nav-item,#settings-btn')) {
+                schedule(260);
+                window.setTimeout(refresh, 750);
+            }
+        }, {passive: true});
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) { applyAutoTheme(); schedule(140); }
+        });
+        window.setInterval(applyAutoTheme, 60 * 1000);
+        window.setTimeout(refresh, 400);
+        window.setTimeout(function () { refresh(); applyAutoTheme(); }, 1200);
+    }
+    /* Apply auto before first paint settles, then again after the
+       FP145 theme init (its DOMContentLoaded handler was registered
+       earlier, so ours runs after it and has the final word). */
+    wrapThemeFunctions();
+    applyAutoTheme();
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {
